@@ -124,10 +124,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - run: |
-          cd mobile
-          npm install --no-audit --no-fund
-          npm run ci:test
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci --no-audit --no-fund --legacy-peer-deps
+      - name: Whole-app TypeScript check (baseline diagnostic, non-blocking)
+        working-directory: mobile
+        # Known pre-existing 48-error baseline, explicitly out of scope for the
+        # 01A contract freeze. Kept visible as a diagnostic but must not block
+        # the gate. typecheck:ci + ci:test below remain the blocking gates.
+        continue-on-error: true
+        run: npm run typecheck:full
+      - name: Mobile unit tests
+        working-directory: mobile
+        run: npm run ci:test
 
   contracts:
     runs-on: ubuntu-latest
