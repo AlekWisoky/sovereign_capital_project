@@ -12,7 +12,6 @@ import {
 } from './canonicalContracts';
 import type {
   ActivityFeed,
-  AlphaMarketplaceItem,
   AlphaMarketplaceSnapshot,
   BlockspaceState,
   CapitalTruth,
@@ -214,7 +213,7 @@ function normalizeSimulationGate(raw: unknown): SimulationGate | undefined {
   };
 }
 
-function normalizeOpportunity(raw: unknown): Opportunity {
+export function normalizeOpportunity(raw: unknown): Opportunity {
   const r = record(raw);
   const meta = record(r.meta);
   const route = normalizeRoute(r.route);
