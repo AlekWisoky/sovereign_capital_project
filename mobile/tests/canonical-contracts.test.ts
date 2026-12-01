@@ -24,7 +24,8 @@ import {
   canonicalXaiDecision,
   canonicalXaiLatest,
 } from "../src/api/canonicalContracts";
-import { getCanonicalSystemSnapshot, getXaiDecision, normalizeActivityFeed, normalizeTransaction } from "../src/api/canonical";
+import { getCanonicalSystemSnapshot, getXaiDecision, normalizeActivityFeed, normalizeCapitalTruth, normalizeRuntimeHealth, normalizeTransaction } from "../src/api/canonical";
+import { combineDataFreshness, normalizeBackendFreshness } from "../src/domain/canonical";
 import { Reconciler } from "../src/api/reconciliation";
 import { guardMutation, type MutationGuardContext } from "../src/api/mutationGuard";
 
@@ -591,6 +592,8 @@ test("canonical system snapshot reuses the provider fund observation for activit
     assert.equal(snapshot.activity.transactions.length, 1);
     assert.equal(snapshot.activity.transactions[0].transactionId, "tx-1");
     assert.equal(snapshot.activity.transactions[0].decisionId, "decision-1");
+    assert.equal(snapshot.freshness, "unavailable");
+    assert.equal(snapshot.observedTsMs, undefined);
     assert.equal(calls.includes("/api/fund/summary"), false);
     assert.equal(calls.filter((path) => path === "/health").length, 1);
   } finally {
@@ -636,4 +639,45 @@ test("backend provider reads fund summary once and shares that observation with 
   assert.match(source, /currentFundSummaryRaw/);
   assert.match(source, /getCanonicalSystemSnapshot\(baseUrl, adminKey, currentFundSummaryRaw\)/);
 });
+
+test("runtime health does not invent an observation timestamp when the backend omits it", () => {
+  const health = normalizeRuntimeHealth({ ok: true });
+  assert.equal(health.ok, true);
+  assert.equal(health.observedTsMs, undefined);
+});
+
+test("capital truth preserves backend observation time, age and freshness reasons", () => {
+  const capital = normalizeCapitalTruth({
+    health: {
+      capitalTruthStatus: "ok",
+      capitalTruthObservedTsMs: 1_700_000_000_000,
+      capitalTruthAgeMs: 42_000,
+      capitalTruthLedgerLastTsMs: 1_699_999_958_000,
+      capitalTruthFreshnessClass: "current",
+      capitalTruthFreshnessReasonCodes: [],
+      capitalTruthReasonCodes: [],
+    },
+  });
+  assert.equal(capital.observedTsMs, 1_700_000_000_000);
+  assert.equal(capital.ageMs, 42_000);
+  assert.equal(capital.ledgerLastTsMs, 1_699_999_958_000);
+  assert.equal(capital.backendFreshnessClass, "current");
+  assert.equal(capital.freshnessClass, "fresh");
+  assert.deepEqual(capital.freshnessReasonCodes, []);
+});
+
+test("backend freshness classes map conservatively to the mobile four-state contract", () => {
+  assert.equal(normalizeBackendFreshness("current"), "fresh");
+  assert.equal(normalizeBackendFreshness("recent"), "degraded");
+  assert.equal(normalizeBackendFreshness("aging"), "degraded");
+  assert.equal(normalizeBackendFreshness("stale"), "stale");
+  assert.equal(normalizeBackendFreshness("unknown"), "unavailable");
+  assert.equal(normalizeBackendFreshness("unavailable"), "unavailable");
+  assert.equal(normalizeBackendFreshness(undefined), "unavailable");
+  assert.equal(combineDataFreshness("fresh", "degraded"), "degraded");
+  assert.equal(combineDataFreshness("fresh", "stale"), "stale");
+  assert.equal(combineDataFreshness("fresh", "unavailable"), "unavailable");
+  assert.equal(combineDataFreshness(), "unavailable");
+});
+
 

@@ -15,7 +15,7 @@ export function CanonicalOpportunitiesScreen() {
   const cc = useCommandCenter();
   const feed = {
     snapshot: cc.canonicalSnapshot,
-    freshness: cc.canonicalReconciliation.freshness,
+    freshness: cc.canonicalFreshness,
     error: cc.canonicalError,
     loading: cc.canonicalLoading,
   };

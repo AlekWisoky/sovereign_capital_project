@@ -21,6 +21,7 @@ import type {
   TransactionRecord,
   WealthGoal,
 } from '../domain/canonical';
+import { combineDataFreshness, normalizeBackendFreshness } from '../domain/canonical';
 
 const record = (value: unknown): Record<string, any> => (value && typeof value === 'object' ? value as Record<string, any> : {});
 const num = (value: unknown): number | undefined => {
@@ -56,24 +57,65 @@ export function normalizeRuntimeHealth(raw: unknown): RuntimeHealth {
     sendMode: text(r.send_mode ?? r.sendMode),
     version: text(r.version),
     commitSha: text(r.commit_sha ?? r.commitSha ?? r.sha),
-    observedTsMs: num(r.observed_ts_ms ?? r.observedTsMs ?? Date.now()),
+    observedTsMs: num(r.observed_ts_ms ?? r.observedTsMs),
   };
 }
 
 export function normalizeCapitalTruth(raw: unknown): CapitalTruth {
   const r = record(raw);
+  const health = record(r.health);
   const nested = record(r.capitalTruth ?? r.capital_truth ?? r.health ?? r.summary);
+  const backendFreshnessClass = text(
+    nested.capitalTruthFreshnessClass
+      ?? nested.capital_truth_freshness_class
+      ?? health.capitalTruthFreshnessClass
+      ?? health.capital_truth_freshness_class
+      ?? nested.freshness_class
+      ?? nested.freshnessClass,
+  );
+  const reasonCodesRaw = nested.capitalTruthReasonCodes
+    ?? nested.capital_truth_reason_codes
+    ?? health.capitalTruthReasonCodes
+    ?? health.capital_truth_reason_codes;
+  const freshnessReasonCodesRaw = nested.capitalTruthFreshnessReasonCodes
+    ?? nested.capital_truth_freshness_reason_codes
+    ?? health.capitalTruthFreshnessReasonCodes
+    ?? health.capital_truth_freshness_reason_codes;
+  const observedTsMs = num(
+    nested.capitalTruthObservedTsMs
+      ?? nested.capital_truth_observed_ts_ms
+      ?? health.capitalTruthObservedTsMs
+      ?? health.capital_truth_observed_ts_ms,
+  );
+  const ageMs = num(
+    nested.capitalTruthAgeMs
+      ?? nested.capital_truth_age_ms
+      ?? health.capitalTruthAgeMs
+      ?? health.capital_truth_age_ms,
+  );
+  const ledgerLastTsMs = num(
+    nested.capitalTruthLedgerLastTsMs
+      ?? nested.capital_truth_ledger_last_ts_ms
+      ?? health.capitalTruthLedgerLastTsMs
+      ?? health.capital_truth_ledger_last_ts_ms,
+  );
   return {
     ok: bool(nested.ok ?? r.ok),
-    status: text(nested.status ?? r.status),
+    status: text(nested.capitalTruthStatus ?? nested.capital_truth_status ?? health.capitalTruthStatus ?? health.capital_truth_status ?? nested.status ?? r.status),
     reasonCode: text(nested.reason_code ?? nested.reasonCode ?? r.reason_code ?? r.reasonCode),
-    freshnessClass: text(nested.freshness_class ?? nested.freshnessClass),
-    reliabilityClass: text(nested.reliability_class ?? nested.reliabilityClass),
+    reasonCodes: Array.isArray(reasonCodesRaw) ? reasonCodesRaw.map(String) : undefined,
+    freshnessClass: normalizeBackendFreshness(backendFreshnessClass),
+    backendFreshnessClass,
+    freshnessReasonCodes: Array.isArray(freshnessReasonCodesRaw) ? freshnessReasonCodesRaw.map(String) : undefined,
+    reliabilityClass: text(nested.capitalTruthReliabilityClass ?? nested.capital_truth_reliability_class ?? health.capitalTruthReliabilityClass ?? health.capital_truth_reliability_class ?? nested.reliability_class ?? nested.reliabilityClass),
     availableCapitalUsd: num(nested.available_capital_usd ?? nested.availableCapitalUsd),
     settledCapitalUsd: num(nested.settled_capital_usd ?? nested.settledCapitalUsd),
     realizedPnlUsd: num(nested.realized_pnl_usd ?? nested.realizedPnlUsd),
     reinvestableProfitUsd: num(nested.reinvestable_profit_usd ?? nested.reinvestableProfitUsd),
-    updatedTsMs: num(nested.updated_ts_ms ?? nested.updatedTsMs),
+    observedTsMs,
+    ageMs,
+    ledgerLastTsMs,
+    updatedTsMs: num(nested.updated_ts_ms ?? nested.updatedTsMs) ?? observedTsMs,
   };
 }
 
@@ -258,7 +300,13 @@ export async function getCanonicalSystemSnapshot(
   const goalRaw = record(await canonicalWealthGoal(baseUrl, adminKey));
   const goal = record(goalRaw.goal ?? goalRaw);
   const activity = normalizeActivityFeed(fund);
-  const observedTsMs = Date.now();
+  const observedTsMs = capital.observedTsMs ?? health.observedTsMs;
+  const sourceFreshness = capital.freshnessClass ?? "unavailable";
+  const freshness = health.ok === false
+    ? "unavailable"
+    : capital.status && capital.status.toLowerCase() !== "ok"
+      ? combineDataFreshness(sourceFreshness, "degraded")
+      : sourceFreshness;
   return {
     health,
     capital,
@@ -312,6 +360,6 @@ export async function getCanonicalSystemSnapshot(
     opportunities,
     activity: { ...activity, decisions },
     observedTsMs,
-    freshness: health.ok === false ? 'degraded' : 'fresh',
+    freshness,
   };
 }

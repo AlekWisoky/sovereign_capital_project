@@ -1,5 +1,27 @@
 export type DataFreshness = "fresh" | "stale" | "degraded" | "unavailable";
 
+export function normalizeBackendFreshness(value: unknown): DataFreshness {
+  const freshness = String(value ?? "").trim().toLowerCase();
+  if (freshness === "current" || freshness === "fresh") return "fresh";
+  if (freshness === "recent" || freshness === "aging" || freshness === "degraded") return "degraded";
+  if (freshness === "stale") return "stale";
+  return "unavailable";
+}
+
+export function combineDataFreshness(...values: Array<DataFreshness | undefined>): DataFreshness {
+  if (values.length === 0) return "unavailable";
+  const rank: Record<DataFreshness, number> = {
+    fresh: 0,
+    degraded: 1,
+    stale: 2,
+    unavailable: 3,
+  };
+  return values.reduce<DataFreshness>(
+    (worst, value) => value && rank[value] > rank[worst] ? value : worst,
+    "fresh",
+  );
+}
+
 export type CanonicalLineage = {
   decisionId?: string;
   correlationId?: string;
@@ -29,12 +51,20 @@ export type CapitalTruth = {
   ok?: boolean;
   status?: string;
   reasonCode?: string;
-  freshnessClass?: string;
+  reasonCodes?: string[];
+  /** Mobile-normalized freshness state. */
+  freshnessClass?: DataFreshness;
+  /** Exact backend class, e.g. current/recent/aging/stale/unknown. */
+  backendFreshnessClass?: string;
+  freshnessReasonCodes?: string[];
   reliabilityClass?: string;
   availableCapitalUsd?: number;
   settledCapitalUsd?: number;
   realizedPnlUsd?: number;
   reinvestableProfitUsd?: number;
+  observedTsMs?: number;
+  ageMs?: number;
+  ledgerLastTsMs?: number;
   updatedTsMs?: number;
 };
 
@@ -180,6 +210,6 @@ export type CanonicalSystemSnapshot = {
   risk: RiskState;
   opportunities: Opportunity[];
   activity: ActivityFeed;
-  observedTsMs: number;
+  observedTsMs?: number;
   freshness: DataFreshness;
 };
