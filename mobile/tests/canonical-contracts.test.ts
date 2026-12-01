@@ -527,11 +527,11 @@ test("backend command-center provider fails closed instead of substituting demo 
   const start = providerSource.indexOf(marker);
   assert.notEqual(start, -1, "backend provider must document its canonical-read failure boundary");
 
-  const endMarker = "\\n      }\\n    },\\n    setControls:";
-  const end = providerSource.indexOf(endMarker, start);
+  const end = providerSource.indexOf("    setControls:", start);
   assert.notEqual(end, -1, "canonical-read failure boundary must terminate before provider commands");
 
   const failureBoundary = providerSource.slice(start, end);
   assert.match(failureBoundary, /throw error/);
-  assert.doesNotMatch(failureBoundary, /DEMO_SNAPSHOT|\\/api\\/state/);
+  assert.equal(failureBoundary.includes("DEMO_SNAPSHOT"), false);
+  assert.equal(failureBoundary.includes("/api/state"), false);
 });
