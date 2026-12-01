@@ -180,10 +180,10 @@ export type MevPendingTransaction = {
   hash?: string;
   to?: string;
   from?: string;
-  valueWei?: number;
-  priorityFeeWei?: number;
-  maxFeePerGasWei?: number;
-  gas?: number;
+  valueWei?: string;
+  priorityFeeWei?: string;
+  maxFeePerGasWei?: string;
+  gas?: string;
   input?: string;
   tags?: string[];
   selector?: string;
