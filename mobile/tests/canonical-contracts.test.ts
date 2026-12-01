@@ -706,7 +706,6 @@ test("MEV state normalization preserves pending telemetry and millisecond observ
     enabled: true,
     mode: "defensive",
     connected: true,
-    ws_url: "wss://mempool.example.test",
     pending_count: 1,
     sandwich_risk_p50: 0.12,
     sandwich_risk_p90: 0.44,
