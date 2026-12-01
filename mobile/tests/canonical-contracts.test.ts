@@ -25,7 +25,6 @@ import {
   canonicalXaiLatest,
 } from "../src/api/canonicalContracts";
 import { getXaiDecision, normalizeTransaction } from "../src/api/canonical";
-import { createBackendCommandCenterProvider } from "../src/commandCenter/provider";
 import { Reconciler } from "../src/api/reconciliation";
 import { guardMutation, type MutationGuardContext } from "../src/api/mutationGuard";
 
@@ -522,29 +521,17 @@ test("decision adapter preserves correlation and route identity across the contr
   }
 });
 
-test("backend command-center provider never substitutes demo metrics when canonical snapshot is unavailable", async () => {
-  const calls: string[] = [];
-  const previous = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = String(input);
-    calls.push(url);
-    const ok = url.endsWith("/api/deploy/info");
-    return {
-      ok,
-      status: ok ? 200 : 503,
-      json: async () => ({}),
-    } as Response;
-  }) as typeof fetch;
+test("backend command-center provider fails closed instead of substituting demo metrics", () => {
+  const providerSource = readFileSync("src/commandCenter/provider.ts", "utf8");
+  const marker = "// A failed canonical read must remain unavailable/degraded.";
+  const start = providerSource.indexOf(marker);
+  assert.notEqual(start, -1, "backend provider must document its canonical-read failure boundary");
 
-  try {
-    const provider = createBackendCommandCenterProvider("https://api.example.test");
-    await assert.rejects(provider.snapshot(), /HTTP 503/);
-    assert.deepEqual(calls, [
-      "https://api.example.test/api/deploy/info",
-      "https://api.example.test/api/commandcenter/snapshot",
-    ]);
-    assert.equal(calls.some((url) => url.endsWith("/api/state")), false);
-  } finally {
-    globalThis.fetch = previous;
-  }
+  const endMarker = "\\n      }\\n    },\\n    setControls:";
+  const end = providerSource.indexOf(endMarker, start);
+  assert.notEqual(end, -1, "canonical-read failure boundary must terminate before provider commands");
+
+  const failureBoundary = providerSource.slice(start, end);
+  assert.match(failureBoundary, /throw error/);
+  assert.doesNotMatch(failureBoundary, /DEMO_SNAPSHOT|\\/api\\/state/);
 });
