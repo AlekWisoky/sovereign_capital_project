@@ -395,6 +395,9 @@ export type CanonicalSystemSnapshot = {
   risk: RiskState;
   opportunities: Opportunity[];
   activity: ActivityFeed;
+  mev: MevState;
+  blockspace: BlockspaceState;
+  alphaMarketplace: AlphaMarketplaceSnapshot;
   observedTsMs?: number;
   freshness: DataFreshness;
 };
