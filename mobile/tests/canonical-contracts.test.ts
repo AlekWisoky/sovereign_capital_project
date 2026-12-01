@@ -24,7 +24,7 @@ import {
   canonicalXaiDecision,
   canonicalXaiLatest,
 } from "../src/api/canonicalContracts";
-import { getXaiDecision, normalizeTransaction } from "../src/api/canonical";
+import { getCanonicalSystemSnapshot, getXaiDecision, normalizeActivityFeed, normalizeTransaction } from "../src/api/canonical";
 import { Reconciler } from "../src/api/reconciliation";
 import { guardMutation, type MutationGuardContext } from "../src/api/mutationGuard";
 
@@ -535,3 +535,105 @@ test("backend command-center provider fails closed instead of substituting demo 
   assert.equal(failureBoundary.includes("...DEMO_SNAPSHOT,"), false);
   assert.equal(failureBoundary.includes("/api/state"), false);
 });
+
+test("canonical system snapshot reuses the provider fund observation for activity", async () => {
+  const calls: string[] = [];
+  const previous = globalThis.fetch;
+  const fundObservation = {
+    summary: { omar: { recommendation: "observe" } },
+    ledger: {
+      transactions: [{
+        transaction_id: "tx-1",
+        decision_id: "decision-1",
+        tx_hash: "0xabc",
+        settlement_verified: false,
+      }],
+    },
+  };
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    calls.push(url.pathname);
+    let body: unknown;
+    if (url.pathname === "/health") {
+      body = { ok: true };
+    } else if (url.pathname === CANONICAL_READ_CONTRACTS.spreadOpportunities.path) {
+      body = { ...canonical(
+        CANONICAL_READ_CONTRACTS.spreadOpportunities.truthFamily,
+        CANONICAL_READ_CONTRACTS.spreadOpportunities.readModel,
+      ), opps: [] };
+    } else if (url.pathname === CANONICAL_READ_CONTRACTS.xaiLatest.path) {
+      body = { ...canonical(
+        CANONICAL_READ_CONTRACTS.xaiLatest.truthFamily,
+        CANONICAL_READ_CONTRACTS.xaiLatest.readModel,
+      ), items: [] };
+    } else if (url.pathname === CANONICAL_READ_CONTRACTS.wealthGoal.path) {
+      body = { ...canonical(
+        CANONICAL_READ_CONTRACTS.wealthGoal.truthFamily,
+        CANONICAL_READ_CONTRACTS.wealthGoal.readModel,
+      ), goal: {} };
+    } else {
+      body = { ok: false, error: "unexpected_request" };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => body,
+    } as Response;
+  }) as typeof fetch;
+
+  try {
+    const snapshot = await getCanonicalSystemSnapshot(
+      "https://api.example.test",
+      undefined,
+      fundObservation,
+    );
+    assert.equal(snapshot.activity.transactions.length, 1);
+    assert.equal(snapshot.activity.transactions[0].transactionId, "tx-1");
+    assert.equal(snapshot.activity.transactions[0].decisionId, "decision-1");
+    assert.equal(calls.includes("/api/fund/summary"), false);
+    assert.equal(calls.filter((path) => path === "/health").length, 1);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test("activity normalization consumes a supplied fund observation without fetching", () => {
+  const activity = normalizeActivityFeed({
+    ledger: {
+      transactions: [{
+        transaction_id: "tx-2",
+        tx_hash: "0xdef",
+        settlement_verified: true,
+      }],
+    },
+  });
+  assert.equal(activity.transactions.length, 1);
+  assert.equal(activity.liveTrades.length, 0);
+  assert.equal(activity.transactions[0].transactionId, "tx-2");
+});
+
+test("primary canonical screens consume the shared Command Center provider, not independent feed hooks", () => {
+  const screens = [
+    "src/screens/CanonicalOpportunitiesScreen.tsx",
+    "src/screens/CanonicalOmarScreen.tsx",
+    "src/screens/CanonicalActivityScreen.tsx",
+  ];
+  for (const screen of screens) {
+    const source = readFileSync(screen, "utf8");
+    assert.match(source, /useCommandCenter/);
+    assert.doesNotMatch(source, /useCanonicalFeed/);
+  }
+  const provider = readFileSync("src/commandCenter/useCommandCenter.ts", "utf8");
+  assert.match(provider, /canonicalSnapshot/);
+  assert.match(provider, /canonicalReconcilerRef/);
+  assert.match(provider, /refreshInFlightRef/);
+});
+
+test("backend provider reads fund summary once and shares that observation with the canonical feed", () => {
+  const source = readFileSync("src/commandCenter/provider.ts", "utf8");
+  assert.equal((source.match(/canonicalFundSummary\(baseUrl, adminKey\)/g) ?? []).length, 1);
+  assert.match(source, /currentFundSummaryRaw/);
+  assert.match(source, /getCanonicalSystemSnapshot\(baseUrl, adminKey, currentFundSummaryRaw\)/);
+});
+

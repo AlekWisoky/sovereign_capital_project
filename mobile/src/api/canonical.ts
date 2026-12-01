@@ -223,8 +223,8 @@ export async function getXaiDecision(baseUrl: string, decisionId: string, adminK
   };
 }
 
-export async function getActivityFeed(baseUrl: string, adminKey?: string, limit = 50): Promise<ActivityFeed> {
-  const fund = await getFundSummary(baseUrl, adminKey);
+export function normalizeActivityFeed(fundPayload: unknown, limit = 50): ActivityFeed {
+  const fund = record(fundPayload);
   const ledger = record(fund.ledger);
   const rows = Array.isArray(ledger.transactions) ? ledger.transactions : Array.isArray(ledger.tail) ? ledger.tail : [];
   const transactions = rows.slice(-limit).reverse().map(normalizeTransaction);
@@ -237,10 +237,18 @@ export async function getActivityFeed(baseUrl: string, adminKey?: string, limit 
   };
 }
 
-export async function getCanonicalSystemSnapshot(baseUrl: string, adminKey?: string): Promise<CanonicalSystemSnapshot> {
+export async function getActivityFeed(baseUrl: string, adminKey?: string, limit = 50): Promise<ActivityFeed> {
+  return normalizeActivityFeed(await getFundSummary(baseUrl, adminKey), limit);
+}
+
+export async function getCanonicalSystemSnapshot(
+  baseUrl: string,
+  adminKey?: string,
+  fundSummaryOverride?: Record<string, any>,
+): Promise<CanonicalSystemSnapshot> {
   const [health, fund, opportunities, decisions] = await Promise.all([
     getRuntimeHealth(baseUrl),
-    getFundSummary(baseUrl, adminKey),
+    fundSummaryOverride !== undefined ? Promise.resolve(record(fundSummaryOverride)) : getFundSummary(baseUrl, adminKey),
     getSpreadOpportunities(baseUrl, adminKey),
     getXaiLatest(baseUrl, 20, adminKey),
   ]);
@@ -249,7 +257,7 @@ export async function getCanonicalSystemSnapshot(baseUrl: string, adminKey?: str
   const internalPrimeRaw = record(fund.internalPrime ?? fund.internal_prime);
   const goalRaw = record(await canonicalWealthGoal(baseUrl, adminKey));
   const goal = record(goalRaw.goal ?? goalRaw);
-  const activity = await getActivityFeed(baseUrl, adminKey);
+  const activity = normalizeActivityFeed(fund);
   const observedTsMs = Date.now();
   return {
     health,
