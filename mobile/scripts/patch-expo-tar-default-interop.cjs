@@ -58,9 +58,8 @@ function main() {
   const expoCli = locatePackageRoot(expoCliEntry, "@expo/cli");
   const cliRequire = createRequire(expoCli.packagePath);
 
-  const tarPackagePath = cliRequire.resolve("tar/package.json");
   const tarEntryPath = cliRequire.resolve("tar");
-  const tarPackage = JSON.parse(fs.readFileSync(tarPackagePath, "utf8"));
+  const tarPackage = locatePackageRoot(tarEntryPath, "tar").metadata;
   const tarExports = cliRequire("tar");
 
   if (typeof tarExports.extract !== "function") {
