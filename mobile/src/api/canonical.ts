@@ -44,6 +44,12 @@ const num = (value: unknown): number | undefined => {
 const text = (value: unknown): string | undefined => value === undefined || value === null ? undefined : String(value);
 const bool = (value: unknown): boolean | undefined => typeof value === 'boolean' ? value : undefined;
 
+function exactIntegerText(value: unknown): string | undefined {
+  if (typeof value === "string") return /^\\d+$/.test(value) ? value : undefined;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
+  return undefined;
+}
+
 function lineage(raw: Record<string, any>) {
   return {
     decisionId: text(raw.decision_id ?? raw.decisionId),
@@ -140,11 +146,11 @@ function normalizeRouteLeg(raw: unknown): RouteLeg {
     pool: text(leg.pool),
     tokenIn: text(leg.token_in ?? leg.tokenIn),
     tokenOut: text(leg.token_out ?? leg.tokenOut),
-    amountIn: text(leg.amount_in ?? leg.amountIn),
-    quotedAmountOut: text(leg.quoted_amount_out ?? leg.quotedAmountOut),
-    minOut: text(leg.min_out ?? leg.minOut),
+    amountIn: exactIntegerText(leg.amount_in ?? leg.amountIn),
+    quotedAmountOut: exactIntegerText(leg.quoted_amount_out ?? leg.quotedAmountOut),
+    minOut: exactIntegerText(leg.min_out ?? leg.minOut),
     fee: num(leg.fee),
-    slippageReserve: text(leg.slippage_reserve ?? leg.slippageReserve),
+    slippageReserve: exactIntegerText(leg.slippage_reserve ?? leg.slippageReserve),
     data: text(leg.data ?? leg.aux),
   };
 }
@@ -251,17 +257,25 @@ export function normalizeOpportunity(raw: unknown): Opportunity {
 
 function normalizeMevPendingTransaction(raw: unknown): MevPendingTransaction {
   const tx = record(raw);
+  const warnings: string[] = [];
+  const integerField = (value: unknown, field: string): string | undefined => {
+    if (value === undefined || value === null || value === "") return undefined;
+    const normalized = exactIntegerText(value);
+    if (normalized === undefined) warnings.push(`${field}_precision_or_format_unavailable`);
+    return normalized;
+  };
   return {
     hash: text(tx.hash ?? tx.tx_hash),
     to: text(tx.to),
     from: text(tx.from),
-    valueWei: text(tx.value_wei ?? tx.valueWei),
-    priorityFeeWei: text(tx.prio_fee ?? tx.max_priority_fee_per_gas ?? tx.priorityFeeWei),
-    maxFeePerGasWei: text(tx.max_fee_per_gas ?? tx.maxFeePerGasWei),
-    gas: text(tx.gas),
+    valueWei: integerField(tx.value_wei ?? tx.valueWei, "value_wei"),
+    priorityFeeWei: integerField(tx.prio_fee ?? tx.max_priority_fee_per_gas ?? tx.priorityFeeWei, "priority_fee_wei"),
+    maxFeePerGasWei: integerField(tx.max_fee_per_gas ?? tx.maxFeePerGasWei, "max_fee_per_gas"),
+    gas: integerField(tx.gas, "gas"),
     input: text(tx.input_0x ?? tx.input),
     tags: Array.isArray(tx.tags) ? tx.tags.map(String) : undefined,
     selector: text(tx.sel ?? tx.selector),
+    precisionWarnings: warnings.length ? warnings : undefined,
   };
 }
 
