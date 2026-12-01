@@ -187,6 +187,7 @@ export type MevPendingTransaction = {
   input?: string;
   tags?: string[];
   selector?: string;
+  precisionWarnings?: string[];
 };
 
 export type MevState = {
