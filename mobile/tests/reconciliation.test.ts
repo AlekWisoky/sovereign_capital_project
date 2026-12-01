@@ -10,7 +10,7 @@ import {
   submitPreparedExternalWalletTransaction,
   validatePreparedExternalWalletTransaction,
 } from '../src/api/offRampExternalWallet';
-import { setWalletConnectSession } from '../src/walletConnect/session';
+import { connectWalletConnect, setWalletConnectSession, subscribeWalletConnect, walletConnectState } from '../src/walletConnect/session';
 
 type TestState = { value: number };
 
@@ -260,4 +260,36 @@ test('external-wallet reconciliation uses the bound transaction after wallet dis
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('WalletConnect entry point exposes modal availability and publishes connection changes', async () => {
+  let opened = 0;
+  let notifications = 0;
+  const unsubscribe = subscribeWalletConnect(() => { notifications += 1; });
+  const address = '0x1111111111111111111111111111111111111111';
+  const provider = { request: async ({ method }: { method: string }) => method === 'eth_chainId' ? '0x1' : null };
+
+  setWalletConnectSession({ provider: null, address: null, isConnected: false, open: async () => { opened += 1; } });
+  assert.equal(walletConnectState().available, true);
+  assert.equal(walletConnectState().connected, false);
+
+  await connectWalletConnect();
+  assert.equal(opened, 1);
+
+  setWalletConnectSession({ provider, address, isConnected: true, open: async () => { opened += 1; } });
+  assert.equal(walletConnectState().available, true);
+  assert.equal(walletConnectState().connected, true);
+  assert.equal(walletConnectState().address, address);
+  assert.ok(notifications >= 2);
+
+  setWalletConnectSession({ provider: null, address: null, isConnected: false, open: null });
+  assert.equal(walletConnectState().available, false);
+  assert.equal(walletConnectState().connected, false);
+  unsubscribe();
+});
+
+test('WalletConnect connect action fails closed when the native modal is not mounted', async () => {
+  setWalletConnectSession({ provider: null, address: null, isConnected: false, open: null });
+  assert.equal(walletConnectState().available, false);
+  await assert.rejects(connectWalletConnect(), /WalletConnect is unavailable/);
 });
