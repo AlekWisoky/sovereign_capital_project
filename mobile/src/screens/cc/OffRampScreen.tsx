@@ -804,7 +804,7 @@ export function OffRampScreen() {
             <Pressable
               disabled={!withdrawalGuard.allowed}
               onPress={() => { if (confirmEveryCashOut) setConfirmWithdrawExec(true); else setConfirmReason(true); }}
-              style={{ flex: 1, paddingVertical: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border, alignItems: "center", opacity: withdrawalGuard.allowed ? 1 : 0.55 }
+              style={{ flex: 1, paddingVertical: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border, alignItems: "center", opacity: withdrawalGuard.allowed ? 1 : 0.55 }}
             >
               <Text style={{ color: theme.colors.text, fontWeight: "900" }}>{withdrawMode === "backend" ? "Execute via backend" : "Continue with external wallet"}</Text>
             </Pressable>
