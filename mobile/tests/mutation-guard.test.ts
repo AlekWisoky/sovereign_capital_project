@@ -71,6 +71,40 @@ test('settings classification treats activation-shaped patches as live authority
   assert.equal(mutationKindForSettingsPatch({ send_mode: 'private' }), 'settings');
 });
 
+test('Command Center assist/auto and resume aliases require live authority', () => {
+  const activationPatches = [
+    { controlMode: 'assist' },
+    { controlMode: 'auto' },
+    { control_mode: 'assist' },
+    { control_mode: 'auto' },
+    { paused: false },
+  ];
+
+  for (const patch of activationPatches) {
+    const kind = mutationKindForSettingsPatch(patch);
+    assert.equal(kind, 'enable_live_trading', JSON.stringify(patch));
+    assert.deepEqual(
+      guardMutation(kind, base),
+      { allowed: false, reasonCode: 'live_authority_disabled' },
+      JSON.stringify(patch),
+    );
+  }
+});
+
+test('Command Center view-only and pause aliases remain guarded stop controls', () => {
+  const stopPatches = [
+    { controlMode: 'view_only' },
+    { control_mode: 'view_only' },
+    { paused: true },
+  ];
+
+  for (const patch of stopPatches) {
+    const kind = mutationKindForSettingsPatch(patch);
+    assert.equal(kind, 'disable_live_trading', JSON.stringify(patch));
+    assert.deepEqual(guardMutation(kind, base), { allowed: true }, JSON.stringify(patch));
+  }
+});
+
 const ACTIVE_OPERATOR_SCREENS = [
   'v2/DashScreen.tsx',
   'v2/SetupScreen.tsx',
