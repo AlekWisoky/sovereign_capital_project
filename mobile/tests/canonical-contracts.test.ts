@@ -592,6 +592,8 @@ test("canonical system snapshot reuses the provider fund observation for activit
     assert.equal(snapshot.activity.transactions.length, 1);
     assert.equal(snapshot.activity.transactions[0].transactionId, "tx-1");
     assert.equal(snapshot.activity.transactions[0].decisionId, "decision-1");
+    assert.equal(snapshot.freshness, "unavailable");
+    assert.equal(snapshot.observedTsMs, undefined);
     assert.equal(calls.includes("/api/fund/summary"), false);
     assert.equal(calls.filter((path) => path === "/health").length, 1);
   } finally {
@@ -675,6 +677,7 @@ test("backend freshness classes map conservatively to the mobile four-state cont
   assert.equal(combineDataFreshness("fresh", "degraded"), "degraded");
   assert.equal(combineDataFreshness("fresh", "stale"), "stale");
   assert.equal(combineDataFreshness("fresh", "unavailable"), "unavailable");
+  assert.equal(combineDataFreshness(), "unavailable");
 });
 
 
