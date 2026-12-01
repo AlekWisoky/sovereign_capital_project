@@ -45,7 +45,7 @@ const text = (value: unknown): string | undefined => value === undefined || valu
 const bool = (value: unknown): boolean | undefined => typeof value === 'boolean' ? value : undefined;
 
 function exactIntegerText(value: unknown): string | undefined {
-  if (typeof value === "string") return /^\\d+$/.test(value) ? value : undefined;
+  if (typeof value === "string") return /^\d+$/.test(value) ? value : undefined;
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
   return undefined;
 }
