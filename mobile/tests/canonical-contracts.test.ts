@@ -632,8 +632,8 @@ test("primary canonical screens consume the shared Command Center provider, not 
 
 test("backend provider reads fund summary once and shares that observation with the canonical feed", () => {
   const source = readFileSync("src/commandCenter/provider.ts", "utf8");
-  assert.equal((source.match(/canonicalFundSummary\\(baseUrl, adminKey\\)/g) ?? []).length, 1);
+  assert.equal((source.match(/canonicalFundSummary\(baseUrl, adminKey\)/g) ?? []).length, 1);
   assert.match(source, /currentFundSummaryRaw/);
-  assert.match(source, /getCanonicalSystemSnapshot\\(baseUrl, adminKey, currentFundSummaryRaw\\)/);
+  assert.match(source, /getCanonicalSystemSnapshot\(baseUrl, adminKey, currentFundSummaryRaw\)/);
 });
 
