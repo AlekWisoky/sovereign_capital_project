@@ -24,8 +24,23 @@ import {
   canonicalXaiDecision,
   canonicalXaiLatest,
 } from "../src/api/canonicalContracts";
-import { getCanonicalSystemSnapshot, getXaiDecision, normalizeActivityFeed, normalizeCapitalTruth, normalizeRuntimeHealth, normalizeTransaction } from "../src/api/canonical";
+import {
+  getAlphaMarketplaceSnapshot,
+  getBlockspaceState,
+  getCanonicalSystemSnapshot,
+  getMevState,
+  getXaiDecision,
+  normalizeActivityFeed,
+  normalizeBlockspaceState,
+  normalizeCapitalTruth,
+  normalizeMevState,
+  normalizeOpportunity,
+  normalizeRuntimeHealth,
+  normalizeSimulationEvidence,
+  normalizeTransaction,
+} from "../src/api/canonical";
 import { combineDataFreshness, normalizeBackendFreshness } from "../src/domain/canonical";
+import { getAlphaMarketplace } from "../src/api/alphaMarketplace";
 import { Reconciler } from "../src/api/reconciliation";
 import { guardMutation, type MutationGuardContext } from "../src/api/mutationGuard";
 
@@ -678,6 +693,246 @@ test("backend freshness classes map conservatively to the mobile four-state cont
   assert.equal(combineDataFreshness("fresh", "stale"), "stale");
   assert.equal(combineDataFreshness("fresh", "unavailable"), "unavailable");
   assert.equal(combineDataFreshness(), "unavailable");
+});
+
+test("MEV state normalization preserves pending telemetry and millisecond observation time", () => {
+  const mev = normalizeMevState({
+    ok: true,
+    enabled: true,
+    mode: "defensive",
+    connected: true,
+    ws_url: "wss://mempool.example.test",
+    pending_count: 1,
+    sandwich_risk_p50: 0.12,
+    sandwich_risk_p90: 0.44,
+    high_risk_ratio: 0.08,
+    last_update_ts: 1_700_000_000.125,
+    sample_pending: [{
+      hash: "0xabc",
+      to: "0xrouter",
+      from: "0xsender",
+      value_wei: "900719925474099312345",
+      prio_fee: "30000000000",
+      max_fee_per_gas: "45000000000",
+      gas: "150000",
+      input_0x: "0x1234",
+      tags: ["dex", "token"],
+      sel: "0x12345678",
+    }],
+  });
+  assert.equal(mev.pendingCount, 1);
+  assert.equal(mev.observedTsMs, 1_700_000_000_125);
+  assert.equal(mev.samplePending[0].valueWei, "900719925474099312345");
+  assert.equal(mev.samplePending[0].priorityFeeWei, "30000000000");
+  assert.equal(mev.samplePending[0].maxFeePerGasWei, "45000000000");
+  assert.deepEqual(mev.samplePending[0].tags, ["dex", "token"]);
+});
+
+test("MEV read adapter degrades to unavailable without inventing telemetry", async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new Error("network_down");
+  }) as typeof fetch;
+  try {
+    const result = await getMevState("https://api.example.test");
+    assert.equal(result.status, "unavailable");
+    assert.equal(result.reasonCode, "mev_state_read_failed");
+    assert.deepEqual(result.samplePending, []);
+    assert.equal(result.pendingCount, undefined);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test("blockspace normalization retains raw backend telemetry while typing observed summary fields", () => {
+  const raw = {
+    ok: true,
+    enabled: true,
+    mode: "observe",
+    lane: "private",
+    summary: { competition_pressure: 0.33, event_density: 12 },
+    provider_health: { relay_a: "healthy" },
+  };
+  const blockspace = normalizeBlockspaceState(raw);
+  assert.equal(blockspace.ok, true);
+  assert.equal(blockspace.lane, "private");
+  assert.equal(blockspace.summary?.competitionPressure, 0.33);
+  assert.equal(blockspace.raw.provider_health, raw.provider_health);
+});
+
+test("blockspace read adapter preserves unavailable state on read failure", async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new Error("blockspace_offline");
+  }) as typeof fetch;
+  try {
+    const result = await getBlockspaceState("https://api.example.test");
+    assert.equal(result.status, "unavailable");
+    assert.equal(result.reasonCode, "blockspace_state_read_failed");
+    assert.deepEqual(result.raw, { error: "blockspace_offline" });
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test("opportunity normalization preserves canonical route legs and deterministic simulation evidence", () => {
+  const opportunity = normalizeOpportunity({
+    id: "opp-42",
+    route_id: "route-42",
+    route: {
+      legs: [{
+        dex: "univ3",
+        venue: "0x1111111111111111111111111111111111111111",
+        pool: "0x2222222222222222222222222222222222222222",
+        token_in: "0x3333333333333333333333333333333333333333",
+        token_out: "0x4444444444444444444444444444444444444444",
+        amount_in: "900719925474099312345",
+        quoted_amount_out: "901",
+        min_out: "890",
+        fee: 3000,
+        slippage_reserve: "11",
+        data: "0x1234",
+      }],
+    },
+    meta: {
+      simulation_evidence: {
+        simulation_id: "sim-42",
+        deterministic: true,
+        fork_block: 123456,
+        pre_state_root: "0xpre",
+        post_state_root: "0xpost",
+        scenario_digest: "sha256:scenario-42",
+        scenario_results: [{
+          gas_multiplier: 1.1,
+          liquidity_multiplier: 0.95,
+          oracle_multiplier: 1.0,
+          conflict_checked: true,
+          reverted: false,
+          post_state_root: "0xscenario",
+        }],
+        economics: {
+          simulation_id: "sim-42",
+          scenario_digest: "sha256:scenario-42",
+          expected_realized_profit_usd: 12.5,
+          gross_asset_delta_usd: 15,
+          gas_cost_usd: 2,
+          borrow_cost_usd: 0.5,
+        },
+        reverted: false,
+      },
+      simulation_gate: {
+        ok: true,
+        reason_code: "simulation_evidence_verified",
+        scenario_count: 1,
+        expected_realized_profit_usd: 12.5,
+      },
+    },
+  });
+  assert.equal(opportunity.routeId, "route-42");
+  assert.equal(opportunity.route?.legs.length, 1);
+  assert.equal(opportunity.route?.legs[0].amountIn, "900719925474099312345");
+  assert.equal(opportunity.route?.legs[0].minOut, "890");
+  assert.equal(opportunity.simulationEvidence?.simulationId, "sim-42");
+  assert.equal(opportunity.simulationEvidence?.economics?.expectedRealizedProfitUsd, 12.5);
+  assert.equal(opportunity.simulationGate?.reasonCode, "simulation_evidence_verified");
+});
+
+test("simulation evidence normalization does not treat incomplete evidence as verified", () => {
+  const evidence = normalizeSimulationEvidence({
+    simulation_id: "sim-partial",
+    deterministic: false,
+    scenario_results: [{ reverted: true }],
+  });
+  assert.equal(evidence?.deterministic, false);
+  assert.equal(evidence?.scenarioResults?.[0].reverted, true);
+  assert.equal(evidence?.preStateRoot, undefined);
+});
+
+test("Alpha Marketplace adapter preserves strategy identity and canonical sleeve evidence", async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    assert.equal(url.pathname, "/api/fund/alpha-marketplace");
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        enabled: true,
+        contract: {
+          strategyIdentityField: "strategyId",
+          decisionIdentityField: "decision_id",
+          executionAuthority: "canonical_lifecycle_only",
+        },
+        items: [{
+          submissionId: "submission-1",
+          strategyId: "strategy-1",
+          title: "Candidate",
+          contributor: "research",
+          family: "flash_arb",
+          thesis: "test thesis",
+          origin: "ai",
+          parentStrategyIds: ["strategy-parent"],
+          generatingEngine: "engine-a",
+          agentId: "agent-a",
+          expectedEconomics: { expected_net_usd: 15.0 },
+          evidence: { telemetry_count: 7, realized_pnl_usd: 4.5 },
+          reviewState: "approved",
+          stage: "sandbox",
+          governanceStatus: "approved",
+          capitalSleeveStatus: "settled_unfunded",
+          createdTs: 1_700_000_000,
+          profitSharingPlaceholder: true,
+        }],
+        sleeveProjection: {
+          ok: true,
+          reason_code: "ok",
+          primeState: { stateReady: true },
+          sleeves: {
+            "strategy-1": {
+              strategyId: "strategy-1",
+              capitalSleeveStatus: "settled_unfunded",
+              primeCommittedUsd: 0,
+              settledCount: 2,
+              expectedNetUsd: 10,
+              realizedNetUsd: 12,
+              expectationErrorUsd: 2,
+              verifiedSettlementCount: 2,
+              decisionIds: ["decision-1"],
+              receiptIds: ["receipt-1"],
+            },
+          },
+        },
+      }),
+    } as Response;
+  }) as typeof fetch;
+
+  try {
+    const snapshot = await getAlphaMarketplace("https://api.example.test");
+    assert.equal(snapshot.enabled, true);
+    assert.equal(snapshot.items[0].strategyId, "strategy-1");
+    assert.equal(snapshot.items[0].submissionId, "submission-1");
+    assert.notEqual(snapshot.items[0].strategyId, "decision-1");
+    assert.equal(snapshot.sleeveProjection?.sleeves?.["strategy-1"].realizedNetUsd, 12);
+    assert.deepEqual(snapshot.sleeveProjection?.sleeves?.["strategy-1"].decisionIds, ["decision-1"]);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test("Alpha Marketplace read adapter returns unavailable rather than a fabricated empty success", async () => {
+  const previous = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new Error("marketplace_offline");
+  }) as typeof fetch;
+  try {
+    const snapshot = await getAlphaMarketplaceSnapshot("https://api.example.test");
+    assert.equal(snapshot.ok, false);
+    assert.equal(snapshot.reasonCode, "alpha_marketplace_read_failed");
+    assert.deepEqual(snapshot.items, []);
+  } finally {
+    globalThis.fetch = previous;
+  }
 });
 
 
