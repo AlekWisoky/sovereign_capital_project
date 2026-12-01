@@ -127,6 +127,9 @@ jobs:
       - name: Install mobile dependencies
         working-directory: mobile
         run: npm ci --no-audit --no-fund --legacy-peer-deps
+      - name: Verify Expo CLI tar CommonJS interop
+        working-directory: mobile
+        run: npm run verify:expo-tar-interop
       - name: Whole-app TypeScript check (baseline diagnostic, non-blocking)
         working-directory: mobile
         # Known pre-existing 48-error baseline, explicitly out of scope for the
@@ -137,6 +140,9 @@ jobs:
       - name: Mobile unit tests
         working-directory: mobile
         run: npm run ci:test
+      - name: Generate Android and iOS native projects (Expo Prebuild smoke test)
+        working-directory: mobile
+        run: npm run verify:native-prebuild
 
   contracts:
     runs-on: ubuntu-latest
