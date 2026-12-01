@@ -5,14 +5,20 @@ import { useTheme } from '../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../utils/layout';
 import { SurfaceCard } from '../components/v2/SurfaceCard';
 import { useStore } from '../state/store';
-import { useCanonicalFeed } from '../domain/useCanonicalFeed';
+import { useCommandCenter } from '../commandCenter/useCommandCenter';
 import { getAlphaMarketplace, AlphaMarketplaceItem } from '../api/alphaMarketplace';
 
 export function CanonicalOpportunitiesScreen() {
   const theme = useTheme();
   const navigation = useNavigation<any>();
   const { state } = useStore();
-  const feed = useCanonicalFeed(state.baseUrl, state.role === 'operator' ? state.adminKey : undefined, state.ccRefreshMs ?? 4500);
+  const cc = useCommandCenter();
+  const feed = {
+    snapshot: cc.canonicalSnapshot,
+    freshness: cc.canonicalReconciliation.freshness,
+    error: cc.canonicalError,
+    loading: cc.canonicalLoading,
+  };
   const opportunities = feed.snapshot?.opportunities ?? [];
   const [marketplaceItems, setMarketplaceItems] = useState<AlphaMarketplaceItem[]>([]);
   const [marketplaceEnabled, setMarketplaceEnabled] = useState(false);
