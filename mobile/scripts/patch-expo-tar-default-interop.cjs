@@ -43,7 +43,7 @@ function locatePackageRoot(entryPath, expectedName) {
 }
 
 function versionAtLeast(version, floor) {
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(String(version));
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:\+.*)?$/.exec(String(version));
   if (!match) return false;
   const actual = match.slice(1).map(Number);
   for (let index = 0; index < floor.length; index += 1) {
