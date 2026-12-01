@@ -44,7 +44,33 @@ import {
 import { combineDataFreshness, normalizeBackendFreshness } from "../src/domain/canonical";
 import { getAlphaMarketplace } from "../src/api/alphaMarketplace";
 import { Reconciler } from "../src/api/reconciliation";
+import { sanitizeDiagnosticText } from "../src/api/diagnosticSanitizer";
 import { guardMutation, type MutationGuardContext } from "../src/api/mutationGuard";
+
+test("diagnostic sanitization redacts provider path credentials without damaging ordinary endpoints", () => {
+  const secrets = [
+    "alchemy-path-secret-01",
+    "infura-project-secret-02",
+    "quicknode-path-secret-03",
+    "quicknode-ws-secret-04",
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ123456",
+  ];
+  const raw = [
+    "https://eth-mainnet.g.alchemy.com/v2/alchemy-path-secret-01",
+    "https://mainnet.infura.io/v3/infura-project-secret-02",
+    "https://example.quiknode.pro/quicknode-path-secret-03",
+    "wss://example.quiknode.pro/quicknode-ws-secret-04",
+    "https://rpc.example.test/v1/ABCDEFGHIJKLMNOPQRSTUVWXYZ123456",
+    "https://api.example.test/api/commandcenter/snapshot",
+    "wss://api.example.test/ws/summary",
+  ].join(" ");
+  const sanitized = sanitizeDiagnosticText(raw);
+  assert.ok(sanitized);
+  for (const secret of secrets) assert.equal(sanitized.includes(secret), false, `leaked ${secret}`);
+  assert.ok(sanitized.includes("[redacted]"));
+  assert.ok(sanitized.includes("https://api.example.test/api/commandcenter/snapshot"));
+  assert.ok(sanitized.includes("wss://api.example.test/ws/summary"));
+});
 
 type FetchCall = { url: string; init?: RequestInit };
 
@@ -711,7 +737,7 @@ test("MEV state normalization preserves pending telemetry and millisecond observ
     sandwich_risk_p90: 0.44,
     high_risk_ratio: 0.08,
     last_update_ts: 1_700_000_000.125,
-    last_error: "rpc failure https://user:password@rpc.example.test?api_key=secret",
+    last_error: "rpc failure https://user:password@rpc.example.test?api_key=secret; alchemy https://eth-mainnet.g.alchemy.com/v2/alchemy-canonical-secret; quicknode wss://example.quiknode.pro/quicknode-canonical-secret",
     ws_url: "wss://user:password@rpc.example.test?token=secret",
     sample_pending: [{
       hash: "0xabc",
@@ -734,6 +760,8 @@ test("MEV state normalization preserves pending telemetry and millisecond observ
   assert.deepEqual(mev.samplePending[0].tags, ["dex", "token"]);
   assert.equal(mev.lastError?.includes("password"), false);
   assert.equal(mev.lastError?.includes("secret"), false);
+  assert.equal(mev.lastError?.includes("alchemy-canonical-secret"), false);
+  assert.equal(mev.lastError?.includes("quicknode-canonical-secret"), false);
   assert.equal("wsUrl" in mev, false);
 });
 
@@ -904,7 +932,7 @@ test("Alpha Marketplace adapter preserves strategy identity and canonical sleeve
           expectedEconomics: {
             expected_net_usd: 15.0,
             api_key: "must-not-escape",
-            nested: { rpc_url: "https://user:password@rpc.example.test?token=secret" },
+            nested: { rpc_url: "https://user:password@rpc.example.test?token=secret", providerEndpoint: "https://eth-mainnet.g.alchemy.com/v2/marketplace-path-secret" },
           },
           evidence: { telemetry_count: 7, realized_pnl_usd: 4.5, private_key: "must-not-escape" },
           reviewState: "approved",
@@ -945,6 +973,7 @@ test("Alpha Marketplace adapter preserves strategy identity and canonical sleeve
     assert.notEqual(snapshot.items[0].strategyId, "decision-1");
     assert.equal(snapshot.items[0].expectedEconomics?.api_key, undefined);
     assert.equal((snapshot.items[0].expectedEconomics?.nested as Record<string, unknown>)?.rpc_url, undefined);
+    assert.equal((snapshot.items[0].expectedEconomics?.nested as Record<string, unknown>)?.providerEndpoint, "https://eth-mainnet.g.alchemy.com/v2/[redacted]");
     assert.equal(snapshot.items[0].evidence?.private_key, undefined);
     assert.equal(snapshot.sleeveProjection?.sleeves?.["strategy-1"].realizedNetUsd, 12);
     assert.deepEqual(snapshot.sleeveProjection?.sleeves?.["strategy-1"].decisionIds, ["decision-1"]);
