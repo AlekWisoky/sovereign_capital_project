@@ -9,6 +9,7 @@ export function normalizeBackendFreshness(value: unknown): DataFreshness {
 }
 
 export function combineDataFreshness(...values: Array<DataFreshness | undefined>): DataFreshness {
+  if (values.length === 0) return "unavailable";
   const rank: Record<DataFreshness, number> = {
     fresh: 0,
     degraded: 1,
