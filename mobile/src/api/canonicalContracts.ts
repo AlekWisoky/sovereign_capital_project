@@ -62,6 +62,23 @@ export type SpreadOpportunitiesResponse = CanonicalProjection<{
   items?: JsonObject[];
 }>;
 
+export type MevStateResponse = CanonicalProjection<{
+  ok?: boolean;
+  enabled?: boolean;
+  mode?: string;
+  connected?: boolean;
+  ws_url?: string;
+  pending_count?: number;
+  last_error?: string;
+  sandwich_risk_p50?: number;
+  sandwich_risk_p90?: number;
+  high_risk_ratio?: number;
+  last_update_ts?: number;
+  sample_pending?: JsonObject[];
+}>;
+
+export type BlockspaceStateResponse = CanonicalProjection<JsonObject>;
+
 export const CANONICAL_READ_CONTRACTS = {
   commandCenterSnapshot: {
     method: "GET",
@@ -104,6 +121,20 @@ export const CANONICAL_READ_CONTRACTS = {
     capability: "none",
     truthFamily: "spread_opportunities",
     readModel: "spread_opportunities_projection_v1",
+  },
+  mevState: {
+    method: "GET",
+    path: "/api/mev/state",
+    capability: "none",
+    truthFamily: "mev_state",
+    readModel: "mev_state_projection_v1",
+  },
+  blockspaceState: {
+    method: "GET",
+    path: "/api/blockspace/state",
+    capability: "none",
+    truthFamily: "blockspace_state",
+    readModel: "blockspace_state_projection_v1",
   },
   launchState: {
     method: "GET",
@@ -268,6 +299,20 @@ export async function canonicalSpreadOpportunities(baseUrl: string, adminKey?: s
   return requireSummaryContract(
     (await apiGet(baseUrl, CANONICAL_READ_CONTRACTS.spreadOpportunities.path, headers(adminKey))) as SpreadOpportunitiesResponse,
     CANONICAL_READ_CONTRACTS.spreadOpportunities,
+  );
+}
+
+export async function canonicalMevState(baseUrl: string, adminKey?: string): Promise<MevStateResponse> {
+  return requireSummaryContract(
+    (await apiGet(baseUrl, CANONICAL_READ_CONTRACTS.mevState.path, headers(adminKey))) as MevStateResponse,
+    CANONICAL_READ_CONTRACTS.mevState,
+  );
+}
+
+export async function canonicalBlockspaceState(baseUrl: string, adminKey?: string): Promise<BlockspaceStateResponse> {
+  return requireSummaryContract(
+    (await apiGet(baseUrl, CANONICAL_READ_CONTRACTS.blockspaceState.path, headers(adminKey))) as BlockspaceStateResponse,
+    CANONICAL_READ_CONTRACTS.blockspaceState,
   );
 }
 

@@ -1,17 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../utils/layout';
 import { SurfaceCard } from '../components/v2/SurfaceCard';
-import { useStore } from '../state/store';
 import { useCommandCenter } from '../commandCenter/useCommandCenter';
-import { getAlphaMarketplace, AlphaMarketplaceItem } from '../api/alphaMarketplace';
 
 export function CanonicalOpportunitiesScreen() {
   const theme = useTheme();
   const navigation = useNavigation<any>();
-  const { state } = useStore();
   const cc = useCommandCenter();
   const feed = {
     snapshot: cc.canonicalSnapshot,
@@ -20,29 +17,15 @@ export function CanonicalOpportunitiesScreen() {
     loading: cc.canonicalLoading,
   };
   const opportunities = feed.snapshot?.opportunities ?? [];
-  const [marketplaceItems, setMarketplaceItems] = useState<AlphaMarketplaceItem[]>([]);
-  const [marketplaceEnabled, setMarketplaceEnabled] = useState(false);
-  const [marketplaceError, setMarketplaceError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    setMarketplaceError('');
-    getAlphaMarketplace(state.baseUrl)
-      .then((result) => {
-        if (!active) return;
-        setMarketplaceItems(result.items ?? []);
-        setMarketplaceEnabled(Boolean(result.enabled));
-      })
-      .catch((error) => {
-        if (!active) return;
-        setMarketplaceError(error instanceof Error ? error.message : 'marketplace unavailable');
-        setMarketplaceItems([]);
-        setMarketplaceEnabled(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [state.baseUrl]);
+  const marketplace = feed.snapshot?.alphaMarketplace;
+  const marketplaceItems = marketplace?.items ?? [];
+  const marketplaceStatus = marketplace?.reasonCode
+    ? `DATA UNAVAILABLE · ${marketplace.reasonCode}`
+    : marketplace?.enabled === true
+      ? `${marketplaceItems.length} candidate${marketplaceItems.length === 1 ? '' : 's'} in the internal evidence queue.`
+      : marketplace?.enabled === false
+        ? 'Marketplace intake is disabled by backend policy.'
+        : 'Marketplace state unavailable.';
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
@@ -57,7 +40,7 @@ export function CanonicalOpportunitiesScreen() {
       <SurfaceCard glow="none">
         <Text style={{ color: theme.colors.text, fontWeight: '900', fontSize: 17 }}>Alpha marketplace</Text>
         <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>
-          {marketplaceError || (marketplaceEnabled ? `${marketplaceItems.length} candidate${marketplaceItems.length === 1 ? '' : 's'} in the internal evidence queue.` : 'Internal intake is disabled by default.')}
+          {marketplaceStatus}
         </Text>
         {marketplaceItems.slice(0, 5).map((item, index) => (
           <View key={String(item.strategyId ?? item.submissionId ?? index)} style={{ marginTop: 10, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>

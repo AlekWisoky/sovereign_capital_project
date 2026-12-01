@@ -95,12 +95,72 @@ export type WealthGoal = {
   updatedTsMs?: number;
 };
 
+export type RouteLeg = {
+  dex?: string;
+  venue?: string;
+  pool?: string;
+  tokenIn?: string;
+  tokenOut?: string;
+  amountIn?: string;
+  quotedAmountOut?: string;
+  minOut?: string;
+  fee?: number;
+  slippageReserve?: string;
+  data?: string;
+};
+
+export type CanonicalRoute = {
+  routeId?: string;
+  legs: RouteLeg[];
+};
+
+export type SimulationEconomics = {
+  simulationId?: string;
+  scenarioDigest?: string;
+  expectedRealizedProfitUsd?: number;
+  grossAssetDeltaUsd?: number;
+  gasCostUsd?: number;
+  borrowCostUsd?: number;
+};
+
+export type SimulationScenarioResult = {
+  gasMultiplier?: number;
+  liquidityMultiplier?: number;
+  oracleMultiplier?: number;
+  conflictChecked?: boolean;
+  reverted?: boolean;
+  postStateRoot?: string;
+  economics?: SimulationEconomics;
+};
+
+export type SimulationEvidence = {
+  simulationId?: string;
+  deterministic?: boolean;
+  forkBlock?: number;
+  preStateRoot?: string;
+  postStateRoot?: string;
+  scenarioDigest?: string;
+  scenarioResults?: SimulationScenarioResult[];
+  economics?: SimulationEconomics;
+  reverted?: boolean;
+};
+
+export type SimulationGate = {
+  ok?: boolean;
+  reasonCode?: string;
+  scenarioCount?: number;
+  expectedRealizedProfitUsd?: number;
+};
+
 export type Opportunity = CanonicalLineage & {
   id?: string;
   title?: string;
   family?: string;
   strategyFamily?: string;
   routeId?: string;
+  route?: CanonicalRoute;
+  simulationEvidence?: SimulationEvidence;
+  simulationGate?: SimulationGate;
   expectedGrossProfitUsd?: number;
   expectedNetProfitUsd?: number;
   expectedRoiPct?: number;
@@ -115,6 +175,126 @@ export type Opportunity = CanonicalLineage & {
   blocked?: boolean;
   reasonCodes?: string[];
 };
+
+export type MevPendingTransaction = {
+  hash?: string;
+  to?: string;
+  from?: string;
+  valueWei?: string;
+  priorityFeeWei?: string;
+  maxFeePerGasWei?: string;
+  gas?: string;
+  input?: string;
+  tags?: string[];
+  selector?: string;
+  precisionWarnings?: string[];
+};
+
+export type MevState = {
+  ok?: boolean;
+  status?: string;
+  reasonCode?: string;
+  enabled?: boolean;
+  mode?: string;
+  connected?: boolean;
+  pendingCount?: number;
+  lastError?: string;
+  sandwichRiskP50?: number;
+  sandwichRiskP90?: number;
+  highRiskRatio?: number;
+  observedTsMs?: number;
+  samplePending: MevPendingTransaction[];
+};
+
+export type BlockspaceSummary = {
+  competitionPressure?: number;
+  [key: string]: unknown;
+};
+
+export type BlockspaceState = {
+  ok?: boolean;
+  status?: string;
+  reasonCode?: string;
+  enabled?: boolean;
+  mode?: string;
+  lane?: string;
+  summary?: BlockspaceSummary;
+  observedTsMs?: number;
+  raw: Readonly<Record<string, unknown>>;
+};
+
+export type AlphaMarketplaceItem = {
+  submissionId?: string;
+  strategyId?: string;
+  title?: string;
+  contributor?: string;
+  family?: string;
+  thesis?: string;
+  origin?: string;
+  parentStrategyIds?: string[];
+  generatingEngine?: string;
+  agentId?: string;
+  expectedEconomics?: Readonly<Record<string, unknown>>;
+  evidence?: Readonly<Record<string, unknown>>;
+  mutationHistory?: string[];
+  reviewState?: string;
+  stage?: string;
+  governanceStatus?: string;
+  capitalSleeveStatus?: string;
+  promotionReason?: string;
+  createdTs?: number;
+  profitSharingPlaceholder?: boolean;
+};
+
+export type StrategySleeveProjection = {
+  strategyId?: string;
+  capitalSleeveStatus?: string;
+  primeCommittedUsd?: number;
+  settledCount?: number;
+  expectedNetUsd?: number;
+  realizedNetUsd?: number;
+  expectationErrorUsd?: number;
+  verifiedSettlementCount?: number;
+  decisionIds?: string[];
+  receiptIds?: string[];
+};
+
+export type AlphaMarketplaceContract = {
+  mode?: string;
+  defaultStage?: string;
+  reviewRequired?: string;
+  enabledByDefault?: string;
+  promotionLadder?: string[];
+  canonicalPromotionAuthority?: string;
+  canonicalStageProjection?: Readonly<Record<string, string>>;
+  executionAuthority?: string;
+  strategyIdentityField?: string;
+  decisionIdentityField?: string;
+  evidenceRequiredForPromotion?: boolean;
+  capitalSleeveDefault?: string;
+};
+
+export type AlphaMarketplaceSnapshot = {
+  ok?: boolean;
+  status?: string;
+  reasonCode?: string;
+  enabled?: boolean;
+  contract?: AlphaMarketplaceContract;
+  sleeveProjection?: {
+    ok?: boolean;
+    reasonCode?: string;
+    primeState?: {
+      stateReady?: boolean;
+      capacityUsd?: number;
+      borrowedUsd?: number;
+      utilization?: number;
+    };
+    sleeves?: Record<string, StrategySleeveProjection>;
+  };
+  items: AlphaMarketplaceItem[];
+};
+
+
 
 export type CanonicalLifecycle = {
   decision: { decisionId?: string };
@@ -210,6 +390,9 @@ export type CanonicalSystemSnapshot = {
   risk: RiskState;
   opportunities: Opportunity[];
   activity: ActivityFeed;
+  mev: MevState;
+  blockspace: BlockspaceState;
+  alphaMarketplace: AlphaMarketplaceSnapshot;
   observedTsMs?: number;
   freshness: DataFreshness;
 };

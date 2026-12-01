@@ -1,7 +1,10 @@
 import { apiGet } from './client';
+import { getAlphaMarketplace } from './alphaMarketplace';
 import {
+  canonicalBlockspaceState,
   canonicalCommandCenterSnapshot,
   canonicalFundSummary,
+  canonicalMevState,
   canonicalSpreadOpportunities,
   canonicalWealthGoal,
   canonicalXaiDecision,
@@ -9,15 +12,25 @@ import {
 } from './canonicalContracts';
 import type {
   ActivityFeed,
+  AlphaMarketplaceSnapshot,
+  BlockspaceState,
   CapitalTruth,
+  CanonicalRoute,
   CanonicalSystemSnapshot,
   DecisionSnapshot,
   InternalPrime,
   LiveTrade,
+  MevPendingTransaction,
+  MevState,
   OmarState,
   Opportunity,
   RiskState,
+  RouteLeg,
   RuntimeHealth,
+  SimulationEconomics,
+  SimulationEvidence,
+  SimulationGate,
+  SimulationScenarioResult,
   TransactionRecord,
   WealthGoal,
 } from '../domain/canonical';
@@ -30,6 +43,39 @@ const num = (value: unknown): number | undefined => {
 };
 const text = (value: unknown): string | undefined => value === undefined || value === null ? undefined : String(value);
 const bool = (value: unknown): boolean | undefined => typeof value === 'boolean' ? value : undefined;
+
+function exactIntegerText(value: unknown): string | undefined {
+  if (typeof value === "string") return /^\d+$/.test(value) ? value : undefined;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
+  return undefined;
+}
+
+const SENSITIVE_TELEMETRY_KEY = /(?:api[_-]?key|admin[_-]?key|private[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|credential|secret|rpc[_-]?url|ws[_-]?url|websocket[_-]?url)/i;
+
+function sanitizeDiagnosticText(value: unknown): string | undefined {
+  if (typeof value !== "string" || !value) return undefined;
+  return value
+    .replace(/((?:https?|wss?):\/\/)[^\s/@:]+:[^\s/@]+@/gi, "$1[redacted]@")
+    .replace(/([?&](?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|password)=)[^&\s]*/gi, "$1[redacted]");
+}
+
+function sanitizeTelemetryValue(value: unknown, key = ""): unknown {
+  if (SENSITIVE_TELEMETRY_KEY.test(key)) return undefined;
+  if (Array.isArray(value)) return value.map((item) => sanitizeTelemetryValue(item));
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([childKey]) => !SENSITIVE_TELEMETRY_KEY.test(childKey))
+        .map(([childKey, childValue]) => [childKey, sanitizeTelemetryValue(childValue, childKey)]),
+    );
+  }
+  if (typeof value === "string") return sanitizeDiagnosticText(value) ?? "";
+  return value;
+}
+
+function sanitizeTelemetryRecord(value: Record<string, any>): Readonly<Record<string, unknown>> {
+  return sanitizeTelemetryValue(value) as Readonly<Record<string, unknown>>;
+}
 
 function lineage(raw: Record<string, any>) {
   return {
@@ -119,14 +165,107 @@ export function normalizeCapitalTruth(raw: unknown): CapitalTruth {
   };
 }
 
-function normalizeOpportunity(raw: unknown): Opportunity {
+function normalizeRouteLeg(raw: unknown): RouteLeg {
+  const leg = record(raw);
+  return {
+    dex: text(leg.dex),
+    venue: text(leg.venue),
+    pool: text(leg.pool),
+    tokenIn: text(leg.token_in ?? leg.tokenIn),
+    tokenOut: text(leg.token_out ?? leg.tokenOut),
+    amountIn: exactIntegerText(leg.amount_in ?? leg.amountIn),
+    quotedAmountOut: exactIntegerText(leg.quoted_amount_out ?? leg.quotedAmountOut),
+    minOut: exactIntegerText(leg.min_out ?? leg.minOut),
+    fee: num(leg.fee),
+    slippageReserve: exactIntegerText(leg.slippage_reserve ?? leg.slippageReserve),
+    data: text(leg.data ?? leg.aux),
+  };
+}
+
+export function normalizeRoute(raw: unknown): CanonicalRoute | undefined {
+  const route = record(raw);
+  if (!Array.isArray(route.legs)) return undefined;
+  return {
+    routeId: text(route.route_id ?? route.routeId),
+    legs: route.legs.map(normalizeRouteLeg),
+  };
+}
+
+function normalizeSimulationEconomics(raw: unknown): SimulationEconomics | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const economics = record(raw);
+  return {
+    simulationId: text(economics.simulation_id ?? economics.simulationId),
+    scenarioDigest: text(economics.scenario_digest ?? economics.scenarioDigest),
+    expectedRealizedProfitUsd: num(economics.expected_realized_profit_usd ?? economics.expectedRealizedProfitUsd),
+    grossAssetDeltaUsd: num(economics.gross_asset_delta_usd ?? economics.grossAssetDeltaUsd),
+    gasCostUsd: num(economics.gas_cost_usd ?? economics.gasCostUsd),
+    borrowCostUsd: num(economics.borrow_cost_usd ?? economics.borrowCostUsd),
+  };
+}
+
+function normalizeSimulationScenario(raw: unknown): SimulationScenarioResult {
+  const scenario = record(raw);
+  return {
+    gasMultiplier: num(scenario.gas_multiplier ?? scenario.gasMultiplier),
+    liquidityMultiplier: num(scenario.liquidity_multiplier ?? scenario.liquidityMultiplier),
+    oracleMultiplier: num(scenario.oracle_multiplier ?? scenario.oracleMultiplier),
+    conflictChecked: bool(scenario.conflict_checked ?? scenario.conflictChecked),
+    reverted: bool(scenario.reverted),
+    postStateRoot: text(scenario.post_state_root ?? scenario.postStateRoot),
+    economics: normalizeSimulationEconomics(scenario.economics),
+  };
+}
+
+export function normalizeSimulationEvidence(raw: unknown): SimulationEvidence | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const evidence = record(raw);
+  return {
+    simulationId: text(evidence.simulation_id ?? evidence.simulationId),
+    deterministic: bool(evidence.deterministic),
+    forkBlock: num(evidence.fork_block ?? evidence.forkBlock),
+    preStateRoot: text(evidence.pre_state_root ?? evidence.preStateRoot),
+    postStateRoot: text(evidence.post_state_root ?? evidence.postStateRoot),
+    scenarioDigest: text(evidence.scenario_digest ?? evidence.scenarioDigest),
+    scenarioResults: Array.isArray(evidence.scenario_results ?? evidence.scenarioResults)
+      ? (evidence.scenario_results ?? evidence.scenarioResults).map(normalizeSimulationScenario)
+      : undefined,
+    economics: normalizeSimulationEconomics(evidence.economics),
+    reverted: bool(evidence.reverted),
+  };
+}
+
+function normalizeSimulationGate(raw: unknown): SimulationGate | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const gate = record(raw);
+  return {
+    ok: bool(gate.ok),
+    reasonCode: text(gate.reason_code ?? gate.reasonCode),
+    scenarioCount: num(gate.scenario_count ?? gate.scenarioCount),
+    expectedRealizedProfitUsd: num(gate.expected_realized_profit_usd ?? gate.expectedRealizedProfitUsd),
+  };
+}
+
+export function normalizeOpportunity(raw: unknown): Opportunity {
   const r = record(raw);
+  const meta = record(r.meta);
+  const route = normalizeRoute(r.route);
+  const simulationEvidence = normalizeSimulationEvidence(
+    meta.simulation_evidence ?? meta.simulationEvidence ?? r.simulation_evidence ?? r.simulationEvidence,
+  );
+  const simulationGate = normalizeSimulationGate(
+    meta.simulation_gate ?? meta.simulationGate ?? r.simulation_gate ?? r.simulationGate,
+  );
   return {
     ...lineage(r),
     id: text(r.id ?? r.opportunity_id ?? r.opportunityId),
     title: text(r.title ?? r.name),
     family: text(r.family),
     strategyFamily: text(r.strategy_family ?? r.strategyFamily),
+    routeId: text(r.route_id ?? r.routeId ?? route?.routeId),
+    route,
+    simulationEvidence,
+    simulationGate,
     expectedGrossProfitUsd: num(r.expected_gross_profit_usd ?? r.expectedGrossProfitUsd ?? r.gross_profit_usd),
     expectedNetProfitUsd: num(r.expected_net_profit_usd ?? r.expectedNetProfitUsd ?? r.net_profit_usd),
     expectedRoiPct: num(r.expected_roi_pct ?? r.expectedRoiPct ?? r.roi_pct),
@@ -140,6 +279,74 @@ function normalizeOpportunity(raw: unknown): Opportunity {
     admitted: bool(r.admitted),
     blocked: bool(r.blocked),
     reasonCodes: Array.isArray(r.reason_codes ?? r.reasonCodes) ? (r.reason_codes ?? r.reasonCodes).map(String) : undefined,
+  };
+}
+
+function normalizeMevPendingTransaction(raw: unknown): MevPendingTransaction {
+  const tx = record(raw);
+  const warnings: string[] = [];
+  const integerField = (value: unknown, field: string): string | undefined => {
+    if (value === undefined || value === null || value === "") return undefined;
+    const normalized = exactIntegerText(value);
+    if (normalized === undefined) warnings.push(`${field}_precision_or_format_unavailable`);
+    return normalized;
+  };
+  return {
+    hash: text(tx.hash ?? tx.tx_hash),
+    to: text(tx.to),
+    from: text(tx.from),
+    valueWei: integerField(tx.value_wei ?? tx.valueWei, "value_wei"),
+    priorityFeeWei: integerField(tx.prio_fee ?? tx.max_priority_fee_per_gas ?? tx.priorityFeeWei, "priority_fee_wei"),
+    maxFeePerGasWei: integerField(tx.max_fee_per_gas ?? tx.maxFeePerGasWei, "max_fee_per_gas"),
+    gas: integerField(tx.gas, "gas"),
+    input: text(tx.input_0x ?? tx.input),
+    tags: Array.isArray(tx.tags) ? tx.tags.map(String) : undefined,
+    selector: text(tx.sel ?? tx.selector),
+    precisionWarnings: warnings.length ? warnings : undefined,
+  };
+}
+
+export function normalizeMevState(raw: unknown): MevState {
+  const state = record(raw);
+  const updateSeconds = num(state.last_update_ts ?? state.lastUpdateTs);
+  return {
+    ok: bool(state.ok),
+    status: text(state.status),
+    reasonCode: text(state.reason_code ?? state.reasonCode),
+    enabled: bool(state.enabled),
+    mode: text(state.mode),
+    connected: bool(state.connected),
+    pendingCount: num(state.pending_count ?? state.pendingCount),
+    lastError: sanitizeDiagnosticText(state.last_error ?? state.lastError),
+    sandwichRiskP50: num(state.sandwich_risk_p50 ?? state.sandwichRiskP50),
+    sandwichRiskP90: num(state.sandwich_risk_p90 ?? state.sandwichRiskP90),
+    highRiskRatio: num(state.high_risk_ratio ?? state.highRiskRatio),
+    observedTsMs: updateSeconds === undefined ? undefined : updateSeconds * 1000,
+    samplePending: Array.isArray(state.sample_pending ?? state.samplePending)
+      ? (state.sample_pending ?? state.samplePending).map(normalizeMevPendingTransaction)
+      : [],
+  };
+}
+
+export function normalizeBlockspaceState(raw: unknown): BlockspaceState {
+  const state = record(raw);
+  const summary = record(state.summary);
+  const normalizedSummary = state.summary && typeof state.summary === "object"
+    ? {
+        ...summary,
+        competitionPressure: num(summary.competition_pressure ?? summary.competitionPressure),
+      }
+    : undefined;
+  return {
+    ok: bool(state.ok),
+    status: text(state.status),
+    reasonCode: text(state.reason_code ?? state.reasonCode),
+    enabled: bool(state.enabled),
+    mode: text(state.mode),
+    lane: text(state.lane),
+    summary: normalizedSummary,
+    observedTsMs: num(state.observed_ts_ms ?? state.observedTsMs),
+    raw: sanitizeTelemetryRecord(state),
   };
 }
 
@@ -283,16 +490,63 @@ export async function getActivityFeed(baseUrl: string, adminKey?: string, limit 
   return normalizeActivityFeed(await getFundSummary(baseUrl, adminKey), limit);
 }
 
+export async function getMevState(baseUrl: string, adminKey?: string): Promise<MevState> {
+  try {
+    return normalizeMevState(await canonicalMevState(baseUrl, adminKey));
+  } catch (error: unknown) {
+    return {
+      ok: false,
+      status: "unavailable",
+      reasonCode: "mev_state_read_failed",
+      lastError: sanitizeDiagnosticText(error instanceof Error ? error.message : String(error)),
+      samplePending: [],
+    };
+  }
+}
+
+export async function getBlockspaceState(baseUrl: string, adminKey?: string): Promise<BlockspaceState> {
+  try {
+    return normalizeBlockspaceState(await canonicalBlockspaceState(baseUrl, adminKey));
+  } catch (error: unknown) {
+    return {
+      ok: false,
+      status: "unavailable",
+      reasonCode: "blockspace_state_read_failed",
+      raw: sanitizeTelemetryRecord({
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    };
+  }
+}
+
+export async function getAlphaMarketplaceSnapshot(
+  baseUrl: string,
+  adminKey?: string,
+): Promise<AlphaMarketplaceSnapshot> {
+  try {
+    return await getAlphaMarketplace(baseUrl, adminKey);
+  } catch (error: unknown) {
+    return {
+      ok: false,
+      reasonCode: "alpha_marketplace_read_failed",
+      items: [],
+    };
+  }
+}
+
 export async function getCanonicalSystemSnapshot(
   baseUrl: string,
   adminKey?: string,
   fundSummaryOverride?: Record<string, any>,
 ): Promise<CanonicalSystemSnapshot> {
-  const [health, fund, opportunities, decisions] = await Promise.all([
+  const [health, fund, opportunities, decisions, mev, blockspace, alphaMarketplace] = await Promise.all([
     getRuntimeHealth(baseUrl),
     fundSummaryOverride !== undefined ? Promise.resolve(record(fundSummaryOverride)) : getFundSummary(baseUrl, adminKey),
     getSpreadOpportunities(baseUrl, adminKey),
     getXaiLatest(baseUrl, 20, adminKey),
+    getMevState(baseUrl, adminKey),
+    getBlockspaceState(baseUrl, adminKey),
+    getAlphaMarketplaceSnapshot(baseUrl, adminKey),
   ]);
   const capital = normalizeCapitalTruth(fund);
   const summary = record(fund.summary ?? fund);
@@ -359,6 +613,9 @@ export async function getCanonicalSystemSnapshot(
     },
     opportunities,
     activity: { ...activity, decisions },
+    mev,
+    blockspace,
+    alphaMarketplace,
     observedTsMs,
     freshness,
   };
