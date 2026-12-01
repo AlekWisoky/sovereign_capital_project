@@ -20,7 +20,10 @@
     "netlify:build": "npm run build:web",
     "build:android:apk": "eas build --platform android --profile production",
     "build:ios": "eas build --platform ios --profile production",
-    "verify:install": "npm install --package-lock-only --ignore-scripts --no-fund --no-audit --legacy-peer-deps && npm run typecheck && npm run ci:test"
+    "verify:install": "npm install --package-lock-only --ignore-scripts --no-fund --no-audit --legacy-peer-deps && npm run typecheck && npm run ci:test",
+    "postinstall": "node scripts/patch-expo-tar-default-interop.cjs",
+    "verify:expo-tar-interop": "node scripts/verify-expo-tar-interop.cjs",
+    "verify:native-prebuild": "expo prebuild --platform all --no-install"
   },
   "dependencies": {
     "expo": "~50.0.0",
