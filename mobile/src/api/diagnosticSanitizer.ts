@@ -6,17 +6,17 @@ export function sanitizeDiagnosticText(value: unknown): string | undefined {
 
   return value
     // Strip URL basic-auth credentials before inspecting the host/path.
-    .replace(/((?:https?|wss?):\\/\\/)[^\\s/@:]+:[^\\s/@]+@/gi, "$1[redacted]@")
+    .replace(/((?:https?|wss?):\/\/)[^\s/@:]+:[^\s/@]+@/gi, "$1[redacted]@")
     // Alchemy and Infura use versioned path credentials (for example /v2/<key>, /v3/<project-id>).
-    .replace(/((?:https?|wss?):\\/\\/[^/?#\\s]*\\.(?:alchemy\\.com|infura\\.io)(?::\\d+)?\\/v\\d+\\/)[^/?#\\s]+/gi, "$1[redacted]")
+    .replace(/((?:https?|wss?):\/\/[^/?#\s]*\.(?:alchemy\.com|infura\.io)(?::\d+)?\/v\d+\/)[^/?#\s]+/gi, "$1[redacted]")
     // QuickNode-style endpoints put the credential in the first path segment.
-    .replace(/((?:https?|wss?):\\/\\/[^/?#\\s]*\\.(?:quiknode\\.pro|quicknode\\.com|quiknode\\.com|quicknode\\.pro)(?::\\d+)?\\/)[^/?#\\s]+/gi, "$1[redacted]")
+    .replace(/((?:https?|wss?):\/\/[^/?#\s]*\.(?:quiknode\.pro|quicknode\.com|quiknode\.com|quicknode\.pro)(?::\d+)?\/)[^/?#\s]+/gi, "$1[redacted]")
     // Also cover explicit credential-labelled path segments on other RPC providers.
-    .replace(/((?:https?|wss?):\\/\\/[^/?#\\s]+\\/(?:rpc|token|apikey|api-key|key|project(?:id)?|auth)\\/)[^/?#\\s]+/gi, "$1[redacted]")
+    .replace(/((?:https?|wss?):\/\/[^/?#\s]+\/(?:rpc|token|apikey|api-key|key|project(?:id)?|auth)\/)[^/?#\s]+/gi, "$1[redacted]")
     // Opaque high-entropy path components are treated as credentials in diagnostics.
-    .replace(/((?:https?|wss?):\\/\\/[^/?#\\s]+\\/(?:[^/?#\\s]+\\/)*)[A-Za-z0-9_-]{32,}(?=[/?#\\s.,;:)\\]]|$)/gi, "$1[redacted]")
+    .replace(/((?:https?|wss?):\/\/[^/?#\s]+\/(?:[^/?#\s]+\/)*)[A-Za-z0-9_-]{32,}(?=[/?#\s.,;:)\]]|$)/gi, "$1[redacted]")
     // Query credentials are redacted for both HTTP and WebSocket URLs.
-    .replace(/([?&](?:api[_-]?key|apikey|x-api-key|access[_-]?token|refresh[_-]?token|api[_-]?token|token|secret|password|authorization|auth|project[_-]?id|key)=)[^&#\\s]*/gi, "$1[redacted]");
+    .replace(/([?&](?:api[_-]?key|apikey|x-api-key|access[_-]?token|refresh[_-]?token|api[_-]?token|token|secret|password|authorization|auth|project[_-]?id|key)=)[^&#\s]*/gi, "$1[redacted]");
 }
 
 export function sanitizeTelemetryValue(value: unknown, key = ""): unknown {
