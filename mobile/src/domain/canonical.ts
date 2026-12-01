@@ -264,6 +264,8 @@ export type StrategySleeveProjection = {
 
 export type AlphaMarketplaceSnapshot = {
   ok?: boolean;
+  status?: string;
+  reasonCode?: string;
   enabled?: boolean;
   contract?: Readonly<Record<string, unknown>>;
   sleeveProjection?: {
