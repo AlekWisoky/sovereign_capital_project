@@ -50,6 +50,33 @@ function exactIntegerText(value: unknown): string | undefined {
   return undefined;
 }
 
+const SENSITIVE_TELEMETRY_KEY = /(?:api[_-]?key|admin[_-]?key|private[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|credential|secret|rpc[_-]?url|ws[_-]?url|websocket[_-]?url)/i;
+
+function sanitizeDiagnosticText(value: unknown): string | undefined {
+  if (typeof value !== "string" || !value) return undefined;
+  return value
+    .replace(/(https?:\\/\\/)[^\\s/@:]+:[^\\s/@]+@/gi, "$1[redacted]@")
+    .replace(/([?&](?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|password)=)[^&\\s]*/gi, "$1[redacted]");
+}
+
+function sanitizeTelemetryValue(value: unknown, key = ""): unknown {
+  if (SENSITIVE_TELEMETRY_KEY.test(key)) return undefined;
+  if (Array.isArray(value)) return value.map((item) => sanitizeTelemetryValue(item));
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([childKey]) => !SENSITIVE_TELEMETRY_KEY.test(childKey))
+        .map(([childKey, childValue]) => [childKey, sanitizeTelemetryValue(childValue, childKey)]),
+    );
+  }
+  if (typeof value === "string") return sanitizeDiagnosticText(value) ?? "";
+  return value;
+}
+
+function sanitizeTelemetryRecord(value: Record<string, any>): Readonly<Record<string, unknown>> {
+  return sanitizeTelemetryValue(value) as Readonly<Record<string, unknown>>;
+}
+
 function lineage(raw: Record<string, any>) {
   return {
     decisionId: text(raw.decision_id ?? raw.decisionId),
@@ -289,9 +316,8 @@ export function normalizeMevState(raw: unknown): MevState {
     enabled: bool(state.enabled),
     mode: text(state.mode),
     connected: bool(state.connected),
-    wsUrl: text(state.ws_url ?? state.wsUrl),
     pendingCount: num(state.pending_count ?? state.pendingCount),
-    lastError: text(state.last_error ?? state.lastError),
+    lastError: sanitizeDiagnosticText(state.last_error ?? state.lastError),
     sandwichRiskP50: num(state.sandwich_risk_p50 ?? state.sandwichRiskP50),
     sandwichRiskP90: num(state.sandwich_risk_p90 ?? state.sandwichRiskP90),
     highRiskRatio: num(state.high_risk_ratio ?? state.highRiskRatio),
@@ -320,7 +346,7 @@ export function normalizeBlockspaceState(raw: unknown): BlockspaceState {
     lane: text(state.lane),
     summary: normalizedSummary,
     observedTsMs: num(state.observed_ts_ms ?? state.observedTsMs),
-    raw: state,
+    raw: sanitizeTelemetryRecord(state),
   };
 }
 
