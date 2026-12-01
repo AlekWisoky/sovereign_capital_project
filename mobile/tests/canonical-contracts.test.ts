@@ -607,6 +607,9 @@ test("canonical system snapshot reuses the provider fund observation for activit
     assert.equal(snapshot.activity.transactions.length, 1);
     assert.equal(snapshot.activity.transactions[0].transactionId, "tx-1");
     assert.equal(snapshot.activity.transactions[0].decisionId, "decision-1");
+    assert.equal(snapshot.mev.status, "unavailable");
+    assert.equal(snapshot.blockspace.status, "unavailable");
+    assert.deepEqual(snapshot.alphaMarketplace.items, []);
     assert.equal(snapshot.freshness, "unavailable");
     assert.equal(snapshot.observedTsMs, undefined);
     assert.equal(calls.includes("/api/fund/summary"), false);
@@ -707,6 +710,8 @@ test("MEV state normalization preserves pending telemetry and millisecond observ
     sandwich_risk_p90: 0.44,
     high_risk_ratio: 0.08,
     last_update_ts: 1_700_000_000.125,
+    last_error: "rpc failure https://user:password@rpc.example.test?api_key=secret",
+    ws_url: "wss://user:password@rpc.example.test?token=secret",
     sample_pending: [{
       hash: "0xabc",
       to: "0xrouter",
@@ -726,6 +731,9 @@ test("MEV state normalization preserves pending telemetry and millisecond observ
   assert.equal(mev.samplePending[0].priorityFeeWei, "30000000000");
   assert.equal(mev.samplePending[0].maxFeePerGasWei, "45000000000");
   assert.deepEqual(mev.samplePending[0].tags, ["dex", "token"]);
+  assert.equal(mev.lastError?.includes("password"), false);
+  assert.equal(mev.lastError?.includes("secret"), false);
+  assert.equal("wsUrl" in mev, false);
 });
 
 test("MEV read adapter degrades to unavailable without inventing telemetry", async () => {
@@ -744,7 +752,7 @@ test("MEV read adapter degrades to unavailable without inventing telemetry", asy
   }
 });
 
-test("blockspace normalization retains raw backend telemetry while typing observed summary fields", () => {
+test("blockspace normalization retains safe backend telemetry while typing observed summary fields", () => {
   const raw = {
     ok: true,
     enabled: true,
@@ -752,12 +760,29 @@ test("blockspace normalization retains raw backend telemetry while typing observ
     lane: "private",
     summary: { competition_pressure: 0.33, event_density: 12 },
     provider_health: { relay_a: "healthy" },
+    api_key: "must-not-escape",
+    rpc_url: "https://user:password@rpc.example.test?api_key=secret",
   };
   const blockspace = normalizeBlockspaceState(raw);
   assert.equal(blockspace.ok, true);
   assert.equal(blockspace.lane, "private");
   assert.equal(blockspace.summary?.competitionPressure, 0.33);
-  assert.equal(blockspace.raw.provider_health, raw.provider_health);
+  assert.deepEqual(blockspace.raw.provider_health, raw.provider_health);
+  assert.equal(blockspace.raw.api_key, undefined);
+  assert.equal(blockspace.raw.rpc_url, undefined);
+});
+
+
+test("MEV numeric wei values outside JavaScript safe integer range are not displayed", () => {
+  const mev = normalizeMevState({
+    ok: true,
+    sample_pending: [{
+      hash: "0xunsafe",
+      value_wei: Number.MAX_SAFE_INTEGER + 1,
+    }],
+  });
+  assert.equal(mev.samplePending[0].valueWei, undefined);
+  assert.deepEqual(mev.samplePending[0].precisionWarnings, ["value_wei_precision_or_format_unavailable"]);
 });
 
 test("blockspace read adapter preserves unavailable state on read failure", async () => {
@@ -875,8 +900,12 @@ test("Alpha Marketplace adapter preserves strategy identity and canonical sleeve
           parentStrategyIds: ["strategy-parent"],
           generatingEngine: "engine-a",
           agentId: "agent-a",
-          expectedEconomics: { expected_net_usd: 15.0 },
-          evidence: { telemetry_count: 7, realized_pnl_usd: 4.5 },
+          expectedEconomics: {
+            expected_net_usd: 15.0,
+            api_key: "must-not-escape",
+            nested: { rpc_url: "https://user:password@rpc.example.test?token=secret" },
+          },
+          evidence: { telemetry_count: 7, realized_pnl_usd: 4.5, private_key: "must-not-escape" },
           reviewState: "approved",
           stage: "sandbox",
           governanceStatus: "approved",
@@ -913,6 +942,9 @@ test("Alpha Marketplace adapter preserves strategy identity and canonical sleeve
     assert.equal(snapshot.items[0].strategyId, "strategy-1");
     assert.equal(snapshot.items[0].submissionId, "submission-1");
     assert.notEqual(snapshot.items[0].strategyId, "decision-1");
+    assert.equal(snapshot.items[0].expectedEconomics?.api_key, undefined);
+    assert.equal((snapshot.items[0].expectedEconomics?.nested as Record<string, unknown>)?.rpc_url, undefined);
+    assert.equal(snapshot.items[0].evidence?.private_key, undefined);
     assert.equal(snapshot.sleeveProjection?.sleeves?.["strategy-1"].realizedNetUsd, 12);
     assert.deepEqual(snapshot.sleeveProjection?.sleeves?.["strategy-1"].decisionIds, ["decision-1"]);
   } finally {
