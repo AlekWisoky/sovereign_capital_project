@@ -16,6 +16,8 @@ import {
   canonicalKdsState,
   canonicalLaunchFamilyDetail,
   canonicalLaunchState,
+  canonicalMevState,
+  canonicalBlockspaceState,
   canonicalReliabilityState,
   canonicalRiskLiveState,
   canonicalServiceHealth,
@@ -962,6 +964,58 @@ test("Alpha Marketplace read adapter returns unavailable rather than a fabricate
     assert.equal(snapshot.ok, false);
     assert.equal(snapshot.reasonCode, "alpha_marketplace_read_failed");
     assert.deepEqual(snapshot.items, []);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test("MEV and blockspace adapters validate their existing backend read contracts", async () => {
+  const previous = globalThis.fetch;
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    calls.push(url.pathname);
+    const payload = url.pathname === "/api/mev/state"
+      ? {
+          ok: true,
+          enabled: true,
+          mode: "defensive",
+          connected: true,
+          pending_count: 2,
+          last_update_ts: 1_700_000_000,
+          sample_pending: [],
+          summaryContract: {
+            truthFamily: "mev_state",
+            readModel: "mev_state_projection_v1",
+          },
+        }
+      : {
+          ok: true,
+          enabled: true,
+          lane: "private",
+          summary: { competition_pressure: 0.33 },
+          summaryContract: {
+            truthFamily: "blockspace_state",
+            readModel: "blockspace_state_projection_v1",
+          },
+        };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => payload,
+    } as Response;
+  }) as typeof fetch;
+  try {
+    const mev = await getMevState("https://api.example.test");
+    const blockspace = await getBlockspaceState("https://api.example.test");
+    assert.equal(mev.status, undefined);
+    assert.equal(mev.pendingCount, 2);
+    assert.equal(mev.observedTsMs, 1_700_000_000_000);
+    assert.equal(blockspace.status, undefined);
+    assert.equal(blockspace.summary?.competitionPressure, 0.33);
+    assert.deepEqual(calls.sort(), ["/api/blockspace/state", "/api/mev/state"]);
+    assert.equal(CANONICAL_READ_CONTRACTS.mevState.path, "/api/mev/state");
+    assert.equal(CANONICAL_READ_CONTRACTS.blockspaceState.path, "/api/blockspace/state");
   } finally {
     globalThis.fetch = previous;
   }
