@@ -55,7 +55,7 @@ const SENSITIVE_TELEMETRY_KEY = /(?:api[_-]?key|admin[_-]?key|private[_-]?key|ac
 function sanitizeDiagnosticText(value: unknown): string | undefined {
   if (typeof value !== "string" || !value) return undefined;
   return value
-    .replace(/(https?:\/\/)[^\s/@:]+:[^\s/@]+@/gi, "$1[redacted]@")
+    .replace(/((?:https?|wss?):\/\/)[^\s/@:]+:[^\s/@]+@/gi, "$1[redacted]@")
     .replace(/([?&](?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|password)=)[^&\s]*/gi, "$1[redacted]");
 }
 
@@ -498,7 +498,7 @@ export async function getMevState(baseUrl: string, adminKey?: string): Promise<M
       ok: false,
       status: "unavailable",
       reasonCode: "mev_state_read_failed",
-      lastError: error instanceof Error ? error.message : String(error),
+      lastError: sanitizeDiagnosticText(error instanceof Error ? error.message : String(error)),
       samplePending: [],
     };
   }
@@ -512,9 +512,9 @@ export async function getBlockspaceState(baseUrl: string, adminKey?: string): Pr
       ok: false,
       status: "unavailable",
       reasonCode: "blockspace_state_read_failed",
-      raw: {
+      raw: sanitizeTelemetryRecord({
         error: error instanceof Error ? error.message : String(error),
-      },
+      }),
     };
   }
 }
