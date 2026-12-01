@@ -9,7 +9,7 @@ import {
   type ReconciliationState,
 } from "../api/reconciliation";
 import { VictorSummaryWS, type SummaryData } from "../api/wsSummary";
-import type { CanonicalSystemSnapshot } from "../domain/canonical";
+import { combineDataFreshness, type CanonicalSystemSnapshot } from "../domain/canonical";
 
 export type DataSource = "backend" | "mock";
 
@@ -18,6 +18,7 @@ type CommandCenterValue = {
   reconciliation: ReconciliationState<CommandCenterSnapshot>;
   canonicalSnapshot: CanonicalSystemSnapshot | null;
   canonicalReconciliation: ReconciliationState<CanonicalSystemSnapshot>;
+  canonicalFreshness: CanonicalSystemSnapshot["freshness"];
   canonicalLoading: boolean;
   canonicalError: string;
   /** Advisory realtime summary only; canonical command-center truth remains polling. */
@@ -235,11 +236,16 @@ function useCommandCenterController(): CommandCenterValue {
     return await provider.auditTail(limit);
   }
 
+  const canonicalFreshness = canonicalSnapshot
+    ? combineDataFreshness(canonicalSnapshot.freshness, canonicalReconciliation.freshness)
+    : canonicalReconciliation.freshness;
+
   return {
     snapshot,
     reconciliation,
     canonicalSnapshot,
     canonicalReconciliation,
+    canonicalFreshness,
     canonicalLoading,
     canonicalError,
     realtimeSummary,
