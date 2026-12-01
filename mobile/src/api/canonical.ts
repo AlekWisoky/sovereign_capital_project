@@ -35,6 +35,7 @@ import type {
   WealthGoal,
 } from '../domain/canonical';
 import { combineDataFreshness, normalizeBackendFreshness } from '../domain/canonical';
+import { sanitizeDiagnosticText, sanitizeTelemetryRecord, sanitizeTelemetryValue } from './diagnosticSanitizer';
 
 const record = (value: unknown): Record<string, any> => (value && typeof value === 'object' ? value as Record<string, any> : {});
 const num = (value: unknown): number | undefined => {
@@ -48,33 +49,6 @@ function exactIntegerText(value: unknown): string | undefined {
   if (typeof value === "string") return /^\d+$/.test(value) ? value : undefined;
   if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
   return undefined;
-}
-
-const SENSITIVE_TELEMETRY_KEY = /(?:api[_-]?key|admin[_-]?key|private[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|credential|secret|rpc[_-]?url|ws[_-]?url|websocket[_-]?url)/i;
-
-function sanitizeDiagnosticText(value: unknown): string | undefined {
-  if (typeof value !== "string" || !value) return undefined;
-  return value
-    .replace(/((?:https?|wss?):\/\/)[^\s/@:]+:[^\s/@]+@/gi, "$1[redacted]@")
-    .replace(/([?&](?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|password)=)[^&\s]*/gi, "$1[redacted]");
-}
-
-function sanitizeTelemetryValue(value: unknown, key = ""): unknown {
-  if (SENSITIVE_TELEMETRY_KEY.test(key)) return undefined;
-  if (Array.isArray(value)) return value.map((item) => sanitizeTelemetryValue(item));
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>)
-        .filter(([childKey]) => !SENSITIVE_TELEMETRY_KEY.test(childKey))
-        .map(([childKey, childValue]) => [childKey, sanitizeTelemetryValue(childValue, childKey)]),
-    );
-  }
-  if (typeof value === "string") return sanitizeDiagnosticText(value) ?? "";
-  return value;
-}
-
-function sanitizeTelemetryRecord(value: Record<string, any>): Readonly<Record<string, unknown>> {
-  return sanitizeTelemetryValue(value) as Readonly<Record<string, unknown>>;
 }
 
 function lineage(raw: Record<string, any>) {
