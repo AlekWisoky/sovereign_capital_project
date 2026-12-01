@@ -197,7 +197,6 @@ export type MevState = {
   enabled?: boolean;
   mode?: string;
   connected?: boolean;
-  wsUrl?: string;
   pendingCount?: number;
   lastError?: string;
   sandwichRiskP50?: number;
@@ -237,9 +236,6 @@ export type AlphaMarketplaceItem = {
   agentId?: string;
   expectedEconomics?: Readonly<Record<string, unknown>>;
   evidence?: Readonly<Record<string, unknown>>;
-  settingsPatch?: Readonly<Record<string, unknown>>;
-  safetyPatch?: Readonly<Record<string, unknown>>;
-  structurePatch?: Readonly<Record<string, unknown>>;
   mutationHistory?: string[];
   reviewState?: string;
   stage?: string;
@@ -263,16 +259,36 @@ export type StrategySleeveProjection = {
   receiptIds?: string[];
 };
 
+export type AlphaMarketplaceContract = {
+  mode?: string;
+  defaultStage?: string;
+  reviewRequired?: string;
+  enabledByDefault?: string;
+  promotionLadder?: string[];
+  canonicalPromotionAuthority?: string;
+  canonicalStageProjection?: Readonly<Record<string, string>>;
+  executionAuthority?: string;
+  strategyIdentityField?: string;
+  decisionIdentityField?: string;
+  evidenceRequiredForPromotion?: boolean;
+  capitalSleeveDefault?: string;
+};
+
 export type AlphaMarketplaceSnapshot = {
   ok?: boolean;
   status?: string;
   reasonCode?: string;
   enabled?: boolean;
-  contract?: Readonly<Record<string, unknown>>;
+  contract?: AlphaMarketplaceContract;
   sleeveProjection?: {
     ok?: boolean;
     reasonCode?: string;
-    primeState?: Readonly<Record<string, unknown>>;
+    primeState?: {
+      stateReady?: boolean;
+      capacityUsd?: number;
+      borrowedUsd?: number;
+      utilization?: number;
+    };
     sleeves?: Record<string, StrategySleeveProjection>;
   };
   items: AlphaMarketplaceItem[];
