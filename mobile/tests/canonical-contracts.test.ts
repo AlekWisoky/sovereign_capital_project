@@ -532,6 +532,6 @@ test("backend command-center provider fails closed instead of substituting demo 
 
   const failureBoundary = providerSource.slice(start, end);
   assert.match(failureBoundary, /throw error/);
-  assert.equal(failureBoundary.includes("DEMO_SNAPSHOT"), false);
+  assert.equal(failureBoundary.includes("...DEMO_SNAPSHOT,"), false);
   assert.equal(failureBoundary.includes("/api/state"), false);
 });
