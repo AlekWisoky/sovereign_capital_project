@@ -34,8 +34,7 @@ async function main() {
     "@expo/cli",
   );
   const cliRequire = createRequire(expoCli.packagePath);
-  const tarPackagePath = cliRequire.resolve("tar/package.json");
-  const tarPackage = JSON.parse(fs.readFileSync(tarPackagePath, "utf8"));
+  const tarPackage = locatePackageRoot(cliRequire.resolve("tar"), "tar").metadata;
   const tar = cliRequire("tar");
   const defaultImport = tar.__esModule === true ? tar.default : tar;
 
