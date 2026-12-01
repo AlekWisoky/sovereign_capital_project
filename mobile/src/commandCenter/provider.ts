@@ -1,5 +1,7 @@
 import type { CapitalTruthHealth, CommandCenterSnapshot, ControlPatch, EngineSnapshot, ExplainResponse } from "./types";
 import { DEMO_SNAPSHOT } from "./demoSeed";
+import { getCanonicalSystemSnapshot } from "../api/canonical";
+import type { CanonicalSystemSnapshot } from "../domain/canonical";
 import { apiGet, deployInfo, launchState, fetchWealthGoal } from "../api/client";
 import {
   canonicalCapitalExplain,
@@ -98,6 +100,7 @@ function launchBlockedFamilyDetails(value: unknown) {
 
 export type CommandCenterProvider = {
   snapshot: () => Promise<CommandCenterSnapshot>;
+  canonicalSnapshot: () => Promise<CanonicalSystemSnapshot>;
   setControls: (patch: ControlPatch, reason: string) => Promise<{ ok: boolean; error?: string }>;
   explain: () => Promise<ExplainResponse>;
   auditTail: (limit: number) => Promise<{ ok: boolean; items: unknown[] }>;
@@ -106,6 +109,9 @@ export type CommandCenterProvider = {
 export function createMockCommandCenterProvider(): CommandCenterProvider {
   return {
     snapshot: async () => ({ ...DEMO_SNAPSHOT, dataSource: "mock", liveMode: "demo", sourceLabel: "Demo Seed" }),
+    canonicalSnapshot: async () => {
+      throw new Error("canonical_feed_unavailable_in_mock_mode");
+    },
     setControls: async () => ({ ok: true }),
     explain: async () => ({ ok: true, text: "Demo mode: connect backend to explain live capital.", facts: {} }),
     auditTail: async () => ({ ok: true, items: [] }),
@@ -114,6 +120,7 @@ export function createMockCommandCenterProvider(): CommandCenterProvider {
 
 export function createBackendCommandCenterProvider(baseUrl: string, adminKey?: string): CommandCenterProvider {
   const headers = adminKey ? { "X-Admin-Key": adminKey } : undefined;
+  let currentFundSummaryRaw: Record<string, any> | undefined;
   return {
     snapshot: async () => {
       let deploy: any = {};
@@ -122,6 +129,16 @@ export function createBackendCommandCenterProvider(baseUrl: string, adminKey?: s
       } catch {
         deploy = {};
       }
+
+      // Read the fund projection once per provider refresh. The canonical
+      // screen model and Command Center projection reuse this same observation.
+      currentFundSummaryRaw = undefined;
+      try {
+        currentFundSummaryRaw = (await canonicalFundSummary(baseUrl, adminKey)) as Record<string, any>;
+      } catch {
+        currentFundSummaryRaw = undefined;
+      }
+
       try {
         const snap = await canonicalCommandCenterSnapshot(baseUrl, adminKey);
         let engines: EngineSnapshot[] = [];
@@ -147,27 +164,24 @@ export function createBackendCommandCenterProvider(baseUrl: string, adminKey?: s
         } catch {
           engines = [];
         }
-        try {
-          const fund = (await canonicalFundSummary(baseUrl, adminKey)) as any;
-          const fundHealth = (fund?.health ?? {}) as Record<string, unknown>;
-          const fundSummaryContract = normalizeSummaryContract(fund?.summaryContract ?? fund?.summary_contract);
+        const fund = currentFundSummaryRaw;
+        if (fund) {
+          const fundHealth = (fund.health ?? {}) as Record<string, unknown>;
+          const fundSummaryContract = normalizeSummaryContract(fund.summaryContract ?? fund.summary_contract);
           const fundProjectionCompatibility = evaluateProjectionCompatibility(
-            fund?.summaryContract ?? fund?.summary_contract,
+            fund.summaryContract ?? fund.summary_contract,
             {
               truthFamily: 'fund',
               readModel: 'fund_summary_projection_v1',
               fallbackUsed: usesCapitalTruthHealthLegacyFallback(fundHealth),
             },
           );
-          fundSummary = fund?.health ? withCapitalTruthHealth({
+          fundSummary = fund.health ? withCapitalTruthHealth({
             ...(fundHealth as Record<string, unknown>),
             summaryContract: fundSummaryContract,
             projectionCompatibility: fundProjectionCompatibility,
           }, fund.health?.capitalTruthHealth ?? fund.health?.capital_truth_health, capitalTruthHealthFallback(fundHealth)) : undefined;
-          profitMix = fund?.profitMix ? fund.profitMix : undefined;
-        } catch {
-          fundSummary = undefined;
-          profitMix = undefined;
+          profitMix = fund.profitMix ? fund.profitMix : undefined;
         }
         try {
           const launchStateResp = (await launchState(baseUrl, adminKey)) as any;
@@ -543,6 +557,12 @@ export function createBackendCommandCenterProvider(baseUrl: string, adminKey?: s
         // records this error and retains only its last known canonical value.
         throw error;
       }
+    },
+    canonicalSnapshot: async () => {
+      if (!currentFundSummaryRaw) {
+        throw new Error("canonical_fund_summary_unavailable");
+      }
+      return getCanonicalSystemSnapshot(baseUrl, adminKey, currentFundSummaryRaw);
     },
     setControls: async (patch: ControlPatch, reason: string) => {
       return await canonicalCommandCenterControl(baseUrl, patch as any, reason, adminKey);
