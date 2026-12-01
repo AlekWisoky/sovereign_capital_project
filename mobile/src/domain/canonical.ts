@@ -294,31 +294,7 @@ export type AlphaMarketplaceSnapshot = {
   items: AlphaMarketplaceItem[];
 };
 
-export type StrategySleeveProjection = {
-  strategyId: string;
-  capitalSleeveStatus: string;
-  primeCommittedUsd: number;
-  settledCount: number;
-  expectedNetUsd: number;
-  realizedNetUsd: number;
-  expectationErrorUsd: number;
-  verifiedSettlementCount: number;
-  decisionIds: string[];
-  receiptIds: string[];
-};
 
-export type AlphaMarketplaceSnapshot = {
-  ok?: boolean;
-  enabled?: boolean;
-  contract?: Readonly<Record<string, unknown>>;
-  sleeveProjection?: {
-    ok?: boolean;
-    reasonCode?: string;
-    primeState?: Readonly<Record<string, unknown>>;
-    sleeves?: Record<string, StrategySleeveProjection>;
-  };
-  items: AlphaMarketplaceItem[];
-};
 
 export type CanonicalLifecycle = {
   decision: { decisionId?: string };
