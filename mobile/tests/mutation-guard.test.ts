@@ -71,6 +71,40 @@ test('settings classification treats activation-shaped patches as live authority
   assert.equal(mutationKindForSettingsPatch({ send_mode: 'private' }), 'settings');
 });
 
+test('Command Center assist/auto and resume aliases require live authority', () => {
+  const activationPatches = [
+    { controlMode: 'assist' },
+    { controlMode: 'auto' },
+    { control_mode: 'assist' },
+    { control_mode: 'auto' },
+    { paused: false },
+  ];
+
+  for (const patch of activationPatches) {
+    const kind = mutationKindForSettingsPatch(patch);
+    assert.equal(kind, 'enable_live_trading', JSON.stringify(patch));
+    assert.deepEqual(
+      guardMutation(kind, base),
+      { allowed: false, reasonCode: 'live_authority_disabled' },
+      JSON.stringify(patch),
+    );
+  }
+});
+
+test('Command Center view-only and pause aliases remain guarded stop controls', () => {
+  const stopPatches = [
+    { controlMode: 'view_only' },
+    { control_mode: 'view_only' },
+    { paused: true },
+  ];
+
+  for (const patch of stopPatches) {
+    const kind = mutationKindForSettingsPatch(patch);
+    assert.equal(kind, 'disable_live_trading', JSON.stringify(patch));
+    assert.deepEqual(guardMutation(kind, base), { allowed: true }, JSON.stringify(patch));
+  }
+});
+
 const ACTIVE_OPERATOR_SCREENS = [
   'v2/DashScreen.tsx',
   'v2/SetupScreen.tsx',
@@ -109,7 +143,7 @@ test('active operator screens do not import raw backend mutation APIs', () => {
   for (const relativePath of ACTIVE_OPERATOR_SCREENS) {
     const source = readOperatorScreen(relativePath);
     for (const name of RAW_MUTATION_NAMES) {
-      const rawImport = new RegExp(`(?:import|require)[^\\n]*\\b${name}\\b[^\\n]*api/client`);
+      const rawImport = new RegExp(`(?:import|require)[^\\\\n]*\\\\b${name}\\\\b[^\\\\n]*api/client`);
       assert.equal(rawImport.test(source), false, `${relativePath} imports raw mutation ${name}`);
     }
   }
@@ -119,7 +153,7 @@ test('active operator screens do not invoke raw backend mutation APIs', () => {
   for (const relativePath of ACTIVE_OPERATOR_SCREENS) {
     const source = readOperatorScreen(relativePath);
     for (const name of RAW_MUTATION_NAMES) {
-      const rawInvocation = new RegExp(`\\b${name}\\s*\\(`);
+      const rawInvocation = new RegExp(`\\\\b${name}\\\\s*\\\\(`);
       assert.equal(rawInvocation.test(source), false, `${relativePath} invokes raw mutation ${name}`);
     }
   }
@@ -128,24 +162,24 @@ test('active operator screens do not invoke raw backend mutation APIs', () => {
 test('guarded mutation boundary is present for every migrated operator screen', () => {
   for (const relativePath of ACTIVE_OPERATOR_SCREENS) {
     const source = readOperatorScreen(relativePath);
-    assert.match(source, /guarded[A-Za-z]+\(/, `${relativePath} must call a guarded adapter`);
+    assert.match(source, /guarded[A-Za-z]+\\(/, `${relativePath} must call a guarded adapter`);
   }
 });
 
 test('store chain mutation uses the guarded boundary and never calls raw selectChain', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../src/state/store.tsx'), 'utf8');
-  assert.doesNotMatch(source, /import[^\n]*\bselectChain\b[^\n]*api\/client/);
-  assert.match(source, /guardedSelectChain\(/);
-  assert.match(source, /guardMutation\('chain_control'/);
+  assert.doesNotMatch(source, /import[^\\n]*\\bselectChain\\b[^\\n]*api\\/client/);
+  assert.match(source, /guardedSelectChain\\(/);
+  assert.match(source, /guardMutation\\('chain_control'/);
   assert.match(source, /explicitConfirmation/);
 });
 
 test('Setup preserves backend URL wiring and premium RPC preference fields', () => {
   const source = readOperatorScreen('v2/SetupScreen.tsx');
   assert.match(source, /Backend base URL/);
-  assert.match(source, /health\(safeBaseUrl/);
-  assert.match(source, /deployInfo\(safeBaseUrl/);
-  assert.match(source, /guardedSaveRpcPreferences\(/);
+  assert.match(source, /health\\(safeBaseUrl/);
+  assert.match(source, /deployInfo\\(safeBaseUrl/);
+  assert.match(source, /guardedSaveRpcPreferences\\(/);
   assert.match(source, /Premium read RPCs/);
   assert.match(source, /Premium send RPCs/);
   assert.match(source, /Premium private \/ bundle RPCs/);
@@ -155,6 +189,6 @@ test('Setup backend synchronization is explicit and keeps live authority disable
   const source = readOperatorScreen('v2/SetupScreen.tsx');
   assert.match(source, /Confirm backend synchronization/);
   assert.match(source, /backendLiveAuthority: false/);
-  assert.match(source, /if \(!\(await confirmBackendSync\(\)\)\)/);
-  assert.match(source, /guardedApplyPreset\(/);
+  assert.match(source, /if \\(!\\(await confirmBackendSync\\(\\)\\)\\)/);
+  assert.match(source, /guardedApplyPreset\\(/);
 });
