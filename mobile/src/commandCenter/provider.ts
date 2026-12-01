@@ -537,34 +537,11 @@ export function createBackendCommandCenterProvider(baseUrl: string, adminKey?: s
           recoveryReliabilityNextAction,
           recoveryRecoveredFragile,
         };
-      } catch {
-        // Backwards compatible fallback for older backends.
-        const legacy = (await apiGet(baseUrl, "/api/state", headers)) as any;
-        const autoTrading = !!legacy?.metrics?.auto_trading;
-        const legacyProjectionCompatibility = mergeProjectionCompatibility({
-          commandCenter: evaluateProjectionCompatibility(undefined, {
-            truthFamily: 'command_center',
-            readModel: 'command_center_summary_projection_v1',
-            fallbackUsed: true,
-          }),
-        });
-        const legacyProjectionAlert = projectionCompatibilityAlert(legacyProjectionCompatibility, { tsMs: Date.now() });
-        return {
-          ...DEMO_SNAPSHOT,
-          ok: true,
-          projectionCompatibility: legacyProjectionCompatibility,
-          alerts: legacyProjectionAlert ? [legacyProjectionAlert, ...DEMO_SNAPSHOT.alerts] : DEMO_SNAPSHOT.alerts,
-          controlMode: autoTrading ? "auto" : "view_only",
-          pausedReason: autoTrading ? "" : "Legacy backend reports auto trading disabled.",
-          dataSource: "backend",
-          liveMode: "backend-mock",
-          sourceLabel: String((deploy as any)?.brand?.name || "x∆v"),
-          portfolio: {
-            ...DEMO_SNAPSHOT.portfolio,
-            updatedAtMs: Date.now(),
-            state: autoTrading ? "active" : "paused",
-          },
-        };
+      } catch (error: unknown) {
+        // A failed canonical read must remain unavailable/degraded. Do not merge
+        // DEMO_SNAPSHOT values into a backend-sourced snapshot; the owning hook
+        // records this error and retains only its last known canonical value.
+        throw error;
       }
     },
     setControls: async (patch: ControlPatch, reason: string) => {

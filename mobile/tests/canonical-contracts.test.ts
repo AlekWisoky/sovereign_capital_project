@@ -520,3 +520,18 @@ test("decision adapter preserves correlation and route identity across the contr
     restore();
   }
 });
+
+test("backend command-center provider fails closed instead of substituting demo metrics", () => {
+  const providerSource = readFileSync("src/commandCenter/provider.ts", "utf8");
+  const marker = "// A failed canonical read must remain unavailable/degraded.";
+  const start = providerSource.indexOf(marker);
+  assert.notEqual(start, -1, "backend provider must document its canonical-read failure boundary");
+
+  const end = providerSource.indexOf("    setControls:", start);
+  assert.notEqual(end, -1, "canonical-read failure boundary must terminate before provider commands");
+
+  const failureBoundary = providerSource.slice(start, end);
+  assert.match(failureBoundary, /throw error/);
+  assert.equal(failureBoundary.includes("...DEMO_SNAPSHOT,"), false);
+  assert.equal(failureBoundary.includes("/api/state"), false);
+});
