@@ -34,13 +34,28 @@ function object(value: unknown): Readonly<UnknownRecord> | undefined {
     : undefined;
 }
 
+const SENSITIVE_MARKETPLACE_KEY = /(?:api[_-]?key|admin[_-]?key|private[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|credential|secret|rpc[_-]?url|ws[_-]?url|websocket[_-]?url)/i;
+
+function safeValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(safeValue);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as UnknownRecord)
+        .filter(([key]) => !SENSITIVE_MARKETPLACE_KEY.test(key))
+        .map(([key, child]) => [key, safeValue(child)]),
+    );
+  }
+  if (typeof value === 'string') {
+    return value
+      .replace(/(https?:\/\/)[^\s/@:]+:[^\s/@]+@/gi, "$1[redacted]@")
+      .replace(/([?&](?:api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|password)=)[^&\s]*/gi, "$1[redacted]");
+  }
+  return value;
+}
+
 function safeRecord(value: unknown): Readonly<UnknownRecord> | undefined {
   const row = object(value);
-  if (!row) return undefined;
-  const sensitive = /(?:api[_-]?key|admin[_-]?key|private[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|credential|secret|rpc[_-]?url|ws[_-]?url|websocket[_-]?url)/i;
-  return Object.fromEntries(
-    Object.entries(row).filter(([key]) => !sensitive.test(key)),
-  );
+  return row ? safeValue(row) as Readonly<UnknownRecord> : undefined;
 }
 
 function normalizeContract(value: unknown): AlphaMarketplaceContract | undefined {
