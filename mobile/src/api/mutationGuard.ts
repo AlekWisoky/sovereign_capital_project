@@ -56,11 +56,30 @@ export function guardMutation(
 export function mutationKindForSettingsPatch(
   patch: Record<string, unknown>,
 ): MutationKind {
-  if (patch.auto_trading === true || patch.dry_run === false) {
+  const controlMode = String(patch.controlMode ?? patch.control_mode ?? '')
+    .trim()
+    .toLowerCase();
+
+  // CommandCenterService maps both assist/auto and paused:false to
+  // runtime.set_settings(auto_trading=True). Treat these aliases as live
+  // activation, not ordinary settings, until Issue #89 grants authority.
+  if (
+    patch.auto_trading === true
+    || patch.dry_run === false
+    || patch.paused === false
+    || controlMode === 'assist'
+    || controlMode === 'auto'
+  ) {
     return 'enable_live_trading';
   }
-  if (patch.auto_trading === false) {
+
+  if (
+    patch.auto_trading === false
+    || patch.paused === true
+    || controlMode === 'view_only'
+  ) {
     return 'disable_live_trading';
   }
+
   return 'settings';
 }
