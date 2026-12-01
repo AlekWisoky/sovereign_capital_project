@@ -1,4 +1,5 @@
 import { apiGet } from './client';
+import { getAlphaMarketplace } from './alphaMarketplace';
 import {
   canonicalBlockspaceState,
   canonicalCommandCenterSnapshot,
@@ -450,16 +451,63 @@ export async function getActivityFeed(baseUrl: string, adminKey?: string, limit 
   return normalizeActivityFeed(await getFundSummary(baseUrl, adminKey), limit);
 }
 
+export async function getMevState(baseUrl: string, adminKey?: string): Promise<MevState> {
+  try {
+    return normalizeMevState(await canonicalMevState(baseUrl, adminKey));
+  } catch (error: unknown) {
+    return {
+      ok: false,
+      status: "unavailable",
+      reasonCode: "mev_state_read_failed",
+      lastError: error instanceof Error ? error.message : String(error),
+      samplePending: [],
+    };
+  }
+}
+
+export async function getBlockspaceState(baseUrl: string, adminKey?: string): Promise<BlockspaceState> {
+  try {
+    return normalizeBlockspaceState(await canonicalBlockspaceState(baseUrl, adminKey));
+  } catch (error: unknown) {
+    return {
+      ok: false,
+      status: "unavailable",
+      reasonCode: "blockspace_state_read_failed",
+      raw: {
+        error: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+}
+
+export async function getAlphaMarketplaceSnapshot(
+  baseUrl: string,
+  adminKey?: string,
+): Promise<AlphaMarketplaceSnapshot> {
+  try {
+    return await getAlphaMarketplace(baseUrl, adminKey);
+  } catch (error: unknown) {
+    return {
+      ok: false,
+      reasonCode: "alpha_marketplace_read_failed",
+      items: [],
+    };
+  }
+}
+
 export async function getCanonicalSystemSnapshot(
   baseUrl: string,
   adminKey?: string,
   fundSummaryOverride?: Record<string, any>,
 ): Promise<CanonicalSystemSnapshot> {
-  const [health, fund, opportunities, decisions] = await Promise.all([
+  const [health, fund, opportunities, decisions, mev, blockspace, alphaMarketplace] = await Promise.all([
     getRuntimeHealth(baseUrl),
     fundSummaryOverride !== undefined ? Promise.resolve(record(fundSummaryOverride)) : getFundSummary(baseUrl, adminKey),
     getSpreadOpportunities(baseUrl, adminKey),
     getXaiLatest(baseUrl, 20, adminKey),
+    getMevState(baseUrl, adminKey),
+    getBlockspaceState(baseUrl, adminKey),
+    getAlphaMarketplaceSnapshot(baseUrl, adminKey),
   ]);
   const capital = normalizeCapitalTruth(fund);
   const summary = record(fund.summary ?? fund);
@@ -526,6 +574,9 @@ export async function getCanonicalSystemSnapshot(
     },
     opportunities,
     activity: { ...activity, decisions },
+    mev,
+    blockspace,
+    alphaMarketplace,
     observedTsMs,
     freshness,
   };
