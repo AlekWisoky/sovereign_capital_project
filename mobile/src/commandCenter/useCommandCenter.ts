@@ -9,12 +9,17 @@ import {
   type ReconciliationState,
 } from "../api/reconciliation";
 import { VictorSummaryWS, type SummaryData } from "../api/wsSummary";
+import type { CanonicalSystemSnapshot } from "../domain/canonical";
 
 export type DataSource = "backend" | "mock";
 
 type CommandCenterValue = {
   snapshot: CommandCenterSnapshot | null;
   reconciliation: ReconciliationState<CommandCenterSnapshot>;
+  canonicalSnapshot: CanonicalSystemSnapshot | null;
+  canonicalReconciliation: ReconciliationState<CanonicalSystemSnapshot>;
+  canonicalLoading: boolean;
+  canonicalError: string;
   /** Advisory realtime summary only; canonical command-center truth remains polling. */
   realtimeSummary: ReconciliationState<SummaryData>;
   loading: boolean;
@@ -56,6 +61,12 @@ function useCommandCenterController(): CommandCenterValue {
   const [reconciliation, setReconciliation] = useState<ReconciliationState<CommandCenterSnapshot>>(
     () => new Reconciler<CommandCenterSnapshot>().snapshot(),
   );
+  const [canonicalSnapshot, setCanonicalSnapshot] = useState<CanonicalSystemSnapshot | null>(null);
+  const [canonicalReconciliation, setCanonicalReconciliation] = useState<ReconciliationState<CanonicalSystemSnapshot>>(
+    () => new Reconciler<CanonicalSystemSnapshot>().snapshot(),
+  );
+  const [canonicalLoading, setCanonicalLoading] = useState<boolean>(true);
+  const [canonicalError, setCanonicalError] = useState<string>("");
   const [realtimeSummary, setRealtimeSummary] = useState<ReconciliationState<SummaryData>>(
     () => new Reconciler<SummaryData>().snapshot(),
   );
@@ -63,6 +74,8 @@ function useCommandCenterController(): CommandCenterValue {
   const [error, setError] = useState<string>("");
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const reconcilerRef = useRef<Reconciler<CommandCenterSnapshot> | null>(null);
+  const canonicalReconcilerRef = useRef<Reconciler<CanonicalSystemSnapshot> | null>(null);
+  const refreshInFlightRef = useRef(false);
   const realtimeReconcilerRef = useRef<Reconciler<SummaryData> | null>(null);
   const summaryWsRef = useRef<VictorSummaryWS | null>(null);
 
@@ -76,26 +89,57 @@ function useCommandCenterController(): CommandCenterValue {
     return reconcilerRef.current;
   }
 
+  function getCanonicalReconciler(): Reconciler<CanonicalSystemSnapshot> {
+    if (!canonicalReconcilerRef.current) canonicalReconcilerRef.current = new Reconciler<CanonicalSystemSnapshot>();
+    return canonicalReconcilerRef.current;
+  }
+
   async function refresh() {
+    if (refreshInFlightRef.current) return;
+    refreshInFlightRef.current = true;
     setLoading(true);
+    setCanonicalLoading(true);
+
     const reconciler = getReconciler();
+    const canonicalReconciler = getCanonicalReconciler();
     try {
-      const snap = await provider.snapshot();
-      // Polling/provider reads are authoritative. The portfolio timestamp is the
-      // canonical observation timestamp when the backend supplies one.
-      reconciler.acceptAuthoritative(snap, snap.portfolio.updatedAtMs, Date.now());
-      const next = reconciler.snapshot();
-      setSnapshot(next.value ?? null);
-      setReconciliation(next);
-      setError("");
-    } catch (e: unknown) {
-      reconciler.recordError(e);
-      const next = reconciler.snapshot();
-      setReconciliation(next);
-      setSnapshot(next.value ?? null);
-      setError(e instanceof Error ? e.message : String(e));
+      try {
+        const snap = await provider.snapshot();
+        reconciler.acceptAuthoritative(snap, snap.portfolio.updatedAtMs, Date.now());
+        const next = reconciler.snapshot();
+        setSnapshot(next.value ?? null);
+        setReconciliation(next);
+        setError("");
+      } catch (error: unknown) {
+        reconciler.recordError(error);
+        const next = reconciler.snapshot();
+        setReconciliation(next);
+        setSnapshot(next.value ?? null);
+        setError(error instanceof Error ? error.message : String(error));
+      }
+
+      // The canonical domain projection is produced by this same provider
+      // refresh. Its fund summary input is reused from the Command Center read,
+      // avoiding a second /api/fund/summary request.
+      try {
+        const canonical = await provider.canonicalSnapshot();
+        const observedTsMs = canonical.observedTsMs || canonical.health.observedTsMs;
+        canonicalReconciler.acceptAuthoritative(canonical, observedTsMs, Date.now());
+        const next = canonicalReconciler.snapshot();
+        setCanonicalSnapshot(next.value ?? null);
+        setCanonicalReconciliation(next);
+        setCanonicalError("");
+      } catch (error: unknown) {
+        canonicalReconciler.recordError(error);
+        const next = canonicalReconciler.snapshot();
+        setCanonicalReconciliation(next);
+        setCanonicalSnapshot(next.value ?? null);
+        setCanonicalError(error instanceof Error ? error.message : String(error));
+      }
     } finally {
       setLoading(false);
+      setCanonicalLoading(false);
+      refreshInFlightRef.current = false;
     }
   }
 
@@ -103,8 +147,12 @@ function useCommandCenterController(): CommandCenterValue {
     // A source/base-url change starts a new reconciliation epoch; observations
     // from the previous provider must not become truth for the new provider.
     reconcilerRef.current = new Reconciler<CommandCenterSnapshot>();
+    canonicalReconcilerRef.current = new Reconciler<CanonicalSystemSnapshot>();
     setReconciliation(reconcilerRef.current.snapshot());
     setSnapshot(null);
+    setCanonicalReconciliation(canonicalReconcilerRef.current.snapshot());
+    setCanonicalSnapshot(null);
+    setCanonicalError("");
     void refresh();
     if (timer.current) clearInterval(timer.current);
     const ms = Number(state.ccRefreshMs ?? 4500);
@@ -190,6 +238,10 @@ function useCommandCenterController(): CommandCenterValue {
   return {
     snapshot,
     reconciliation,
+    canonicalSnapshot,
+    canonicalReconciliation,
+    canonicalLoading,
+    canonicalError,
     realtimeSummary,
     loading,
     error,
