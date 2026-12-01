@@ -224,29 +224,55 @@ export type BlockspaceState = {
 };
 
 export type AlphaMarketplaceItem = {
-  submissionId: string;
-  strategyId: string;
-  title: string;
-  contributor: string;
-  family: string;
-  thesis: string;
+  submissionId?: string;
+  strategyId?: string;
+  title?: string;
+  contributor?: string;
+  family?: string;
+  thesis?: string;
   origin?: string;
-  parentStrategyIds: string[];
+  parentStrategyIds?: string[];
   generatingEngine?: string;
   agentId?: string;
-  expectedEconomics: Readonly<Record<string, unknown>>;
-  evidence: Readonly<Record<string, unknown>>;
-  settingsPatch: Readonly<Record<string, unknown>>;
-  safetyPatch: Readonly<Record<string, unknown>>;
-  structurePatch: Readonly<Record<string, unknown>>;
-  mutationHistory: string[];
-  reviewState: string;
-  stage: string;
-  governanceStatus: string;
-  capitalSleeveStatus: string;
+  expectedEconomics?: Readonly<Record<string, unknown>>;
+  evidence?: Readonly<Record<string, unknown>>;
+  settingsPatch?: Readonly<Record<string, unknown>>;
+  safetyPatch?: Readonly<Record<string, unknown>>;
+  structurePatch?: Readonly<Record<string, unknown>>;
+  mutationHistory?: string[];
+  reviewState?: string;
+  stage?: string;
+  governanceStatus?: string;
+  capitalSleeveStatus?: string;
   promotionReason?: string;
-  createdTs: number;
-  profitSharingPlaceholder: boolean;
+  createdTs?: number;
+  profitSharingPlaceholder?: boolean;
+};
+
+export type StrategySleeveProjection = {
+  strategyId?: string;
+  capitalSleeveStatus?: string;
+  primeCommittedUsd?: number;
+  settledCount?: number;
+  expectedNetUsd?: number;
+  realizedNetUsd?: number;
+  expectationErrorUsd?: number;
+  verifiedSettlementCount?: number;
+  decisionIds?: string[];
+  receiptIds?: string[];
+};
+
+export type AlphaMarketplaceSnapshot = {
+  ok?: boolean;
+  enabled?: boolean;
+  contract?: Readonly<Record<string, unknown>>;
+  sleeveProjection?: {
+    ok?: boolean;
+    reasonCode?: string;
+    primeState?: Readonly<Record<string, unknown>>;
+    sleeves?: Record<string, StrategySleeveProjection>;
+  };
+  items: AlphaMarketplaceItem[];
 };
 
 export type StrategySleeveProjection = {
