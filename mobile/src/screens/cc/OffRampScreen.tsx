@@ -589,7 +589,7 @@ export function OffRampScreen() {
           <Pressable onPress={() => void previewWipe()} style={{ paddingVertical: 10, paddingHorizontal: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface2 }}>
             <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Preview wipe</Text>
           </Pressable>
-          <Pressable onPress={() => setConfirmWipeExec(true)} style={{ paddingVertical: 10, paddingHorizontal: 12, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.violet, backgroundColor: theme.colors.surface1 }}>
+          <Pressable onPress={() => setConfirmWipeExec(true)} disabled={!withdrawalGuard.allowed} style={{ paddingVertical: 10, paddingHorizontal: 12, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.violet, backgroundColor: theme.colors.surface1, opacity: withdrawalGuard.allowed ? 1 : 0.5 }}>
             <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Trigger withdraw everything</Text>
           </Pressable>
         </View>
