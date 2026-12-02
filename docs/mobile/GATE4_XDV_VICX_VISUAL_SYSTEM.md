@@ -2,7 +2,7 @@
 
 **Status:** Design specification only; no runtime source changes in this proposal.
 
-**Design baseline:** repository main at `f304db1cbd376ab88f1598c46962c3e635c2df42`, with Gate 3's proposed secondary Marketplace and MEV surfaces reviewed at PR #368 head `b0fab305ae70c2880df0ce5cdd2513c01821cf21`.
+**Design baseline:** repository `main` at `f304db1cbd376ab88f1598c46962c3e635c2df42` (verified from `refs/heads/main`), with Gate 3's proposed secondary Marketplace and MEV surfaces reviewed against the current PR #368 head `9bbe98580d1b46d0bbc094b37729a0434dc8b2b7`. The Gate 3 secondary screens do not exist in this design branch's tree; their implementation review is therefore explicitly against the Gate 3 branch, not this document branch.
 
 **Primary constraint:** preserve the six existing primary navigation areas and backend authority boundaries. Gate 4 standardizes the existing theme and component vocabulary; it does not introduce a new application architecture, state store, API layer or component framework.
 
@@ -69,6 +69,7 @@ The other two palettes remain supported:
 - Amber means degraded, stale, warning or pending review.
 - Rose means an explicit failure, block, risk breach or destructive consequence.
 - Neutral means unknown, not supplied, or not applicable.
+- **Implementation note:** the current `StatTile` maps its `neutral` tone to the cyan token. Gate 4 must correct that shared-component semantic mismatch (using the existing theme's neutral/faint surface/text treatment) before applying neutral semantics across screens.
 - Never communicate state through color alone. Pair color with a label, icon or reason code.
 - Never render missing numeric evidence as zero.
 
@@ -116,6 +117,7 @@ Do not create a second design-system package or duplicate component tree. Add va
 ### Surface treatment
 
 - Default cards use a quiet surface and clear border.
+- **Implementation note:** the current `SurfaceCard` applies a `LinearGradient` to every card. Gate 4 therefore requires a targeted `SurfaceCard` variant/default change to reserve gradients for brand/hero/highlighted states; this is a real shared-component modification, not usage-only standardization.
 - Reserve linear gradients for brand/hero surfaces; avoid putting a gradient behind every data card.
 - Use glow only for a meaningful focus/live/attention state, not as decoration.
 - Use dividers for related sections inside a card instead of nested cards inside cards.
@@ -192,7 +194,7 @@ These inherit the same header, card, status and typography rules; they do not ge
 ## 9. Responsive behavior
 
 - **Phone:** one-column primary flow; cards stack; route/evidence details collapse vertically; no essential information requires horizontal scrolling.
-- **Tablet:** use two-column layouts for independent metric groups; keep one-column ordering for decision and settlement evidence.
+- **Tablet:** use two-column layouts for independent metric groups; keep one-column ordering for decision and settlement evidence. This is proposed responsive work, not an existing baseline capability.
 - **Web/desktop:** use available width for comparison and table columns, but preserve the same information hierarchy as mobile.
 - Navigation keeps the same six destinations across platforms.
 - Avoid breakpoints that change the meaning or order of financial data.
@@ -202,7 +204,7 @@ These inherit the same header, card, status and typography rules; they do not ge
 
 ### Accessibility acceptance criteria
 
-- Every actionable control has an accessible role, label and state.
+- Every actionable control has an accessible role, label and state. This is a Gate 4 implementation acceptance criterion; the current baseline has not yet established comprehensive accessibility props.
 - Minimum interactive target is 44 logical points where the platform layout permits.
 - Text and semantic states remain understandable without color.
 - Support platform font scaling; avoid fixed-height text containers that clip enlarged text.
@@ -214,7 +216,7 @@ These inherit the same header, card, status and typography rules; they do not ge
 - Use React Native's existing animation facilities only; no new animation dependency.
 - State transition fades may use 120–160 ms as a design target.
 - No layout-shifting movement for status updates.
-- Respect reduced-motion settings.
+- Respect reduced-motion settings. This is a Gate 4 implementation requirement; the current baseline has no established reduced-motion handling.
 - No animated glow/pulse that could be mistaken for active execution.
 
 ## 11. WalletConnect dependency blocker — explicit Gate 3 follow-up
@@ -235,6 +237,8 @@ References:
 - Reown AppKit Community License: https://github.com/reown-com/appkit-react-native/blob/develop/LICENSE.md
 
 ## 12. Implementation sequence and gates
+
+**Gate 4 design-review disposition:** approved directionally only after this specification records the source-reference corrections above, the `SurfaceCard` gradient conflict, the `StatTile` neutral-tone conflict, and the fact that accessibility/reduced-motion are net-new implementation work. Runtime implementation remains gated on Gate 3 closure.
 
 1. **Freeze semantics:** confirm token roles, status copy, six-tab map, and primary/secondary destination rules.
 2. **Normalize roots:** standardize the existing BrandHeader/TopStatusBar usage on the six primary areas without changing navigation or providers.
@@ -264,7 +268,7 @@ References:
 - [ ] Financial values retain units, precision and after-cost/settlement semantics.
 - [ ] Disabled commands show guard reason codes and stay disabled.
 - [ ] Responsive layouts preserve semantic order.
-- [ ] Accessibility and reduced-motion requirements pass.
+- [ ] Accessibility and reduced-motion requirements pass (net-new Gate 4 implementation work; not a claimed baseline capability).
 - [ ] No second component architecture, store, or polling provider has been introduced.
 - [ ] WalletConnect remains unavailable until the SDK/import/native bundle blocker is repaired and independently verified.
 
