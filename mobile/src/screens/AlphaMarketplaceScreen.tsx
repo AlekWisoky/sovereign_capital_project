@@ -83,8 +83,8 @@ export function AlphaMarketplaceScreen() {
       <View style={{ height: theme.spacing.md }} />
       {unavailable ? (
         <SurfaceCard glow="none">
-          <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>"Marketplace data unavailable"</Text>
-          <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>"The current canonical response does not contain a usable marketplace projection. No candidate or sleeve values are inferred."</Text>
+          <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Marketplace data unavailable</Text>
+          <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>The current canonical response does not contain a usable marketplace projection. No candidate or sleeve values are inferred.</Text>
         </SurfaceCard>
       ) : items.length === 0 ? (
         <SurfaceCard glow="none">
