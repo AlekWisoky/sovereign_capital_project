@@ -1,7 +1,7 @@
 # Mobile Screen-to-Backend Capability and Safety Matrix
 
 **Audit basis:** source tree at the Gate 3 implementation branch, rooted at main commit
-\`f304db1cbd376ab88f1598c46962c3e635c2df42\`.
+`f304db1cbd376ab88f1598c46962c3e635c2df42`.
 
 **Purpose:** describe what each screen actually reads and can command today. This is an implementation inventory, not a product wish list. Endpoints below are included only where present in mobile adapters/screens and backed by the repository's backend route inventory or route implementation.
 
@@ -9,33 +9,33 @@
 
 The mobile client is a read-model consumer and guarded-command presenter. Backend contracts and backend authorization remain authoritative.
 
-- Canonical polling flows through \`CommandCenterProvider\` and its \`Reconciler\`. The canonical snapshot retains the last known good value on read errors.
+- Canonical polling flows through `CommandCenterProvider` and its `Reconciler`. The canonical snapshot retains the last known good value on read errors.
 - WebSocket summary messages are advisory observations. They do not grant execution, capital, governance or launch authority and do not make stale canonical polling fresh.
-- The primary screen surfaces should render \`fresh\`, \`degraded\`, \`stale\` and \`unavailable\` as distinct states. The aggregate canonical freshness and each auxiliary read-model's own \`ok/status/reasonCode\` must both be respected.
+- The primary screen surfaces should render `fresh`, `degraded`, `stale` and `unavailable` as distinct states. The aggregate canonical freshness and each auxiliary read-model's own `ok/status/reasonCode` must both be respected.
 - Wallet connected is not the same as withdrawal authorized, capital authorized or live trading authorized.
 - Submitted/pending transactions are not settled. Realized economics are shown only when canonical activity marks settlement verified.
-- Alpha Marketplace strategy identity (\`strategyId\`) is not decision identity (\`decisionId\`). Correlation IDs are tracing context, not a substitute for either.
+- Alpha Marketplace strategy identity (`strategyId`) is not decision identity (`decisionId`). Correlation IDs are tracing context, not a substitute for either.
 
 ## Six primary areas
 
 | Primary area | Current implementation | Canonical/read-model sources | Commands actually exposed | Gate 3 disposition |
 |---|---|---|---|---|
-| **Home** | \`HomeStack\`: \`HomeCommandScreen\`, legacy \`DashScreen\`, legacy \`TrackerScreen\` | Shared \`CommandCenterProvider\`: \`/api/commandcenter/snapshot\`, \`/api/deploy/info\`, \`/api/engines/state\`, \`/api/fund/summary\`, \`/api/launch/state\`, \`/api/system/execution/quality\`, \`/api/risk/live-state\`, \`/api/system/services\`, \`/api/wealth/goal\`; advisory \`/ws/summary\` | Home uses guarded launch-mode/family/wealth-goal operations. Legacy Dash can read admin/PnL data and can submit settings/chain changes through guarded adapters. | Retain overview and truthful backend/degraded identity. The nested legacy screens still have independent polling; consolidate in the later screen architecture pass. |
-| **Capital** | \`CapitalStack\`: Capital Architecture, Launch Setup/Dashboard, Family Readiness, Off-Ramp, Wallet, Ledger | Shared Command Center snapshot plus launch read models and withdraw-specific read/prepare APIs | Guarded launch controls; withdraw quote/prepare; withdraw execute; external-wallet prepare/sign/reconcile; direct Wallet surface; no direct marketplace mutation in this UI. | Alpha Marketplace and MEV Intelligence added as read-only secondary surfaces in this stack. Withdrawal execution remains blocked by current live-authority context. |
-| **Opportunities** | \`CanonicalOpportunitiesScreen\`; decision detail in root navigator | Canonical \`/api/spread/opportunities\`, \`/api/xai/latest\`; Alpha Marketplace preview comes from the same canonical snapshot; detail reads \`/api/xai/decision/{decision_id}\` | Current canonical Opportunities screen is read-only and opens decision detail. Legacy Tracker under Home separately exposes simulate and guarded trade flows. | Keep canonical decision IDs; do not represent the mini marketplace preview as the full Marketplace surface. |
-| **OMAR** | \`CanonicalOmarScreen\` | Canonical \`/api/xai/latest\`; decision detail uses \`/api/xai/decision/{decision_id}\` | Read-only recommendation/learning evidence. No OMAR execute command. | Expand evidence and learning explanation later without introducing execution authority. |
-| **Risk** | \`DefensiveLayerScreen\` | Command Center risk/kill-switch/execution state; canonical \`/api/risk/live-state\`, \`/api/system/execution/quality\`, \`/api/reliability/state\`, \`/api/kds/state\`; stress read/evaluation via \`/api/stress/evaluate\` | Defensive control patches via \`cc.setControls\` and the existing command-center mutation guard; stress scenario evaluation is read/evaluation only. | Preserve reason codes, hard-stop state and backend authority. Never infer green status from a local toggle. |
-| **Activity** | \`CanonicalActivityScreen\`; older Ledger and Tracker surfaces remain nested in Capital/Home | Canonical Activity is projected from \`/api/fund/summary\` ledger transactions. Tracker receipt polling uses \`/api/tx/receipt\`. | Canonical Activity is read-only. Tracker can inspect receipt state after submission. | Keep pending/submitted/confirmed/settled distinct. The canonical Activity surface currently does not independently fetch a per-transaction receipt. |
+| **Home** | `HomeStack`: `HomeCommandScreen`, legacy `DashScreen`, legacy `TrackerScreen` | Shared `CommandCenterProvider`: `/api/commandcenter/snapshot`, `/api/deploy/info`, `/api/engines/state`, `/api/fund/summary`, `/api/launch/state`, `/api/system/execution/quality`, `/api/risk/live-state`, `/api/system/services`, `/api/wealth/goal`; advisory `/ws/summary` | Home uses guarded launch-mode/family/wealth-goal operations. Legacy Dash can read admin/PnL data and can submit settings/chain changes through guarded adapters. | Retain overview and truthful backend/degraded identity. The nested legacy screens still have independent polling; consolidate in the later screen architecture pass. |
+| **Capital** | `CapitalStack`: Capital Architecture, Launch Setup/Dashboard, Family Readiness, Off-Ramp, Wallet, Ledger | Shared Command Center snapshot plus launch read models and withdraw-specific read/prepare APIs | Guarded launch controls; withdraw quote/prepare; withdraw execute; external-wallet prepare/sign/reconcile; direct Wallet surface; no direct marketplace mutation in this UI. | Alpha Marketplace and MEV Intelligence added as read-only secondary surfaces in this stack. Withdrawal execution remains blocked by current live-authority context. |
+| **Opportunities** | `CanonicalOpportunitiesScreen`; decision detail in root navigator | Canonical `/api/spread/opportunities`, `/api/xai/latest`; Alpha Marketplace preview comes from the same canonical snapshot; detail reads `/api/xai/decision/{decision_id}` | Current canonical Opportunities screen is read-only and opens decision detail. Legacy Tracker under Home separately exposes simulate and guarded trade flows. | Keep canonical decision IDs; do not represent the mini marketplace preview as the full Marketplace surface. |
+| **OMAR** | `CanonicalOmarScreen` | Canonical `/api/xai/latest`; decision detail uses `/api/xai/decision/{decision_id}` | Read-only recommendation/learning evidence. No OMAR execute command. | Expand evidence and learning explanation later without introducing execution authority. |
+| **Risk** | `DefensiveLayerScreen` | Command Center risk/kill-switch/execution state; canonical `/api/risk/live-state` and `/api/system/execution/quality`; stress read/evaluation via `/api/stress/evaluate` | Defensive control patches via `cc.setControls` and the existing command-center mutation guard; stress scenario evaluation is read/evaluation only. | Preserve reason codes, hard-stop state and backend authority. Never infer green status from a local toggle. |
+| **Activity** | `CanonicalActivityScreen`; older Ledger and Tracker surfaces remain nested in Capital/Home | Canonical Activity is projected from `/api/fund/summary` ledger transactions. Tracker receipt polling uses `/api/tx/receipt`. | Canonical Activity is read-only. Tracker can inspect receipt state after submission. | Keep pending/submitted/confirmed/settled distinct. The canonical Activity surface currently does not independently fetch a per-transaction receipt. |
 
 ## Secondary/operator surfaces
 
 | Surface | Screen / location | Backend contract | Authority and behavior |
 |---|---|---|---|
-| **Alpha Marketplace** | \`AlphaMarketplaceScreen\`, linked from Capital Architecture | \`GET /api/fund/alpha-marketplace\` through the existing typed adapter and canonical provider | Read-only. Displays submission identity, strategy identity, family/stage, review/governance state, expected economics, evidence fields and canonical Prime/sleeve projections. No client review, promotion, retirement, reservation or execution. |
-| **MEV Intelligence / Blockspace** | \`MevIntelligenceScreen\`, linked from Capital Architecture | \`GET /api/mev/state\`; \`GET /api/blockspace/state\`; plus current canonical opportunity/activity projections | Read-only and defensive. Pending mempool samples are telemetry, not trade candidates. Simulation rows appear only when a canonical MEV-family opportunity carries a simulation ID. Activity is labeled settlement-verified only when the canonical row says so. No start/stop/send/broadcast command is added. |
-| **Wallet / Off-Ramp** | Wallet under Capital; Off-Ramp under Capital | \`GET /api/withdraw/config\`; \`GET /api/withdraw/all/state\`; quote/prepare routes; external reconcile \`POST /api/withdraw/external/reconcile\` | The backend prepares transaction fields. WalletConnect supplies an external provider; client validates prepared sender, chain and transaction hash before reconciliation. It is not a second withdrawal authority. |
-| **Launch / Family Readiness** | Capital stack | \`GET /api/launch/state\`; \`GET /api/launch/family/{family}\`; guarded POST routes for launch mode, enable-next, pause, revert and quarantine | Every write remains routed through existing guarded mutation adapters and explicit confirmation. |
-| **Decision detail** | Root navigator, opened from Opportunities | \`GET /api/xai/decision/{decision_id}\` | Read-only canonical lifecycle detail. Must preserve decision, sizing, execution, receipt, outcome and settlement identities separately. |
+| **Alpha Marketplace** | `AlphaMarketplaceScreen`, linked from Capital Architecture | `GET /api/fund/alpha-marketplace` through the existing typed adapter and canonical provider | Read-only. Displays submission identity, strategy identity, family/stage, review/governance state, expected economics, evidence fields and canonical Prime/sleeve projections. No client review, promotion, retirement, reservation or execution. |
+| **MEV Intelligence / Blockspace** | `MevIntelligenceScreen`, linked from Capital Architecture | `GET /api/mev/state`; `GET /api/blockspace/state`; plus current canonical opportunity/activity projections | Read-only and defensive. Pending mempool samples are telemetry, not trade candidates. Simulation rows appear only when a canonical MEV-family opportunity carries a simulation ID. Activity is labeled settlement-verified only when the canonical row says so. No start/stop/send/broadcast command is added. |
+| **Wallet / Off-Ramp** | Wallet under Capital; Off-Ramp under Capital | `GET /api/withdraw/config`; `GET /api/withdraw/all/state`; quote/prepare routes; external reconcile `POST /api/withdraw/external/reconcile` | The backend prepares transaction fields. WalletConnect supplies an external provider; client validates prepared sender, chain and transaction hash before reconciliation. It is not a second withdrawal authority. |
+| **Launch / Family Readiness** | Capital stack | `GET /api/launch/state`; `GET /api/launch/family/{family}`; guarded POST routes for launch mode, enable-next, pause, revert and quarantine | Every write remains routed through existing guarded mutation adapters and explicit confirmation. |
+| **Decision detail** | Root navigator, opened from Opportunities | `GET /api/xai/decision/{decision_id}` | Read-only canonical lifecycle detail. Must preserve decision, sizing, execution, receipt, outcome and settlement identities separately. |
 
 ## Endpoint and adapter inventory
 
@@ -43,90 +43,91 @@ The mobile client is a read-model consumer and guarded-command presenter. Backen
 
 | Method | Endpoint | Current consumer |
 |---|---|---|
-| GET | \`/health\` | Canonical system snapshot |
-| GET | \`/api/deploy/info\` | Command Center provider / login and setup |
-| GET | \`/api/commandcenter/snapshot\` | Home Command Center provider |
-| GET | \`/api/commandcenter/audit/tail\` | On-demand Command Center audit tail |
-| GET | \`/api/commandcenter/explain\` | On-demand Command Center explanation |
-| GET | \`/api/engines/state\` | Command Center provider |
-| GET | \`/api/fund/summary\` | Shared provider and canonical Activity/capital projection |
-| GET | \`/api/spread/opportunities\` | Canonical Opportunities and Tracker's separate legacy opportunity read |
-| GET | \`/api/xai/latest\` | OMAR and canonical decision context |
-| GET | \`/api/xai/decision/{decision_id}\` | Canonical decision detail |
-| GET | \`/api/launch/state\` | Command Center and launch surfaces |
-| GET | \`/api/launch/family/{family}\` | Launch Setup and Family Readiness |
-| GET | \`/api/mev/state\` | Canonical MEV read model |
-| GET | \`/api/blockspace/state\` | Canonical Blockspace read model |
-| GET | \`/api/risk/live-state\` | Command Center / Risk |
-| GET | \`/api/system/execution/quality\` | Command Center / Risk |
-| GET | \`/api/system/services\` | Command Center health |
-| GET | \`/api/reliability/state\` | Risk / reliability evidence |
-| GET | \`/api/kds/state\` | Risk / defensive evidence |
-| GET | \`/api/wealth/goal\` | Home / canonical capital snapshot |
+| GET | `/health` | Canonical system snapshot |
+| GET | `/api/deploy/info` | Command Center provider / login and setup |
+| GET | `/api/commandcenter/snapshot` | Home Command Center provider |
+| GET | `/api/commandcenter/audit/tail` | On-demand Command Center audit tail |
+| GET | `/api/commandcenter/explain` | On-demand Command Center explanation |
+| GET | `/api/engines/state` | Command Center provider |
+| GET | `/api/fund/summary` | Shared provider and canonical Activity/capital projection |
+| GET | `/api/spread/opportunities` | Canonical Opportunities and Tracker's separate legacy opportunity read |
+| GET | `/api/xai/latest` | OMAR and canonical decision context |
+| GET | `/api/xai/decision/{decision_id}` | Canonical decision detail |
+| GET | `/api/launch/state` | Command Center and launch surfaces |
+| GET | `/api/launch/family/{family}` | Launch Setup and Family Readiness |
+| GET | `/api/mev/state` | Canonical MEV read model |
+| GET | `/api/blockspace/state` | Canonical Blockspace read model |
+| GET | `/api/risk/live-state` | Command Center / Risk |
+| GET | `/api/system/execution/quality` | Command Center / Risk |
+| GET | `/api/system/services` | Command Center health |
+| GET | `/api/reliability/state` | Typed adapter/contract and contract tests exist; not yet consumed by a current mobile screen/provider |
+| GET | `/api/kds/state` | Typed adapter/contract and contract tests exist; not yet consumed by a current mobile screen/provider |
+| GET | `/api/wealth/goal` | Home / canonical capital snapshot |
 
 ### Existing legacy or specialized reads
 
 | Method | Endpoint | Current consumer / note |
 |---|---|---|
-| GET | \`/api/admin/state\` | Legacy Dash analytics/settings |
-| GET | \`/api/pnl/summary\` | Legacy Dash PnL curve |
-| GET | \`/api/pnl/income\` | Legacy Dash income |
-| GET | \`/api/state\` | Legacy Tracker opportunity/status polling |
-| GET | \`/api/multichain/chains\` | Store-level chain selector hydration |
-| GET | \`/api/multichain/state\`, \`/api/multichain/summary\` | Multichain state adapters |
-| GET | \`/api/withdraw/config\` | Wallet / Off-Ramp |
-| GET | \`/api/withdraw/all/state\` | Off-Ramp all-withdrawal status |
-| POST | \`/api/tx/receipt\` | Legacy Tracker receipt polling |
-| POST | \`/api/withdraw/convert/quote\` | Off-Ramp quote |
-| POST | \`/api/withdraw/convert/prepare\` | Off-Ramp backend-authored convert transaction |
-| POST | \`/api/withdraw/prepare\` | Wallet / Off-Ramp backend-authored transaction |
-| POST | \`/api/withdraw/all/config\`, \`/api/withdraw/all/preview\` | Off-Ramp all-withdrawal configuration/preview |
-| POST | \`/api/stress/evaluate\` | Risk stress evaluation |
+| GET | `/api/admin/state` | Legacy Dash analytics/settings |
+| GET | `/api/pnl/summary` | Legacy Dash PnL curve |
+| GET | `/api/pnl/income` | Legacy Dash income |
+| GET | `/api/state` | Legacy Tracker opportunity/status polling |
+| GET | `/api/multichain/chains` | Store-level chain selector hydration |
+| GET | `/api/multichain/state`, `/api/multichain/summary` | Multichain state adapters |
+| GET | `/api/withdraw/config` | Wallet / Off-Ramp |
+| GET | `/api/withdraw/all/state` | Off-Ramp all-withdrawal status |
+| POST | `/api/tx/receipt` | Legacy Tracker receipt polling |
+| POST | `/api/withdraw/convert/quote` | Off-Ramp quote |
+| POST | `/api/withdraw/convert/prepare` | Off-Ramp backend-authored convert transaction |
+| POST | `/api/withdraw/prepare` | Wallet / Off-Ramp backend-authored transaction |
+| POST | `/api/withdraw/all/config`, `/api/withdraw/all/preview` | Off-Ramp all-withdrawal configuration/preview |
+| POST | `/api/stress/evaluate` | Risk stress evaluation |
 
 ### Guarded commands
 
 | Method | Endpoint / operation | Guard |
 |---|---|---|
-| POST | \`/api/commandcenter/control\` | Command Center mutation classifier and confirmation |
-| POST | \`/api/settings\`, \`/api/safety\` | Settings patch is classified; assist/auto/unpause cannot bypass live authority |
-| POST | \`/api/opportunities/simulate\` | Admin/control operation; simulation is not execution |
-| POST | \`/api/opportunities/trade\` | Execution guard requires backend live authority |
-| POST | \`/api/launch/mode\`, \`/api/launch/enable-next\`, \`/api/launch/pause-family\`, \`/api/launch/revert-family\`, \`/api/launch/quarantine-family\` | Launch-control guard and explicit operator confirmation |
-| POST | \`/api/multichain/select\` | Chain-control guard |
-| POST | \`/api/withdraw/execute\`, \`/api/withdraw/convert/execute\`, \`/api/withdraw/all/execute\` | Withdrawal guard; requires backend live authority |
-| POST | \`/api/withdraw/external/reconcile\` | Used only after a backend-prepared tx is sender/chain validated and wallet returns a valid tx hash |
+| POST | `/api/commandcenter/control` | Command Center mutation classifier and confirmation |
+| POST | `/api/settings`, `/api/safety` | Settings patch is classified; assist/auto/unpause cannot bypass live authority |
+| POST | `/api/opportunities/simulate` | Admin/control operation; simulation is not execution |
+| POST | `/api/opportunities/trade` | Execution guard requires backend live authority |
+| POST | `/api/launch/mode`, `/api/launch/enable-next`, `/api/launch/pause-family`, `/api/launch/revert-family`, `/api/launch/quarantine-family` | Launch-control guard and explicit operator confirmation |
+| POST | `/api/multichain/select` | Chain-control guard |
+| POST | `/api/withdraw/execute`, `/api/withdraw/convert/execute`, `/api/withdraw/all/execute` | Withdrawal guard; requires backend live authority |
+| POST | `/api/withdraw/external/reconcile` | Used only after a backend-prepared tx is sender/chain validated and wallet returns a valid tx hash |
 
-The Alpha Marketplace backend also has a POST route for submission/review/promotion/retirement protected by \`ADMIN_WRITE\`. The mobile screen intentionally does not expose it in this phase.
+The Alpha Marketplace backend also has a POST route for submission/review/promotion/retirement protected by `ADMIN_WRITE`. The mobile screen intentionally does not expose it in this phase.
 
 ## WalletConnect entry point and guard
 
-The global \`WalletConnectMount\` is mounted in \`mobile/App.tsx\` on native builds when \`EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID\` is configured. The session module exposes modal availability, connection state, address, provider and a subscription API. Off-Ramp now calls the existing \`connectWalletConnect()\` entry point and displays the observed connection state.
+The global `WalletConnectMount` is mounted in `mobile/App.tsx` on native builds when `EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID` is configured. The session module exposes modal availability, connection state, address, provider and a subscription API. Off-Ramp now calls the existing `connectWalletConnect()` entry point and displays the observed connection state.
 
 The external withdrawal path remains:
 
-\`backend prepare → wallet connection → sender/chain validation → wallet signature → tx hash validation → backend reconcile → canonical receipt/settlement\`
+`backend prepare → wallet connection → sender/chain validation → wallet signature → tx hash validation → backend reconcile → canonical receipt/settlement`
 
-The existing \`MutationGuardContext\` passed by Off-Ramp has \`backendLiveAuthority: false\`. \`withdrawal\` is a live-authority mutation kind. Therefore the withdrawal UI must remain blocked with the guard's reason code while that context is false. This is intentional; Gate 3 does not change Issue #89, withdrawal authority, allowlists or backend signing policy.
+The existing `MutationGuardContext` passed by Off-Ramp has `backendLiveAuthority: false`. `withdrawal` is a live-authority mutation kind. Therefore the withdrawal UI must remain blocked with the guard's reason code while that context is false. This is intentional; Gate 3 does not change Issue #89, withdrawal authority, allowlists or backend signing policy.
 
-Wallet connected is a connection fact only. It does not set \`backendLiveAuthority\`, and the Marketplace and MEV screens add no mutation pathway.
+Wallet connected is a connection fact only. It does not set `backendLiveAuthority`, and the Marketplace and MEV screens add no mutation pathway.
 
 ## Freshness, error and empty-state rules
 
 - The screen consumes the provider-owned canonical snapshot; it does not create a second polling loop.
-- Aggregate \`canonicalFreshness\` is shown by the top status bar.
-- MEV and Blockspace also surface their own \`ok/status/reasonCode\`. An auxiliary read that returns unavailable is not shown as healthy merely because the aggregate snapshot exists.
+- Aggregate `canonicalFreshness` is shown by the top status bar.
+- MEV and Blockspace also surface their own `ok/status/reasonCode`. An auxiliary read that returns unavailable is not shown as healthy merely because the aggregate snapshot exists.
 - Empty list means the backend returned an empty list. Unavailable means the read model failed or explicitly reports unavailable. Those states are not interchangeable.
 - Missing economics/evidence stay “—” / “Unavailable”; the client does not estimate values.
 - The Marketplace reads only its existing projection; there are no client-side promotion or capital sleeve calculations.
-- Mempool entries remain observations; only canonical activity with \`settlementVerified === true\` may display realized net profit.
+- Mempool entries remain observations; only canonical activity with `settlementVerified === true` may display realized net profit.
 
 ## Known integration debt retained for the next pass
 
-1. Legacy \`DashScreen\` still polls admin/PnL endpoints in its own loop and opens its own summary WebSocket.
-2. Legacy \`TrackerScreen\` still polls \`/api/state\`, simulates/trades using legacy opportunity identifiers and polls \`/api/tx/receipt\`. It is nested under Home, while the top-level Opportunities page is the canonical read-only surface.
-3. \`HomeCommandScreen\` and the legacy v2 Home screens coexist in \`HomeStack\`; capital and launch also have legacy/cc/v2 screen families.
-4. \`LedgerScreen\` remains a legacy nested surface; the Activity tab is the canonical fund-summary ledger projection.
+1. Legacy `DashScreen` still polls admin/PnL endpoints in its own loop and opens its own summary WebSocket.
+2. Legacy `TrackerScreen` still polls `/api/state`, simulates/trades using legacy opportunity identifiers and polls `/api/tx/receipt`. It is nested under Home, while the top-level Opportunities page is the canonical read-only surface.
+3. `HomeCommandScreen` and the legacy v2 Home screens coexist in `HomeStack`; capital and launch also have legacy/cc/v2 screen families.
+4. `LedgerScreen` remains a legacy nested surface; the Activity tab is the canonical fund-summary ledger projection.
 5. The current canonical Activity snapshot is a fund-summary projection and does not itself fetch every receipt by transaction ID. Tracker is the existing surface that calls the receipt endpoint.
-6. \`typecheck:full\` remains a non-blocking diagnostic baseline in CI; blocking mobile validation is \`typecheck:ci\` plus \`ci:test\`.
+6. Reliability and KDS read contracts are declared and contract-tested, but `canonicalReliabilityState()` and `canonicalKdsState()` currently have no application consumer. Wire them into Risk only after defining their screen model and independent freshness/error presentation.
+7. `typecheck:full` remains a non-blocking diagnostic baseline in CI; blocking mobile validation is `typecheck:ci` plus `ci:test`.
 
 These are bounded Gate 2/Gate 4 follow-up items. They are not addressed by adding separate fetch loops to the new screens. The new Alpha and MEV views intentionally reuse the shared canonical snapshot.
