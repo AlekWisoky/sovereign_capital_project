@@ -20,6 +20,81 @@ function usd(value: number | undefined): string {
   return typeof value === "number" && Number.isFinite(value) ? "$" + value.toFixed(2) : "—";
 }
 
+function MarketplaceHeader({ snapshot, freshness, itemCount, refresh }: { snapshot: any; freshness: string; itemCount: number; refresh: () => void }) {
+  const theme = useTheme();
+  const unavailable = !snapshot || snapshot.ok !== true;
+  const disabled = snapshot?.enabled === false;
+  const message = unavailable ? "DATA UNAVAILABLE · " + display(snapshot?.reasonCode, "marketplace_read_failed") : disabled ? "Marketplace intake is disabled by backend policy." : display(snapshot?.status, "Backend marketplace snapshot available.");
+  return <SurfaceCard glow="violet">
+    <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Marketplace authority</Text>
+    <Text style={{ color: theme.colors.textMuted, marginTop: 8, ...theme.typography.body }}>{message}</Text>
+    <Text style={{ color: theme.colors.textFaint, marginTop: 8, ...theme.typography.mono }}>CANONICAL FEED · {freshness.toUpperCase()} · {itemCount} submissions</Text>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: theme.spacing.md }}>
+      <AuthorityMetric label="Promotion authority" value={display(snapshot?.contract?.canonicalPromotionAuthority)} />
+      <AuthorityMetric label="Execution authority" value={display(snapshot?.contract?.executionAuthority)} />
+    </View>
+    <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.body }}>Read-only operator surface. Strategy identity is strategyId; it is not decisionId. Review, promotion, retirement and capital commitment remain backend-owned.</Text>
+    <Pressable onPress={refresh} style={{ marginTop: theme.spacing.md, paddingVertical: 11, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface2, alignItems: "center" }}>
+      <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Refresh canonical snapshot</Text>
+    </Pressable>
+  </SurfaceCard>;
+}
+
+function AuthorityMetric({ label, value }: { label: string; value: string }) {
+  const theme = useTheme();
+  return <View style={{ flex: 1, minWidth: 140 }}><Text style={{ color: theme.colors.textFaint, fontSize: 11 }}>{label}</Text><Text style={{ color: theme.colors.text, marginTop: 4, fontWeight: "800" }}>{value}</Text></View>;
+}
+
+function PrimeProjection({ projection }: { projection: any }) {
+  const theme = useTheme();
+  return <SurfaceCard glow="none">
+    <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Prime and sleeve projection</Text>
+    <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>Projection availability: {projection.ok === true ? "AVAILABLE" : "UNAVAILABLE"}{projection.reasonCode ? " · " + projection.reasonCode : ""}</Text>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: theme.spacing.md }}>
+      <AuthorityMetric label="Prime state" value={projection.primeState?.stateReady === true ? "READY" : projection.primeState?.stateReady === false ? "NOT READY" : "UNKNOWN"} />
+      <AuthorityMetric label="Capacity" value={usd(projection.primeState?.capacityUsd)} />
+      <AuthorityMetric label="Borrowed" value={usd(projection.primeState?.borrowedUsd)} />
+    </View>
+  </SurfaceCard>;
+}
+
+function EmptyState({ title, message }: { title: string; message: string }) {
+  const theme = useTheme();
+  return <SurfaceCard glow="none"><Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>{title}</Text><Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>{message}</Text></SurfaceCard>;
+}
+
+function Identity({ label, value }: { label: string; value: string }) {
+  const theme = useTheme();
+  return <View style={{ flex: 1, minWidth: 130 }}><Text style={{ color: theme.colors.textFaint, fontSize: 11 }}>{label}</Text><Text selectable style={{ color: theme.colors.text, marginTop: 4, ...theme.typography.mono }}>{value}</Text></View>;
+}
+
+function FieldList({ title, fields, empty }: { title: string; fields: string[]; empty?: string }) {
+  const theme = useTheme();
+  if (!fields.length) return empty ? <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md }}>{empty}</Text> : null;
+  return <><Text style={{ color: theme.colors.text, fontWeight: "900", marginTop: theme.spacing.md }}>{title}</Text>{fields.map((entry) => <Text key={entry} style={{ color: theme.colors.textFaint, marginTop: 4, ...theme.typography.mono }}>{entry}</Text>)}</>;
+}
+
+function SubmissionCard({ item, sleeve }: { item: any; sleeve: any }) {
+  const theme = useTheme();
+  const evidence = primitiveFields(item.evidence, 5);
+  const economics = primitiveFields(item.expectedEconomics, 4);
+  return <View style={{ marginBottom: theme.spacing.md }}><SurfaceCard glow="none">
+    <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>{display(item.title, display(item.strategyId, "Strategy submission"))}</Text>
+    <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>{display(item.family, "Family unavailable")} · {display(item.stage, "Stage unavailable")}</Text>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: theme.spacing.md }}><Identity label="Strategy ID" value={display(item.strategyId)} /><Identity label="Submission ID" value={display(item.submissionId)} /></View>
+    <Text style={{ color: theme.colors.textMuted, marginTop: theme.spacing.md }}>Contributor: {display(item.contributor)} · Review: {display(item.reviewState)} · Governance: {display(item.governanceStatus)}</Text>
+    {item.thesis ? <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>{item.thesis}</Text> : null}
+    <View style={{ height: 1, backgroundColor: theme.colors.border, marginVertical: theme.spacing.md }} />
+    <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Canonical sleeve projection</Text>
+    <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>Status: {display(sleeve?.capitalSleeveStatus ?? item.capitalSleeveStatus)} · Prime committed: {usd(sleeve?.primeCommittedUsd)}</Text>
+    <Text style={{ color: theme.colors.textMuted, marginTop: 4 }}>Verified settlements: {display(sleeve?.verifiedSettlementCount)} · Settled count: {display(sleeve?.settledCount)}</Text>
+    <Text style={{ color: theme.colors.textMuted, marginTop: 4 }}>Expected net: {usd(sleeve?.expectedNetUsd)} · Realized net: {usd(sleeve?.realizedNetUsd)} · Expectation error: {usd(sleeve?.expectationErrorUsd)}</Text>
+    <FieldList title="Expected economics · backend fields" fields={economics} />
+    <FieldList title="Evidence · backend fields" fields={evidence} empty="No primitive evidence fields were returned for this submission." />
+    {item.promotionReason ? <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md }}>Backend promotion reason: {item.promotionReason}</Text> : null}
+  </SurfaceCard></View>;
+}
+
 export function AlphaMarketplaceScreen() {
   const theme = useTheme();
   const cc = useCommandCenter();
@@ -27,113 +102,22 @@ export function AlphaMarketplaceScreen() {
   const items = snapshot?.items ?? [];
   const sleeves = snapshot?.sleeveProjection?.sleeves ?? {};
   const unavailable = !snapshot || snapshot.ok !== true;
-  const disabled = snapshot?.enabled === false;
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
       <TopStatusBar title="Alpha Marketplace" subtitle="Strategy evidence, governance and backend-owned lifecycle" rightTag={cc.canonicalFreshness.toUpperCase()} live={cc.source === "backend"} />
-      <SurfaceCard glow="violet">
-        <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Marketplace authority</Text>
-        <Text style={{ color: theme.colors.textMuted, marginTop: 8, ...theme.typography.body }}>
-          {unavailable ? "DATA UNAVAILABLE · " + display(snapshot?.reasonCode, cc.canonicalError || "marketplace_read_failed") : disabled ? "Marketplace intake is disabled by backend policy." : display(snapshot?.status, "Backend marketplace snapshot available.")}
-        </Text>
-        <Text style={{ color: theme.colors.textFaint, marginTop: 8, ...theme.typography.mono }}>CANONICAL FEED · {cc.canonicalFreshness.toUpperCase()} · {items.length} submissions</Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: theme.spacing.md }}>
-          <View style={{ flex: 1, minWidth: 140 }}>
-            <Text style={{ color: theme.colors.textFaint, fontSize: 11 }}>Promotion authority</Text>
-            <Text style={{ color: theme.colors.text, marginTop: 4, fontWeight: "800" }}>{display(snapshot?.contract?.canonicalPromotionAuthority)}</Text>
-          </View>
-          <View style={{ flex: 1, minWidth: 140 }}>
-            <Text style={{ color: theme.colors.textFaint, fontSize: 11 }}>Execution authority</Text>
-            <Text style={{ color: theme.colors.text, marginTop: 4, fontWeight: "800" }}>{display(snapshot?.contract?.executionAuthority)}</Text>
-          </View>
-        </View>
-        <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.body }}>
-          Read-only operator surface. Strategy identity is strategyId; it is not decisionId. Review, promotion, retirement and capital commitment remain backend-owned.
-        </Text>
-        <Pressable onPress={() => void cc.refresh()} style={{ marginTop: theme.spacing.md, paddingVertical: 11, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface2, alignItems: "center" }}>
-          <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Refresh canonical snapshot</Text>
-        </Pressable>
-      </SurfaceCard>
-
-      {snapshot?.sleeveProjection ? (
-        <>
-          <View style={{ height: theme.spacing.md }} />
-          <SurfaceCard glow="none">
-            <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Prime and sleeve projection</Text>
-            <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>Projection availability: {snapshot.sleeveProjection.ok === true ? "AVAILABLE" : "UNAVAILABLE"}{snapshot.sleeveProjection.reasonCode ? " · " + snapshot.sleeveProjection.reasonCode : ""}</Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: theme.spacing.md }}>
-              <View style={{ flex: 1, minWidth: 120 }}>
-                <Text style={{ color: theme.colors.textFaint, fontSize: 11 }}>Prime state</Text>
-                <Text style={{ color: theme.colors.text, marginTop: 4, fontWeight: "800" }}>{snapshot.sleeveProjection.primeState?.stateReady === true ? "READY" : snapshot.sleeveProjection.primeState?.stateReady === false ? "NOT READY" : "UNKNOWN"}</Text>
-              </View>
-              <View style={{ flex: 1, minWidth: 120 }}>
-                <Text style={{ color: theme.colors.textFaint, fontSize: 11 }}>Capacity</Text>
-                <Text style={{ color: theme.colors.text, marginTop: 4, fontWeight: "800" }}>{usd(snapshot.sleeveProjection.primeState?.capacityUsd)}</Text>
-              </View>
-              <View style={{ flex: 1, minWidth: 120 }}>
-                <Text style={{ color: theme.colors.textFaint, fontSize: 11 }}>Borrowed</Text>
-                <Text style={{ color: theme.colors.text, marginTop: 4, fontWeight: "800" }}>{usd(snapshot.sleeveProjection.primeState?.borrowedUsd)}</Text>
-              </View>
-            </View>
-          </SurfaceCard>
-        </>
-      ) : null}
-
+      <MarketplaceHeader snapshot={snapshot} freshness={cc.canonicalFreshness} itemCount={items.length} refresh={() => void cc.refresh()} />
+      {snapshot?.sleeveProjection ? <><View style={{ height: theme.spacing.md }} /><PrimeProjection projection={snapshot.sleeveProjection} /></> : null}
       <View style={{ height: theme.spacing.md }} />
       {unavailable ? (
-        <SurfaceCard glow="none">
-          <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Marketplace data unavailable</Text>
-          <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>The current canonical response does not contain a usable marketplace projection. No candidate or sleeve values are inferred.</Text>
-        </SurfaceCard>
+        <EmptyState title="Marketplace data unavailable" message="The current canonical response does not contain a usable marketplace projection. No candidate or sleeve values are inferred." />
       ) : items.length === 0 ? (
-        <SurfaceCard glow="none">
-          <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>No submissions returned</Text>
-          <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>The marketplace read succeeded but returned no strategy submissions.</Text>
-        </SurfaceCard>
-      ) : items.map((item, index) => {
-        const sleeve = item.strategyId ? sleeves[item.strategyId] : undefined;
-        const evidence = primitiveFields(item.evidence, 5);
-        const economics = primitiveFields(item.expectedEconomics, 4);
-        return (
-          <View key={item.submissionId ?? item.strategyId ?? String(index)} style={{ marginBottom: theme.spacing.md }}>
-            <SurfaceCard glow="none">
-              <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>{display(item.title, display(item.strategyId, "Strategy submission"))}</Text>
-              <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>{display(item.family, "Family unavailable")} · {display(item.stage, "Stage unavailable")}</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: theme.spacing.md }}>
-                <View style={{ flex: 1, minWidth: 130 }}>
-                  <Text style={{ color: theme.colors.textFaint, fontSize: 11 }}>Strategy ID</Text>
-                  <Text selectable style={{ color: theme.colors.text, marginTop: 4, ...theme.typography.mono }}>{display(item.strategyId)}</Text>
-                </View>
-                <View style={{ flex: 1, minWidth: 130 }}>
-                  <Text style={{ color: theme.colors.textFaint, fontSize: 11 }}>Submission ID</Text>
-                  <Text selectable style={{ color: theme.colors.text, marginTop: 4, ...theme.typography.mono }}>{display(item.submissionId)}</Text>
-                </View>
-              </View>
-              <Text style={{ color: theme.colors.textMuted, marginTop: theme.spacing.md }}>Contributor: {display(item.contributor)} · Review: {display(item.reviewState)} · Governance: {display(item.governanceStatus)}</Text>
-              {item.thesis ? <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>{item.thesis}</Text> : null}
-              <View style={{ height: 1, backgroundColor: theme.colors.border, marginVertical: theme.spacing.md }} />
-              <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Canonical sleeve projection</Text>
-              <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>Status: {display(sleeve?.capitalSleeveStatus ?? item.capitalSleeveStatus)} · Prime committed: {usd(sleeve?.primeCommittedUsd)}</Text>
-              <Text style={{ color: theme.colors.textMuted, marginTop: 4 }}>Verified settlements: {display(sleeve?.verifiedSettlementCount)} · Settled count: {display(sleeve?.settledCount)}</Text>
-              <Text style={{ color: theme.colors.textMuted, marginTop: 4 }}>Expected net: {usd(sleeve?.expectedNetUsd)} · Realized net: {usd(sleeve?.realizedNetUsd)} · Expectation error: {usd(sleeve?.expectationErrorUsd)}</Text>
-              {economics.length ? (
-                <>
-                  <Text style={{ color: theme.colors.text, fontWeight: "900", marginTop: theme.spacing.md }}>Expected economics · backend fields</Text>
-                  {economics.map((entry) => <Text key={entry} style={{ color: theme.colors.textFaint, marginTop: 4, ...theme.typography.mono }}>{entry}</Text>)}
-                </>
-              ) : null}
-              {evidence.length ? (
-                <>
-                  <Text style={{ color: theme.colors.text, fontWeight: "900", marginTop: theme.spacing.md }}>Evidence · backend fields</Text>
-                  {evidence.map((entry) => <Text key={entry} style={{ color: theme.colors.textFaint, marginTop: 4, ...theme.typography.mono }}>{entry}</Text>)}
-                </>
-              ) : <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md }}>No primitive evidence fields were returned for this submission.</Text>}
-              {item.promotionReason ? <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md }}>Backend promotion reason: {item.promotionReason}</Text> : null}
-            </SurfaceCard>
-          </View>
-        );
-      })}
+        <EmptyState title="No submissions returned" message="The marketplace read succeeded but returned no strategy submissions." />
+      ) : (
+        items.map((item, index) => (
+          <SubmissionCard key={item.submissionId ?? item.strategyId ?? String(index)} item={item} sleeve={item.strategyId ? sleeves[item.strategyId] : undefined} />
+        ))
+      )}
     </ScrollView>
   );
 }
