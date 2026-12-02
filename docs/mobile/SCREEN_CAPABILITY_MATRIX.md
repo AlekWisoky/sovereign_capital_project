@@ -100,15 +100,29 @@ The Alpha Marketplace backend also has a POST route for submission/review/promot
 
 ## WalletConnect entry point and guard
 
-The global `WalletConnectMount` is mounted in `mobile/App.tsx` on native builds when `EXPO_PUBLIC_WALLETCONNECT_PROJECT_ID` is configured. The session module exposes modal availability, connection state, address, provider and a subscription API. Off-Ramp now calls the existing `connectWalletConnect()` entry point and displays the observed connection state.
+The app root includes `WalletConnectMount`, and that mount's source calls `useWalletConnectModal()` and registers the returned `open` callback in the shared session. However, the native entry point is **not currently build-resolvable**:
 
-The external withdrawal path remains:
+- `mobile/src/components/WalletConnectMount.tsx` statically imports `@walletconnect/modal-react-native`.
+- That package is absent from both `mobile/package.json` and `mobile/package-lock.json`.
+- Ideavo reproduced `TS2307: Cannot find module '@walletconnect/modal-react-native'` and an Android Metro export failure for the same missing module.
+- Therefore the hook call path exists in source, but the native app's module graph cannot bundle the modal. The Connect entry UI is not evidence of a working native wallet connection.
+
+The earlier independent AppJet PASS verified the source call path, but did not cover this missing package resolution. Treat this as **D1 — native WalletConnect SDK blocker** until a supported SDK is selected, its licensing/dependency graph is reviewed, the exact package is in the manifest and lockfile, and native Android+iOS bundle validation passes.
+
+The old `@walletconnect/modal-react-native` repository is archived and marked deprecated. Reown's current React Native AppKit docs recommend `@reown/appkit-react-native`, but its Community License requires Reown gateway connectivity, attribution and has 500-MAU / 2,500,000-RPC commercial thresholds. Do not add either package blindly or accept license terms on behalf of the project; record the selected SDK and approval in a separate reviewed repair.
+
+The intended external withdrawal path remains:
 
 `backend prepare → wallet connection → sender/chain validation → wallet signature → tx hash validation → backend reconcile → canonical receipt/settlement`
 
-The existing `MutationGuardContext` passed by Off-Ramp has `backendLiveAuthority: false`. `withdrawal` is a live-authority mutation kind. Therefore the withdrawal UI must remain blocked with the guard's reason code while that context is false. This is intentional; Gate 3 does not change Issue #89, withdrawal authority, allowlists or backend signing policy.
+That path is not currently end-to-end verifiable until D1 is resolved. The existing `MutationGuardContext` passed by Off-Ramp has `backendLiveAuthority: false`. `withdrawal` is a live-authority mutation kind, so the UI remains blocked with the guard's reason code while that context is false. Gate 3 does not change withdrawal authority, allowlists or backend signing policy.
 
 Wallet connected is a connection fact only. It does not set `backendLiveAuthority`, and the Marketplace and MEV screens add no mutation pathway.
+
+Source references:
+- [WalletConnect modal repository (archived/deprecated)](https://github.com/WalletConnect/modal-react-native)
+- [Reown React Native AppKit installation](https://docs.reown.com/appkit/react-native/core/installation)
+- [Reown AppKit Community License](https://github.com/reown-com/appkit-react-native/blob/develop/LICENSE.md)
 
 ## Freshness, error and empty-state rules
 
