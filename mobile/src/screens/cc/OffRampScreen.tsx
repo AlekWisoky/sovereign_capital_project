@@ -466,6 +466,17 @@ export function OffRampScreen() {
         />
       </SurfaceCard>
 
+      <View style={{ height: theme.spacing.md }} />
+      <SurfaceCard glow={withdrawalGuard.allowed ? "none" : "violet"}>
+        <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Withdrawal authority</Text>
+        <Text style={{ color: withdrawalGuard.allowed ? theme.colors.cyan : theme.colors.danger, marginTop: 8, ...theme.typography.mono }}>
+          WITHDRAWAL GATE · {withdrawalGuard.allowed ? "READY" : "BLOCKED · " + withdrawalGuard.reasonCode}
+        </Text>
+        <Text style={{ color: theme.colors.textMuted, marginTop: 8, ...theme.typography.body }}>
+          Wallet connection and transaction preparation do not grant withdrawal authority. The backend mutation guard must authorize execution independently.
+        </Text>
+      </SurfaceCard>
+
       {withdrawMode !== "backend" ? (
         <>
           <View style={{ height: theme.spacing.md }} />
@@ -499,9 +510,6 @@ export function OffRampScreen() {
             ) : null}
             <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.body }}>
               Wallet connection is not execution, capital, or live-trading authority. Only backend-prepared transaction data may be signed; sender and chain are validated before submission.
-            </Text>
-            <Text style={{ color: withdrawalGuard.allowed ? theme.colors.cyan : theme.colors.danger, marginTop: 8, ...theme.typography.mono }}>
-              WITHDRAWAL GATE · {withdrawalGuard.allowed ? "READY" : "BLOCKED · " + withdrawalGuard.reasonCode}
             </Text>
           </SurfaceCard>
         </>
@@ -727,7 +735,7 @@ export function OffRampScreen() {
               onPress={() => { if (confirmEveryCashOut) setConfirmConvertExec(true); else setConfirmReason(true); }}
               style={{ paddingVertical: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border, alignItems: "center", opacity: withdrawalGuard.allowed ? 1 : 0.55 }}
             >
-              <Text style={{ color: theme.colors.text, fontWeight: "900" }}>{withdrawMode === "backend" ? "Execute via backend" : "Continue with external wallet"}</Text>
+              <Text style={{ color: theme.colors.text, fontWeight: "900" }}>{!withdrawalGuard.allowed ? "Withdrawal blocked" : withdrawMode === "backend" ? "Execute via backend" : "Continue with external wallet"}</Text>
             </Pressable>
           </View>
 
