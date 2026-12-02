@@ -81,10 +81,10 @@ export function AlphaMarketplaceScreen() {
       ) : null}
 
       <View style={{ height: theme.spacing.md }} />
-      {unavailable || disabled ? (
+      {unavailable ? (
         <SurfaceCard glow="none">
-          <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>{unavailable ? "Marketplace data unavailable" : "Marketplace intake disabled"}</Text>
-          <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>{unavailable ? "The current canonical response does not contain a usable marketplace projection. No candidate or sleeve values are inferred." : "The backend reports that new marketplace intake is disabled. Existing backend policy remains authoritative."}</Text>
+          <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>"Marketplace data unavailable"</Text>
+          <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>"The current canonical response does not contain a usable marketplace projection. No candidate or sleeve values are inferred."</Text>
         </SurfaceCard>
       ) : items.length === 0 ? (
         <SurfaceCard glow="none">
