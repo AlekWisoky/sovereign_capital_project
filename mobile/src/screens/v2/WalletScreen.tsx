@@ -334,7 +334,7 @@ export function WalletScreen() {
             opacity: operator && session.armed && prepared && withdrawalGuard.allowed ? 1 : 0.5,
           }}
         >
-          <Text style={{ color: theme.colors.bg0, fontWeight: "900" }}>{withdrawMode === "backend" ? "Execute via backend" : "Continue with external wallet"}</Text>
+          <Text style={{ color: theme.colors.bg0, fontWeight: "900" }}>{!withdrawalGuard.allowed ? "Withdrawal blocked" : withdrawMode === "backend" ? "Execute via backend" : "Continue with external wallet"}</Text>
         </Pressable>
 
         {prepared ? (
