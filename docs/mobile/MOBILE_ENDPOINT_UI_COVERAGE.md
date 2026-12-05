@@ -23,7 +23,7 @@ Status meanings:
 | `/api/state` | GET `/api/state` | `fetchState()` | Legacy Tracker state surface | Integrated, legacy |
 | `/api/admin/state` | GET `/api/admin/state` | `adminState()` | Dash/admin screen on entry | Integrated, specialized read |
 | `/api/comma` | No such route; actual canonical read is GET `/api/commandcenter/snapshot` | `canonicalCommandCenterSnapshot()` | Shared CommandCenterProvider and Home/primary screens | Path corrected; integrated |
-| `/api/commandcenter/control` | POST `/api/commandcenter/control` | `canonicalCommandCenterControl()` | Existing operator settings/control surface | Guarded command |
+| `/api/commandcenter/control` | POST `/api/commandcenter/control` | `canonicalCommandCenterControl()` via `useCommandCenter.setControls()` | Home Command, Defensive Layer, Governance Rules, Control Center Sheet | Guarded command |
 | `/api/commandcenter/audit/tail` | GET `/api/commandcenter/audit/tail` | `canonicalCommandCenterAuditTail()` exposed by `CommandCenterProvider.auditTail()` | No current screen consumer | Adapter/provider only |
 | `/api/opportunities` | No such route; actual discovery read is GET `/api/spread/opportunities` | `canonicalSpreadOpportunities()` and canonical snapshot adapter | Opportunities screen | Path corrected; integrated |
 | `/api/opportunities/simulate` | POST `/api/opportunities/simulate` | `simulateOpportunity()` | Legacy Tracker workflow | Guarded command |
