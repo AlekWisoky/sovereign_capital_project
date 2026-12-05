@@ -165,7 +165,7 @@ function installFetch(response: unknown) {
 async function loadLifecycle(response: unknown, decisionId: string) {
   const mock = installFetch(response);
   try {
-    const detail = await getCanonicalDecisionLifecycle(API_URL, decisionId);
+    const detail = await getCanonicalDecisionLifecycle({ baseUrl: API_URL, decisionId });
     return { detail, calls: mock.calls };
   } finally {
     mock.restore();
