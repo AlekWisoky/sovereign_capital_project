@@ -5,6 +5,7 @@ import { guardedSelectChain } from '../api/guardedMutations';
 import { guardMutation, type MutationGuardContext } from '../api/mutationGuard';
 import { ENV } from '../config/env';
 import { getSecureString } from '../utils/secureStore';
+import { sanitizePersistedSettings } from './settingsPersistence';
 import type { ThemeName } from '../utils/theme';
 
 export type Role = 'operator' | 'read_only';
@@ -131,13 +132,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSessionState((s) => ({ ...s, locked: false }));
       return true;
     }
-    const key = await getSecureString(
-      'victor.adminKey',
-      state.biometricsEnabled
-        ? { requireAuthentication: true, authenticationPrompt: 'Unlock x∆v operator key' }
-        : undefined,
-    );
-    if (!key) return false;
+    let key: string | null = null;
+    try {
+      key = await getSecureString(
+        'victor.adminKey',
+        state.biometricsEnabled
+          ? { requireAuthentication: true, authenticationPrompt: 'Unlock x∆v operator key' }
+          : undefined,
+      );
+    } catch {
+      // A cancelled biometric prompt or unavailable secure store must fail closed.
+      return false;
+    }
+    if (!key) {
+      dispatch({ type: 'set', patch: { adminKey: '', hasAdminKeySecure: false } });
+      return false;
+    }
     dispatch({ type: 'set', patch: { adminKey: key, hasAdminKeySecure: true } });
     setSessionState((s) => ({ ...s, locked: false, armed: false }));
     return true;
@@ -214,20 +224,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         const raw = await AsyncStorage.getItem('victor.settings');
         if (raw) {
-          patch = JSON.parse(raw) as Partial<AppSettings>;
+          patch = sanitizePersistedSettings(JSON.parse(raw)) as Partial<AppSettings>;
           dispatch({ type: 'set', patch });
         }
       } catch {}
-      const boot = { ...DEFAULTS, ...patch };
+      const boot = { ...DEFAULTS, ...patch, adminKey: '' };
       if (boot.role === 'operator') {
         if (boot.biometricsEnabled) {
-          dispatch({ type: 'set', patch: { adminKey: '', hasAdminKeySecure: !!boot.hasAdminKeySecure } });
+          dispatch({ type: 'set', patch: { adminKey: '', hasAdminKeySecure: Boolean(boot.hasAdminKeySecure) } });
         } else {
           try {
-            const k = await getSecureString('victor.adminKey');
-            if (k) dispatch({ type: 'set', patch: { adminKey: k, hasAdminKeySecure: true } });
-          } catch {}
+            const key = await getSecureString('victor.adminKey');
+            dispatch({
+              type: 'set',
+              patch: { adminKey: key ?? '', hasAdminKeySecure: Boolean(key) },
+            });
+          } catch {
+            dispatch({ type: 'set', patch: { adminKey: '', hasAdminKeySecure: false } });
+          }
         }
+      } else {
+        dispatch({ type: 'set', patch: { adminKey: '', hasAdminKeySecure: false } });
       }
       try {
         if (boot.activeChain || boot.chain) {
