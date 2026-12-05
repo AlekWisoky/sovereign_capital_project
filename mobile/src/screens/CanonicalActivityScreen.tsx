@@ -3,7 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { useTheme } from '../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../utils/layout';
 import { SurfaceCard } from '../components/v2/SurfaceCard';
-import { OperatorScreenHeader, StatusBadge } from '../components/v2/OperatorPrimitives';
+import { OperatorScreenHeader, SectionHeading, StatusBadge } from '../components/v2/OperatorPrimitives';
 import { useCommandCenter } from '../commandCenter/useCommandCenter';
 
 export function CanonicalActivityScreen() {
@@ -24,7 +24,7 @@ export function CanonicalActivityScreen() {
       <View style={{ height: theme.spacing.md }} />
 
       <SurfaceCard glow="none">
-        <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Live trades</Text>
+        <SectionHeading title="Live trades" detail="UNSETTLED LIFECYCLE" />
         {liveTrades.length === 0 ? <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>No unsettled submitted transactions are currently visible in the canonical ledger.</Text> : liveTrades.map((trade, index) => (
           <TradeRow key={trade.transactionId ?? trade.txHash ?? String(index)} trade={trade} theme={theme} />
         ))}
@@ -32,7 +32,7 @@ export function CanonicalActivityScreen() {
 
       <View style={{ height: theme.spacing.md }} />
       <SurfaceCard glow="none">
-        <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Transaction history</Text>
+        <SectionHeading title="Transaction history" detail="CANONICAL LEDGER" />
         {transactions.length === 0 ? <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>No transactions returned by the backend ledger projection.</Text> : transactions.map((tx, index) => (
           <TradeRow key={tx.transactionId ?? tx.txHash ?? String(index)} trade={tx} theme={theme} />
         ))}
