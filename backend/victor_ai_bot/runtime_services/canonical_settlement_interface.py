@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from typing import Any, Mapping
 
 _SETTLEMENT_TX_TYPE = "receipt_settlement"
@@ -28,8 +29,26 @@ def _transactions(runtime: Any) -> list[dict[str, Any]]:
             rows = repo.transactions_tail(chain=_chain_name(runtime), limit=5000)
         else:
             return []
-    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
+    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError, sqlite3.Error):
         return []
+    return [dict(row) for row in list(rows or []) if isinstance(row, Mapping)]
+
+
+def _transactions_for_decision(runtime: Any, decision_id: str) -> list[dict[str, Any]]:
+    repo = getattr(runtime, "_ledger_repo", None)
+    finder = getattr(repo, "transactions_by_decision_id", None)
+    if not callable(finder):
+        return _transactions(runtime)
+    try:
+        rows = finder(
+            chain=_chain_name(runtime),
+            decision_id=_text(decision_id),
+            tx_type=_SETTLEMENT_TX_TYPE,
+        )
+    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
+        return _transactions(runtime)
+    if rows is None:
+        return _transactions(runtime)
     return [dict(row) for row in list(rows or []) if isinstance(row, Mapping)]
 
 
@@ -110,7 +129,9 @@ def canonical_settled_outcome(
     execution_id: str = "",
 ) -> dict[str, Any] | None:
     """Read one exact canonical settled outcome from the physical ledger."""
-    rows = [row for row in _transactions(runtime) if _text(row.get("tx_type")) == _SETTLEMENT_TX_TYPE]
+    decision_identity = _text(decision_id)
+    source_rows = _transactions_for_decision(runtime, decision_identity) if decision_identity else _transactions(runtime)
+    rows = [row for row in source_rows if _text(row.get("tx_type")) == _SETTLEMENT_TX_TYPE]
     matches = []
     for row in rows:
         normalized = _normalize(row)
