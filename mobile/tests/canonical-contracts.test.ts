@@ -1069,13 +1069,13 @@ test("Gate 4 shared UI semantics and primary navigation match the approved desig
   const offRamp = readFileSync("src/screens/cc/OffRampScreen.tsx", "utf8");
   const login = readFileSync("src/screens/v2/LoginScreen.tsx", "utf8");
 
-  const order = Array.from(tabs.matchAll(/<Tab\\.Screen name="([^"]+)"/g), (match) => match[1]);
+  const order = Array.from(tabs.matchAll(/<Tab\.Screen name="([^"]+)"/g), (match) => match[1]);
   assert.deepEqual(order, ["Home", "Opportunities", "Capital", "OMAR", "Risk", "Activity"]);
-  assert.match(surface, /glow === "none" \\?/);
-  assert.match(statTile, /theme\\.colors\\.neutral/);
+  assert.match(surface, /glow === "none" \?/);
+  assert.match(statTile, /theme\.colors\.neutral/);
   assert.match(tracker, /Local session confirmation only; it does not grant backend trading or execution authority/);
   for (const source of [tracker, wallet, offRamp]) {
-    assert.doesNotMatch(source, /session\\.armed\\s*\\?\\s*"ARMED"/);
+    assert.doesNotMatch(source, /session\.armed\s*\?\s*"ARMED"/);
     assert.doesNotMatch(source, /Not ARMED/);
   }
   assert.match(login, /local session flag is not backend authorization/i);
