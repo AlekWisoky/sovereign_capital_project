@@ -84,6 +84,7 @@ Status meanings:
 | `/api/withdraw/convert/prepare` | POST `/api/withdraw/convert/prepare` | `convertWithdrawPrepare()` | Off-Ramp | Guarded command |
 | `/api/withdraw/convert/execute` | POST `/api/withdraw/convert/execute` | `convertWithdrawExecute()` | Off-Ramp | Guarded command |
 | `/api/system/rpc/preferences` | GET and POST `/api/system/rpc/preferences` | `rpcPreferences()`, `saveRpcPreferences()` | Setup/RPC preferences | Integrated; mutation guard audit remains |
+| WalletConnect native signing (no HTTP endpoint) | No backend route; signing uses an EIP-1193 wallet provider | `walletConnect/session.ts`; provider mount currently unavailable | Off-Ramp shows unavailable; prepared transaction validation remains in `offRampExternalWallet.ts` | Deliberately fail-closed pending Reown licensing approval and Android/iOS device validation; see `WALLETCONNECT_NATIVE_SIGNING_DECISION.md` |
 
 ## Meta and research
 
