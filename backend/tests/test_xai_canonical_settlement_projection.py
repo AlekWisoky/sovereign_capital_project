@@ -56,18 +56,18 @@ class _LedgerRepo:
         ]
 
 
+def _client_with_runtime(monkeypatch, runtime):
+    monkeypatch.setattr(intelligence_routes, "xai_engine", lambda *, data_dir, chain: _Xai())
+    app.dependency_overrides[RuntimeBundle.dep] = lambda request=None: runtime
+    return TestClient(app)
+
+
 def test_xai_decision_adds_exact_allowlisted_canonical_settlement(monkeypatch):
-    monkeypatch.setattr(
-        intelligence_routes,
-        "xai_engine",
-        lambda *, data_dir, chain: _Xai(),
-    )
     runtime = SimpleNamespace(
         cfg=SimpleNamespace(chain=SimpleNamespace(name="base")),
         _ledger_repo=_LedgerRepo(),
     )
-    app.dependency_overrides[RuntimeBundle.dep] = lambda request=None: runtime
-    client = TestClient(app)
+    client = _client_with_runtime(monkeypatch, runtime)
     try:
         response = client.get("/api/xai/decision/decision-1")
         assert response.status_code == 200
@@ -94,12 +94,6 @@ def test_xai_decision_adds_exact_allowlisted_canonical_settlement(monkeypatch):
 
 
 def test_xai_decision_settlement_projection_requires_exact_decision_identity(monkeypatch):
-    monkeypatch.setattr(
-        intelligence_routes,
-        "xai_engine",
-        lambda *, data_dir, chain: _Xai(),
-    )
-
     class _WrongDecisionLedger(_LedgerRepo):
         def all_transactions(self, *, chain: str):
             rows = super().all_transactions(chain=chain)
@@ -110,8 +104,7 @@ def test_xai_decision_settlement_projection_requires_exact_decision_identity(mon
         cfg=SimpleNamespace(chain=SimpleNamespace(name="base")),
         _ledger_repo=_WrongDecisionLedger(),
     )
-    app.dependency_overrides[RuntimeBundle.dep] = lambda request=None: runtime
-    client = TestClient(app)
+    client = _client_with_runtime(monkeypatch, runtime)
     try:
         response = client.get("/api/xai/decision/decision-1")
         assert response.status_code == 200
@@ -137,100 +130,7 @@ def test_xai_engine_uses_canonical_decision_id_and_restores_recent_audit_after_r
     first.audit.log(explanation)
 
     restarted = XAIEngine(data_dir=str(tmp_path), chain="base")
-    restored = restarted.audit.get("decision_canonical_1")
-    assert restored == explanation.as_dict()
-
-
-def test_decision_engine_passes_canonical_identity_to_xai_build(monkeypatch, tmp_path):
-    import victor_ai_bot.decision_engine as decision_module
-    from victor_ai_bot.decision_engine import DecisionEngine
-
-    captured = {}
-
-    class _Audit:
-        def log(self, explanation):
-            captured["logged_id"] = explanation.decision_id
-
-    class _Xai:
-        audit = _Audit()
-
-        def build(self, **kwargs):
-            captured.update(kwargs)
-            return SimpleNamespace(decision_id=kwargs["decision_id"])
-
-    monkeypatch.setattr(decision_module, "xai_engine", lambda **kwargs: _Xai())
-    monkeypatch.setattr(decision_module, "reliability_tracker", lambda **kwargs: SimpleNamespace(observe=lambda **kw: None))
-    engine = DecisionEngine(chain_name="base", data_dir=str(tmp_path), brain_mode="auto")
-    engine.on_trade_result(
-        route_id="route-1",
-        rl_state="",
-        rl_action_index=-1,
-        amount_in_wei=100,
-        expected_after_costs_wei=10,
-        realized_after_gas_wei=9,
-        ok=True,
-        tx_hash="0xabc",
-        extra={"canonical_decision_id": "decision_canonical_2"},
-    )
-
-    assert captured["decision_id"] == "decision_canonical_2"
-    assert captured["logged_id"] == "decision_canonical_2"
-
-
-def test_receipt_service_propagates_decision_identity_from_execution_lineage():
-    from victor_ai_bot.runtime_services.receipt_service import ReceiptService
-
-    captured = {}
-
-    class _Decision:
-        def on_trade_result(self, **kwargs):
-            captured.update(kwargs)
-
-    runtime = SimpleNamespace(_decision=_Decision())
-    service = object.__new__(ReceiptService)
-    service.update_decision_learning(
-        runtime,
-        route_id="route-1",
-        pending={
-            "opportunity_id": "opp-1",
-            "pending_context": {
-                "execution_lineage": {
-                    "decision_id": "decision_canonical_3",
-                    "correlation_id": "corr-3",
-                    "execution_id": "execution-3",
-                }
-            },
-        },
-        status=1,
-        capture_lane_pending="private",
-        capture_relay_pending="relay",
-        expected_after=10,
-        realized_after=9,
-        submit_to_receipt_ms=20,
-    )
-
-    assert captured["extra"]["canonical_decision_id"] == "decision_canonical_3"
-
-
-def test_xai_engine_uses_canonical_decision_id_and_restores_recent_audit_after_restart(tmp_path):
-    from victor_ai_bot.caq_kds.xai import XAIEngine
-
-    first = XAIEngine(data_dir=str(tmp_path), chain="base")
-    explanation = first.build(
-        chain="base",
-        kind="trade",
-        mode="auto",
-        ok=True,
-        decision_id="decision_canonical_1",
-        opportunity_id="opp-1",
-        route_id="route-1",
-    )
-    assert explanation.decision_id == "decision_canonical_1"
-    first.audit.log(explanation)
-
-    restarted = XAIEngine(data_dir=str(tmp_path), chain="base")
-    restored = restarted.audit.get("decision_canonical_1")
-    assert restored == explanation.as_dict()
+    assert restarted.audit.get("decision_canonical_1") == explanation.as_dict()
 
 
 def test_decision_engine_passes_canonical_identity_to_xai_build(monkeypatch, tmp_path):
