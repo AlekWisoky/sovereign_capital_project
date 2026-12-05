@@ -5,36 +5,15 @@ export type SecureStringOptions = {
   authenticationPrompt?: string;
 };
 
-const WEB_PREFIX = 'xdv.secure.';
-
-function getWebStorage(options?: SecureStringOptions): Storage | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    if (options?.requireAuthentication && window.sessionStorage) return window.sessionStorage;
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-async function withNativeSecureStore<T>(fn: (mod: any) => Promise<T>): Promise<T | null> {
-  try {
-    const mod = require('expo-secure-store');
-    return await fn(mod);
-  } catch {
-    return null;
-  }
+async function withNativeSecureStore<T>(fn: (mod: any) => Promise<T>): Promise<T> {
+  const mod = require('expo-secure-store');
+  return await fn(mod);
 }
 
 export async function getSecureString(key: string, options?: SecureStringOptions): Promise<string | null> {
   if (Platform.OS === 'web') {
-    const store = getWebStorage(options);
-    if (!store) return null;
-    try {
-      return store.getItem(`${WEB_PREFIX}${key}`);
-    } catch {
-      return null;
-    }
+    // Browser storage is not an acceptable persistence layer for operator credentials.
+    return null;
   }
 
   const value = await withNativeSecureStore(async (SecureStore) => {
@@ -49,13 +28,7 @@ export async function getSecureString(key: string, options?: SecureStringOptions
 
 export async function setSecureString(key: string, value: string, options?: SecureStringOptions): Promise<void> {
   if (Platform.OS === 'web') {
-    const store = getWebStorage(options);
-    if (!store) return;
-    try {
-      if (!value) store.removeItem(`${WEB_PREFIX}${key}`);
-      else store.setItem(`${WEB_PREFIX}${key}`, value);
-    } catch {}
-    return;
+    throw new Error('operator_secure_storage_unavailable_on_web');
   }
 
   await withNativeSecureStore(async (SecureStore) => {
@@ -71,14 +44,7 @@ export async function setSecureString(key: string, value: string, options?: Secu
 }
 
 export async function deleteSecureString(key: string): Promise<void> {
-  if (Platform.OS === 'web') {
-    try {
-      window.localStorage.removeItem(`${WEB_PREFIX}${key}`);
-      window.sessionStorage.removeItem(`${WEB_PREFIX}${key}`);
-    } catch {}
-    return;
-  }
-
+  if (Platform.OS === 'web') return;
   await withNativeSecureStore(async (SecureStore) => {
     await SecureStore.deleteItemAsync(key);
   });
