@@ -42,14 +42,17 @@ class LedgerRepository:
             conn.execute("""CREATE TABLE IF NOT EXISTS treasury_ledger_transactions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, chain TEXT NOT NULL, transaction_id TEXT NOT NULL,
                 ts_ms INTEGER NOT NULL, tx_type TEXT NOT NULL, receipt_id TEXT, payload_json TEXT NOT NULL)""")
-            try:
-                conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_treasury_ledger_transactions_chain_type_decision "
-                    "ON treasury_ledger_transactions(chain, tx_type, " + _DECISION_ID_SQL + ")"
-                )
-                self._decision_lookup_indexed = True
-            except sqlite3.OperationalError:
-                self._decision_lookup_indexed = False
+            self._ensure_decision_lookup_index(conn)
+
+    def _ensure_decision_lookup_index(self, conn: sqlite3.Connection) -> None:
+        try:
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_treasury_ledger_transactions_chain_type_decision "
+                "ON treasury_ledger_transactions(chain, tx_type, " + _DECISION_ID_SQL + ")"
+            )
+            self._decision_lookup_indexed = True
+        except sqlite3.OperationalError:
+            self._decision_lookup_indexed = False
 
     @staticmethod
     def _aggregate_transaction_balances(rows: Iterable[Dict[str, Any]]) -> Dict[str, float]:
@@ -95,7 +98,9 @@ class LedgerRepository:
     ) -> List[Dict[str, Any]] | None:
         """Use the indexed canonical identity to read only one decision's ledger rows."""
         identity = str(decision_id or "").strip()
-        if not identity or not self._decision_lookup_indexed:
+        if not identity:
+            return None
+        if not self._decision_lookup_indexed:
             return None
         query = (
             "SELECT payload_json FROM treasury_ledger_transactions "
