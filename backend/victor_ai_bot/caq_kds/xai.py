@@ -104,7 +104,7 @@ class DecisionAuditLog:
                     stream.seek(position)
                     chunk = stream.read(size)
                     chunks.append(chunk)
-                    newline_count += chunk.count(b"\\n")
+                    newline_count += chunk.count(b"\n")
             lines = b"".join(reversed(chunks)).splitlines()[-limit:]
         except FileNotFoundError:
             return
