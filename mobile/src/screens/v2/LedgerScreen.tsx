@@ -147,6 +147,7 @@ export function LedgerScreen() {
               strategy,
               chain,
               createdAt,
+              updatedAt: typeof o.updatedAt === "number" ? o.updatedAt : createdAt,
               stage,
               amountInOverride: typeof o.amountInOverride === "string" ? o.amountInOverride : undefined,
               simulate: (o.simulate as JsonValue | undefined) ?? undefined,

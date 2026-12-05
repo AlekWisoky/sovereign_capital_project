@@ -72,7 +72,7 @@ export function DefensiveLayerScreen() {
 
   const risk = snap?.risk;
   const meter = risk ? Math.max(0, Math.min(100, risk.composite)) : 0;
-  const w = `${meter}%`;
+  const w = `${meter}%` as `${number}%`;
   const drawdown = snap?.execution?.drawdown;
   const hardStop = drawdown?.hardStop;
   const killReasons = killSwitchReasons(snap);
