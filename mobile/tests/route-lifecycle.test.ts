@@ -172,27 +172,38 @@ async function loadLifecycle(response: unknown, decisionId: string) {
   }
 }
 
-test('lifecycle joins exact XAI decision and canonical settlement identities', async () => {
-  const result = await loadLifecycle(settledDecisionResponse(), 'dec-1');
-  const detail = result.detail;
-  assert.deepEqual(result.calls, [`${API_URL}/api/xai/decision/dec-1`]);
+function assertVerifiedLifecycleIdentity(detail: Awaited<ReturnType<typeof getCanonicalDecisionLifecycle>>) {
   assert.equal(detail.opportunityId, 'opp-1');
   assert.equal(detail.routeId, 'route-1');
   assert.equal(detail.strategyId, 'strategy-1');
+  assert.equal(detail.stages.find((item) => item.key === 'decision')?.identity, 'dec-1');
+  assert.equal(detail.stages.find((item) => item.key === 'sizing')?.identity, 'size-1');
+  assert.equal(detail.stages.find((item) => item.key === 'execution')?.identity, 'exec-1');
+}
+
+function assertVerifiedLifecycleEconomics(detail: Awaited<ReturnType<typeof getCanonicalDecisionLifecycle>>) {
   assert.equal(detail.settlementVerified, true);
   assert.equal(detail.expectedNetUsd, 4.5);
   assert.equal(detail.realizedNetUsd, 4.25);
   assert.equal(detail.expectationErrorUsd, -0.25);
   assert.equal(detail.sourceStatus.decisionAudit, 'available');
   assert.equal(detail.sourceStatus.canonicalSettlement, 'available');
-  assert.equal(detail.stages.find((item) => item.key === 'decision')?.identity, 'dec-1');
+}
+
+function assertVerifiedLifecycleStages(detail: Awaited<ReturnType<typeof getCanonicalDecisionLifecycle>>) {
   assert.equal(detail.stages.find((item) => item.key === 'governance')?.state, 'allowed');
   assert.equal(detail.stages.find((item) => item.key === 'admission')?.state, 'allowed');
-  assert.equal(detail.stages.find((item) => item.key === 'sizing')?.identity, 'size-1');
-  assert.equal(detail.stages.find((item) => item.key === 'execution')?.identity, 'exec-1');
   assert.equal(detail.stages.find((item) => item.key === 'settlement')?.state, 'verified');
   assert.equal(detail.stages.find((item) => item.key === 'expectation_error')?.state, 'verified');
   assert.equal(detail.stages.find((item) => item.key === 'learning')?.state, 'recorded');
+}
+
+test('lifecycle joins exact XAI decision and canonical settlement identities', async () => {
+  const result = await loadLifecycle(settledDecisionResponse(), 'dec-1');
+  assert.deepEqual(result.calls, [`${API_URL}/api/xai/decision/dec-1`]);
+  assertVerifiedLifecycleIdentity(result.detail);
+  assertVerifiedLifecycleEconomics(result.detail);
+  assertVerifiedLifecycleStages(result.detail);
 });
 
 test('unverified settlement never exposes realized economics or expectation error', async () => {
