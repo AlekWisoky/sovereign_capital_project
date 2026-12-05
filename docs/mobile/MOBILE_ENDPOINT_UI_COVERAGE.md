@@ -34,6 +34,7 @@ Status meanings:
 | Requested endpoint | Actual backend method/path | Mobile adapter | Current UI consumer | Status |
 |---|---|---|---|---|
 | `/api/fund/summary` | GET `/api/fund/summary` | `canonicalFundSummary()` | Shared provider, Capital | Integrated |
+| `/api/system/capital/explain` | GET `/api/system/capital/explain` | `canonicalCapitalExplain()` | No current screen consumer | Adapter only |
 | `/api/treasury/state` | GET `/api/treasury/state` | `treasuryState()` | Capital | Integrated |
 | `/api/treasury/goal` | GET and POST `/api/treasury/goal` | `fetchTreasuryGoal()`, `setTreasuryGoal()` | Capital goal surface | Partial; mutation path requires guarded-flow audit |
 | `/api/pnl/summary` | GET `/api/pnl/summary` | `pnlSummary()` | Capital/Dash specialized read | Integrated |
