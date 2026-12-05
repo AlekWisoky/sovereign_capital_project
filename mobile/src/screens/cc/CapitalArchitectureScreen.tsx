@@ -6,7 +6,7 @@ import { useTheme } from '../../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
 import { SurfaceCard } from '../../components/v2/SurfaceCard';
 import { CompactTable, type CompactRow } from '../../components/v2/CompactTable';
-import { OperatorScreenHeader } from '../../components/v2/OperatorPrimitives';
+import { OperatorScreenHeader, SectionHeading, StatusBadge } from '../../components/v2/OperatorPrimitives';
 import { ConfirmDialog } from '../../components/v2/ConfirmDialog';
 import { useCommandCenter } from '../../commandCenter/useCommandCenter';
 import type { CapitalStackParamList } from '../../navigation/CapitalStack';
@@ -22,6 +22,8 @@ export function CapitalArchitectureScreen() {
   const theme = useTheme();
   const cc = useCommandCenter();
   const snap = cc.snapshot;
+  const canonicalCapital = cc.canonicalSnapshot?.capital;
+  const internalPrime = cc.canonicalSnapshot?.internalPrime;
   const nav = useNavigation<NativeStackNavigationProp<CapitalStackParamList>>();
   const [flowId, setFlowId] = useState<string | null>(null);
   const flow = useMemo(() => snap?.capitalFlows.find((x) => x.id === flowId) ?? null, [snap, flowId]);
@@ -50,7 +52,35 @@ export function CapitalArchitectureScreen() {
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
-      <OperatorScreenHeader title="Capital Architecture" subtitle="Where every dollar lives, and why" sourceTag={cc.source === "backend" ? "BACKEND SNAPSHOT" : "DEMO SNAPSHOT"} loading={cc.loading} error={cc.error} />
+      <OperatorScreenHeader title="Capital Architecture" subtitle="Where every dollar lives, and why" sourceTag={cc.source === "backend" ? "BACKEND SNAPSHOT" : "DEMO SNAPSHOT"} freshness={cc.canonicalFreshness} loading={cc.loading || cc.canonicalLoading} error={cc.error || cc.canonicalError} />
+
+      <View style={{ height: theme.spacing.md }} />
+      <SurfaceCard glow="none">
+        <SectionHeading title="Canonical capital truth" detail="BACKEND READ MODEL" />
+        <View style={{ marginBottom: theme.spacing.sm }}>
+          <StatusBadge tone={canonicalCapital?.freshnessClass ?? "unavailable"} label={canonicalCapital?.freshnessClass ? canonicalCapital.freshnessClass.toUpperCase() : "CAPITAL UNAVAILABLE"} />
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm }}>
+          {[
+            ["Available", canonicalCapital?.availableCapitalUsd],
+            ["Settled", canonicalCapital?.settledCapitalUsd],
+            ["Realized P&L", canonicalCapital?.realizedPnlUsd],
+            ["Reinvestable", canonicalCapital?.reinvestableProfitUsd],
+            ["Prime allocated", internalPrime?.allocatedCapitalUsd],
+            ["Prime available", internalPrime?.availableCapitalUsd],
+            ["Prime reserved", internalPrime?.reservedCapitalUsd],
+            ["Prime deployed", internalPrime?.deployedCapitalUsd],
+          ].map(([label, value]) => (
+            <View key={String(label)} style={{ minWidth: 132, flexGrow: 1, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
+              <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>{String(label)}</Text>
+              <Text style={{ color: theme.colors.text, marginTop: 5, fontWeight: '900' }}>{typeof value === "number" ? usd(value) : "—"}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.sm, ...theme.typography.mono }}>
+          Ledger age: {canonicalCapital?.ageMs == null ? "—" : `${Math.max(0, Math.round(canonicalCapital.ageMs / 1000))}s`} · Prime state: {internalPrime?.stateReady === true ? "READY" : internalPrime?.stateReady === false ? "NOT READY" : "UNAVAILABLE"}
+        </Text>
+      </SurfaceCard>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: theme.spacing.md }}>
         {[
