@@ -1058,3 +1058,25 @@ test("canonical mobile risk projection never infers live authority from runtime 
   assert.doesNotMatch(canonicalSource, /liveAuthority:\s*Boolean\(health\.autoTrading\s*&&\s*!health\.dryRun\)/);
   assert.doesNotMatch(domainSource, /liveAuthority\?:\s*boolean/);
 });
+
+
+test("Gate 4 shared UI semantics and primary navigation match the approved design contract", () => {
+  const tabs = readFileSync("src/navigation/MainTabs.tsx", "utf8");
+  const surface = readFileSync("src/components/v2/SurfaceCard.tsx", "utf8");
+  const statTile = readFileSync("src/components/v2/StatTile.tsx", "utf8");
+  const tracker = readFileSync("src/screens/v2/TrackerScreen.tsx", "utf8");
+  const wallet = readFileSync("src/screens/v2/WalletScreen.tsx", "utf8");
+  const offRamp = readFileSync("src/screens/cc/OffRampScreen.tsx", "utf8");
+  const login = readFileSync("src/screens/v2/LoginScreen.tsx", "utf8");
+
+  const order = Array.from(tabs.matchAll(/<Tab\\.Screen name="([^"]+)"/g), (match) => match[1]);
+  assert.deepEqual(order, ["Home", "Opportunities", "Capital", "OMAR", "Risk", "Activity"]);
+  assert.match(surface, /glow === "none" \\?/);
+  assert.match(statTile, /theme\\.colors\\.neutral/);
+  assert.match(tracker, /Local session confirmation only; it does not grant backend trading or execution authority/);
+  for (const source of [tracker, wallet, offRamp]) {
+    assert.doesNotMatch(source, /session\\.armed\\s*\\?\\s*"ARMED"/);
+    assert.doesNotMatch(source, /Not ARMED/);
+  }
+  assert.match(login, /local session flag is not backend authorization/i);
+});
