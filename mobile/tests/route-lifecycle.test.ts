@@ -4,7 +4,9 @@ import { describeCanonicalRoute } from '../src/domain/routePresentation';
 import { getCanonicalDecisionLifecycle } from '../src/api/canonicalLifecycle';
 import type { CanonicalRoute } from '../src/domain/canonical';
 
-test('two-leg flash-arbitrage route is identified as a closed loop only when token continuity is present', () => {
+const API_URL = 'https://api.example.test';
+
+test('two-leg route requires continuous token edges before closed-loop classification', () => {
   const route: CanonicalRoute = {
     routeId: 'route-2',
     legs: [
@@ -19,7 +21,7 @@ test('two-leg flash-arbitrage route is identified as a closed loop only when tok
   assert.deepEqual(view.tokenPath, ['0xAAA', '0xBBB', '0xAAA']);
 });
 
-test('three-leg triangular route is identified from supplied backend token topology', () => {
+test('three-leg triangular route is classified from backend-supplied topology', () => {
   const route: CanonicalRoute = {
     routeId: 'route-3',
     legs: [
@@ -34,7 +36,7 @@ test('three-leg triangular route is identified from supplied backend token topol
   assert.equal(view.legCount, 3);
 });
 
-test('route with a broken or missing token edge is never labeled a closed loop', () => {
+test('broken or missing token edges cannot produce a closed-loop token path', () => {
   const route: CanonicalRoute = {
     routeId: 'route-broken',
     legs: [
@@ -45,21 +47,11 @@ test('route with a broken or missing token edge is never labeled a closed loop',
   const view = describeCanonicalRoute(route);
   assert.equal(view.isContinuous, false);
   assert.equal(view.isClosedLoop, false);
+  assert.equal(view.tokenPath.length, 0);
   assert.equal(view.label, 'TWO-LEG ROUTE');
 });
 
-function installFetch(response: unknown) {
-  const previous = globalThis.fetch;
-  const calls: string[] = [];
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const url = String(input);
-    calls.push(url);
-    return { ok: true, status: 200, json: async () => response } as Response;
-  }) as typeof fetch;
-  return { calls, restore: () => { globalThis.fetch = previous; } };
-}
-
-const contract = {
+const xaiContract = {
   ok: true,
   summaryContract: {
     contractVersion: 'canonical_summary_read_contract_v1',
@@ -68,9 +60,9 @@ const contract = {
   },
 };
 
-test('lifecycle consumes the existing XAI detail endpoint and its exact canonical settlement projection', async () => {
-  const response = {
-    ...contract,
+function settledDecisionResponse() {
+  return {
+    ...xaiContract,
     item: {
       decision_id: 'dec-1',
       ts: 1700000000,
@@ -112,34 +104,11 @@ test('lifecycle consumes the existing XAI detail endpoint and its exact canonica
       },
     },
   };
-  const { calls, restore } = installFetch(response);
-  try {
-    const detail = await getCanonicalDecisionLifecycle('https://api.example.test', 'dec-1');
-    assert.deepEqual(calls, ['https://api.example.test/api/xai/decision/dec-1']);
-    assert.equal(detail.opportunityId, 'opp-1');
-    assert.equal(detail.routeId, 'route-1');
-    assert.equal(detail.strategyId, 'strategy-1');
-    assert.equal(detail.settlementVerified, true);
-    assert.equal(detail.expectedNetUsd, 4.5);
-    assert.equal(detail.realizedNetUsd, 4.25);
-    assert.equal(detail.expectationErrorUsd, -0.25);
-    assert.equal(detail.sourceStatus.decisionAudit, 'available');
-    assert.equal(detail.sourceStatus.canonicalSettlement, 'available');
-    assert.equal(detail.stages.find((item) => item.key === 'governance')?.state, 'allowed');
-    assert.equal(detail.stages.find((item) => item.key === 'admission')?.state, 'allowed');
-    assert.equal(detail.stages.find((item) => item.key === 'sizing')?.identity, 'size-1');
-    assert.equal(detail.stages.find((item) => item.key === 'execution')?.identity, 'exec-1');
-    assert.equal(detail.stages.find((item) => item.key === 'settlement')?.state, 'verified');
-    assert.equal(detail.stages.find((item) => item.key === 'expectation_error')?.state, 'verified');
-    assert.equal(detail.stages.find((item) => item.key === 'learning')?.state, 'recorded');
-  } finally {
-    restore();
-  }
-});
+}
 
-test('unverified canonical settlement never exposes realized economics or expectation error', async () => {
-  const response = {
-    ...contract,
+function unverifiedDecisionResponse() {
+  return {
+    ...xaiContract,
     item: { decision_id: 'dec-2', opportunity_id: 'opp-2', outcome: { realized_net_usd: 500 } },
     canonical_settlement: {
       status: 'settled',
@@ -151,23 +120,11 @@ test('unverified canonical settlement never exposes realized economics or expect
       metadata: { expectation_error: 490 },
     },
   };
-  const { restore } = installFetch(response);
-  try {
-    const detail = await getCanonicalDecisionLifecycle('https://api.example.test', 'dec-2');
-    assert.equal(detail.settlementVerified, false);
-    assert.equal(detail.expectedNetUsd, 10);
-    assert.equal(detail.realizedNetUsd, undefined);
-    assert.equal(detail.expectationErrorUsd, undefined);
-    assert.equal(detail.stages.find((item) => item.key === 'settlement')?.state, 'unverified');
-    assert.equal(detail.stages.find((item) => item.key === 'economics')?.state, 'unavailable');
-  } finally {
-    restore();
-  }
-});
+}
 
-test('canonical settlement with another decision_id is ignored even if other lineage fields might match', async () => {
-  const response = {
-    ...contract,
+function mismatchedDecisionResponse() {
+  return {
+    ...xaiContract,
     item: { decision_id: 'dec-3', correlation_id: 'corr-shared' },
     canonical_settlement: {
       status: 'settled',
@@ -178,20 +135,11 @@ test('canonical settlement with another decision_id is ignored even if other lin
       realized_net_usd: 88,
     },
   };
-  const { restore } = installFetch(response);
-  try {
-    const detail = await getCanonicalDecisionLifecycle('https://api.example.test', 'dec-3');
-    assert.equal(detail.sourceStatus.canonicalSettlement, 'not_found');
-    assert.equal(detail.settlementVerified, false);
-    assert.equal(detail.realizedNetUsd, undefined);
-  } finally {
-    restore();
-  }
-});
+}
 
-test('canonical settlement may be available even when XAI audit item is not retained in memory', async () => {
-  const response = {
-    ...contract,
+function auditMissingDecisionResponse() {
+  return {
+    ...xaiContract,
     item: null,
     canonical_settlement: {
       status: 'settled',
@@ -202,14 +150,72 @@ test('canonical settlement may be available even when XAI audit item is not reta
       realized_net_usd: 2.75,
     },
   };
-  const { restore } = installFetch(response);
+}
+
+function installFetch(response: unknown) {
+  const previous = globalThis.fetch;
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    calls.push(String(input));
+    return { ok: true, status: 200, json: async () => response } as Response;
+  }) as typeof fetch;
+  return { calls, restore: () => { globalThis.fetch = previous; } };
+}
+
+async function loadLifecycle(response: unknown, decisionId: string) {
+  const mock = installFetch(response);
   try {
-    const detail = await getCanonicalDecisionLifecycle('https://api.example.test', 'dec-4');
-    assert.equal(detail.sourceStatus.decisionAudit, 'not_found');
-    assert.equal(detail.sourceStatus.canonicalSettlement, 'available');
-    assert.equal(detail.settlementVerified, true);
-    assert.equal(detail.realizedNetUsd, 2.75);
+    const detail = await getCanonicalDecisionLifecycle(API_URL, decisionId);
+    return { detail, calls: mock.calls };
   } finally {
-    restore();
+    mock.restore();
   }
+}
+
+test('lifecycle joins exact XAI decision and canonical settlement identities', async () => {
+  const result = await loadLifecycle(settledDecisionResponse(), 'dec-1');
+  const detail = result.detail;
+  assert.deepEqual(result.calls, [`${API_URL}/api/xai/decision/dec-1`]);
+  assert.equal(detail.opportunityId, 'opp-1');
+  assert.equal(detail.routeId, 'route-1');
+  assert.equal(detail.strategyId, 'strategy-1');
+  assert.equal(detail.settlementVerified, true);
+  assert.equal(detail.expectedNetUsd, 4.5);
+  assert.equal(detail.realizedNetUsd, 4.25);
+  assert.equal(detail.expectationErrorUsd, -0.25);
+  assert.equal(detail.sourceStatus.decisionAudit, 'available');
+  assert.equal(detail.sourceStatus.canonicalSettlement, 'available');
+  assert.equal(detail.stages.find((item) => item.key === 'decision')?.identity, 'dec-1');
+  assert.equal(detail.stages.find((item) => item.key === 'governance')?.state, 'allowed');
+  assert.equal(detail.stages.find((item) => item.key === 'admission')?.state, 'allowed');
+  assert.equal(detail.stages.find((item) => item.key === 'sizing')?.identity, 'size-1');
+  assert.equal(detail.stages.find((item) => item.key === 'execution')?.identity, 'exec-1');
+  assert.equal(detail.stages.find((item) => item.key === 'settlement')?.state, 'verified');
+  assert.equal(detail.stages.find((item) => item.key === 'expectation_error')?.state, 'verified');
+  assert.equal(detail.stages.find((item) => item.key === 'learning')?.state, 'recorded');
+});
+
+test('unverified settlement never exposes realized economics or expectation error', async () => {
+  const { detail } = await loadLifecycle(unverifiedDecisionResponse(), 'dec-2');
+  assert.equal(detail.settlementVerified, false);
+  assert.equal(detail.expectedNetUsd, 10);
+  assert.equal(detail.realizedNetUsd, undefined);
+  assert.equal(detail.expectationErrorUsd, undefined);
+  assert.equal(detail.stages.find((item) => item.key === 'settlement')?.state, 'unverified');
+  assert.equal(detail.stages.find((item) => item.key === 'economics')?.state, 'unavailable');
+});
+
+test('settlement with another decision id is ignored despite shared correlation context', async () => {
+  const { detail } = await loadLifecycle(mismatchedDecisionResponse(), 'dec-3');
+  assert.equal(detail.sourceStatus.canonicalSettlement, 'not_found');
+  assert.equal(detail.settlementVerified, false);
+  assert.equal(detail.realizedNetUsd, undefined);
+});
+
+test('canonical settlement remains available when the in-memory XAI audit item is absent', async () => {
+  const { detail } = await loadLifecycle(auditMissingDecisionResponse(), 'dec-4');
+  assert.equal(detail.sourceStatus.decisionAudit, 'not_found');
+  assert.equal(detail.sourceStatus.canonicalSettlement, 'available');
+  assert.equal(detail.settlementVerified, true);
+  assert.equal(detail.realizedNetUsd, 2.75);
 });
