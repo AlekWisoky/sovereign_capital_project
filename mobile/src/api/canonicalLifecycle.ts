@@ -80,7 +80,7 @@ export async function getCanonicalDecisionLifecycle(
     payload = record(await canonicalXaiDecision(baseUrl, decisionId, adminKey));
   } catch (error: unknown) {
     decisionReadFailed = true;
-    sourceError = sanitizeDiagnosticText(error instanceof Error ? error.message : String(error));
+    sourceError = sanitizeDiagnosticText(error instanceof Error ? error.message : String(error)) ?? '';
   }
 
   const item = record(payload.item);
