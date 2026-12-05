@@ -15,7 +15,7 @@ export function ExposureBar({ exposure }: { exposure: ExposureState }) {
   const i = clampPct(exposure.idlePct);
   const r = clampPct(exposure.atRiskPct);
   const total = Math.max(1, a + s + i + r);
-  const w = (x: number) => `${(100 * x) / total}%`;
+  const w = (x: number): `${number}%` => `${(100 * x) / total}%` as `${number}%`;
 
   return (
     <View>
