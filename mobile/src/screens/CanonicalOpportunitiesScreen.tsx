@@ -58,8 +58,24 @@ export function CanonicalOpportunitiesScreen() {
           <SurfaceCard glow="none">
             <Text style={{ color: theme.colors.text, fontWeight: '900', fontSize: 17 }}>{opp.title ?? opp.family ?? 'Opportunity'}</Text>
             <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{opp.strategyFamily ?? opp.family ?? 'unknown family'} · {opp.routeId ?? 'route unavailable'}</Text>
+            {opp.route?.legs?.length ? (
+              <View style={{ marginTop: 10, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
+                <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>ROUTE EVIDENCE · {opp.route.legs.length} LEG(S)</Text>
+                {opp.route.legs.map((leg, legIndex) => (
+                  <Text key={String(leg.venue ?? leg.dex ?? leg.pool ?? legIndex)} style={{ color: theme.colors.textMuted, marginTop: 5, ...theme.typography.body }}>
+                    {leg.venue ?? leg.dex ?? leg.pool ?? "Venue unavailable"} · {leg.tokenIn ?? "?"} → {leg.tokenOut ?? "?"}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+            {opp.simulationEvidence?.simulationId ? (
+              <Text style={{ color: theme.colors.textFaint, marginTop: 8, ...theme.typography.mono }}>
+                SIMULATION · {opp.simulationEvidence.simulationId}{opp.simulationEvidence.forkBlock == null ? "" : " · fork " + opp.simulationEvidence.forkBlock}
+              </Text>
+            ) : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-              <Metric label="Expected net" value={opp.expectedNetProfitUsd == null ? '—' : `$${opp.expectedNetProfitUsd.toFixed(2)}`} theme={theme} />
+              <Metric label="Expected gross" value={opp.expectedGrossProfitUsd == null ? '—' : `${opp.expectedGrossProfitUsd.toFixed(2)}`} theme={theme} />
+              <Metric label="Expected net" value={opp.expectedNetProfitUsd == null ? '—' : `${opp.expectedNetProfitUsd.toFixed(2)}`} theme={theme} />
               <Metric label="ROI" value={opp.expectedRoiPct == null ? '—' : `${opp.expectedRoiPct.toFixed(2)}%`} theme={theme} />
               <Metric label="Confidence" value={opp.confidence == null ? '—' : `${(opp.confidence * 100).toFixed(0)}%`} theme={theme} />
               <Metric label="Required capital" value={opp.requiredCapitalUsd == null ? '—' : `$${opp.requiredCapitalUsd.toLocaleString()}`} theme={theme} />
