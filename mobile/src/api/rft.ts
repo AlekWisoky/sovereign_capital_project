@@ -102,7 +102,22 @@ export async function getRftReplayBundle(
   if (payload.bundle.event_id !== identity) {
     throw new Error("rft_replay_bundle_identity_mismatch");
   }
-  return payload.bundle as RftReplayBundle;
+  const chainId = Number(payload.bundle.chain_id);
+  const blockNumber = Number(payload.bundle.block_number);
+  if (
+    typeof payload.bundle.event_hash !== "string"
+    || typeof payload.bundle.decision_id !== "string"
+    || typeof payload.bundle.chain !== "string"
+    || !Number.isSafeInteger(chainId)
+    || !Number.isSafeInteger(blockNumber)
+  ) {
+    throw new Error("rft_replay_bundle_contract_invalid");
+  }
+  return {
+    ...payload.bundle,
+    chain_id: chainId,
+    block_number: blockNumber,
+  } as RftReplayBundle;
 }
 
 export async function verifyRftReplayBundle(
@@ -116,6 +131,15 @@ export async function verifyRftReplayBundle(
   }
   if (payload.event_id !== bundle.event_id || typeof payload.decision_id !== "string") {
     throw new Error("rft_replay_verification_identity_mismatch");
+  }
+  const evidenceFields = [
+    "computed_event_id",
+    "computed_decision_id",
+    "stored_hash",
+    "computed_hash",
+  ];
+  if (evidenceFields.some((field) => typeof payload[field] !== "string")) {
+    throw new Error("rft_replay_verification_evidence_invalid");
   }
   return payload as unknown as RftReplayVerification;
 }
