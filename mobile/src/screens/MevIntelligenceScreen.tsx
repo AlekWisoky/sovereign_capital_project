@@ -17,6 +17,21 @@ function shortHash(hash?: string): string {
   return hash.slice(0, 10) + "…" + hash.slice(-8);
 }
 
+function isMevFamily(family?: string): boolean {
+  return /mev/i.test(family ?? "");
+}
+
+function selectMevData(snapshot: any) {
+  const mev = snapshot?.mev;
+  return {
+    mev,
+    blockspace: snapshot?.blockspace,
+    opportunities: (snapshot?.opportunities ?? []).filter((item: any) => isMevFamily(item.strategyFamily ?? item.family)),
+    activity: (snapshot?.activity?.transactions ?? []).filter((item: any) => isMevFamily(item.family)),
+    pendingSamples: mev?.samplePending ?? [],
+  };
+}
+
 function Metric({ label, value }: { label: string; value: string }) {
   const theme = useTheme();
   return <View style={{ flex: 1, minWidth: 120 }}><Text style={{ color: theme.colors.textFaint, fontSize: 11 }}>{label}</Text><Text style={{ color: theme.colors.text, marginTop: 4, fontWeight: "900" }}>{value}</Text></View>;
@@ -57,17 +72,30 @@ function BlockspaceConditions({ blockspace }: { blockspace: any }) {
   </SurfaceCard>;
 }
 
+function PendingSampleRow({ item }: { item: any }) {
+  const theme = useTheme();
+  return <View style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 8 }}>
+    <Text style={{ color: theme.colors.text, ...theme.typography.mono }}>{shortHash(item.hash)}</Text>
+    <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>Selector {display(item.selector)} · tags {(item.tags ?? []).join(", ") || "none returned"}</Text>
+    {item.precisionWarnings?.length ? <Text style={{ color: theme.colors.warn, marginTop: 4 }}>{item.precisionWarnings.join(", ")}</Text> : null}
+  </View>;
+}
+
 function PendingSample({ samples }: { samples: any[] }) {
   const theme = useTheme();
   return <SurfaceCard glow="none">
     <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Pending mempool sample</Text>
     <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>{samples.length} observations returned by the MEV read model. This bounded sample is not a transaction queue controlled by mobile.</Text>
-    {samples.length ? samples.slice(0, 8).map((item, index) => <View key={item.hash ?? String(index)} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 8 }}>
-      <Text style={{ color: theme.colors.text, ...theme.typography.mono }}>{shortHash(item.hash)}</Text>
-      <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>Selector {display(item.selector)} · tags {(item.tags ?? []).join(", ") || "none returned"}</Text>
-      {item.precisionWarnings?.length ? <Text style={{ color: theme.colors.warn, marginTop: 4 }}>{item.precisionWarnings.join(", ")}</Text> : null}
-    </View>) : <Text style={{ color: theme.colors.textFaint, marginTop: 10 }}>No pending sample was returned.</Text>}
+    {samples.length ? samples.slice(0, 8).map((item, index) => <PendingSampleRow key={item.hash ?? String(index)} item={item} />) : <Text style={{ color: theme.colors.textFaint, marginTop: 10 }}>No pending sample was returned.</Text>}
   </SurfaceCard>;
+}
+
+function SimulationRow({ item }: { item: any }) {
+  const theme = useTheme();
+  return <View style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 8 }}>
+    <Text style={{ color: theme.colors.text, fontWeight: "900" }}>{item.title ?? item.family ?? "MEV opportunity"}</Text>
+    <Text style={{ color: theme.colors.textFaint, marginTop: 4, ...theme.typography.mono }}>Simulation {display(item.simulationEvidence?.simulationId)} · deterministic {display(item.simulationEvidence?.deterministic)} · reverted {display(item.simulationEvidence?.reverted)}</Text>
+  </View>;
 }
 
 function SimulationEvidence({ opportunities }: { opportunities: any[] }) {
@@ -76,12 +104,18 @@ function SimulationEvidence({ opportunities }: { opportunities: any[] }) {
   return <SurfaceCard glow="none">
     <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Canonical simulation evidence</Text>
     <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>MEV-family opportunities returned: {opportunities.length} · carrying simulation IDs: {simulated.length}</Text>
-    {simulated.slice(0, 5).map((item, index) => <View key={item.simulationEvidence?.simulationId ?? String(index)} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 8 }}>
-      <Text style={{ color: theme.colors.text, fontWeight: "900" }}>{item.title ?? item.family ?? "MEV opportunity"}</Text>
-      <Text style={{ color: theme.colors.textFaint, marginTop: 4, ...theme.typography.mono }}>Simulation {display(item.simulationEvidence?.simulationId)} · deterministic {display(item.simulationEvidence?.deterministic)} · reverted {display(item.simulationEvidence?.reverted)}</Text>
-    </View>)}
+    {simulated.slice(0, 5).map((item, index) => <SimulationRow key={item.simulationEvidence?.simulationId ?? String(index)} item={item} />)}
     {!simulated.length ? <Text style={{ color: theme.colors.textFaint, marginTop: 10 }}>No MEV-family simulation evidence with a simulation ID was present in the current canonical snapshot.</Text> : null}
   </SurfaceCard>;
+}
+
+function SettlementRow({ item }: { item: any }) {
+  const theme = useTheme();
+  return <View style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 8 }}>
+    <Text style={{ color: theme.colors.text, fontWeight: "900" }}>{shortHash(item.txHash)}</Text>
+    <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{display(item.status)} · {item.settlementVerified === true ? "SETTLEMENT VERIFIED" : "NOT SETTLEMENT VERIFIED"}</Text>
+    {item.settlementVerified === true && item.realizedNetProfitUsd !== undefined ? <Text style={{ color: theme.colors.text, marginTop: 4 }}>{"Realized net · $" + item.realizedNetProfitUsd.toFixed(2)}</Text> : null}
+  </View>;
 }
 
 function SettlementActivity({ activity }: { activity: any[] }) {
@@ -90,11 +124,7 @@ function SettlementActivity({ activity }: { activity: any[] }) {
   return <SurfaceCard glow="none">
     <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Canonical execution and settlement</Text>
     <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>MEV-attributed activity records: {activity.length} · settlement-verified records: {settled.length}</Text>
-    {activity.slice(0, 8).map((item, index) => <View key={item.txHash ?? item.executionId ?? String(index)} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 8 }}>
-      <Text style={{ color: theme.colors.text, fontWeight: "900" }}>{shortHash(item.txHash)}</Text>
-      <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{display(item.status)} · {item.settlementVerified === true ? "SETTLEMENT VERIFIED" : "NOT SETTLEMENT VERIFIED"}</Text>
-      {item.settlementVerified === true && item.realizedNetProfitUsd !== undefined ? <Text style={{ color: theme.colors.text, marginTop: 4 }}>{"Realized net · $" + item.realizedNetProfitUsd.toFixed(2)}</Text> : null}
-    </View>)}
+    {activity.slice(0, 8).map((item, index) => <SettlementRow key={item.txHash ?? item.executionId ?? String(index)} item={item} />)}
     {!activity.length ? <Text style={{ color: theme.colors.textFaint, marginTop: 10 }}>No MEV-attributed transaction records were returned by the canonical activity projection.</Text> : null}
     <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.body }}>Submitted and pending records are not settled profit. Realized economics are shown only when the canonical activity record explicitly marks settlement verified.</Text>
   </SurfaceCard>;
@@ -103,12 +133,7 @@ function SettlementActivity({ activity }: { activity: any[] }) {
 export function MevIntelligenceScreen() {
   const theme = useTheme();
   const cc = useCommandCenter();
-  const snapshot = cc.canonicalSnapshot;
-  const mev = snapshot?.mev;
-  const blockspace = snapshot?.blockspace;
-  const opportunities = (snapshot?.opportunities ?? []).filter((item) => /mev/i.test(item.strategyFamily ?? item.family ?? ""));
-  const activity = (snapshot?.activity.transactions ?? []).filter((item) => /mev/i.test(item.family ?? ""));
-  const pendingSamples = mev?.samplePending ?? [];
+  const { mev, blockspace, opportunities, activity, pendingSamples } = selectMevData(cc.canonicalSnapshot);
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>

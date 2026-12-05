@@ -95,13 +95,28 @@ function SubmissionCard({ item, sleeve }: { item: any; sleeve: any }) {
   </SurfaceCard></View>;
 }
 
+function SubmissionList({ items, sleeves }: { items: any[]; sleeves: any }) {
+  return <>{items.map((item, index) => (
+    <SubmissionCard key={item.submissionId ?? item.strategyId ?? String(index)} item={item} sleeve={item.strategyId ? sleeves[item.strategyId] : undefined} />
+  ))}</>;
+}
+
+function MarketplaceBody({ snapshot, items, sleeves }: { snapshot: any; items: any[]; sleeves: any }) {
+  if (!snapshot || snapshot.ok !== true) {
+    return <EmptyState title="Marketplace data unavailable" message="The current canonical response does not contain a usable marketplace projection. No candidate or sleeve values are inferred." />;
+  }
+  if (items.length === 0) {
+    return <EmptyState title="No submissions returned" message="The marketplace read succeeded but returned no strategy submissions." />;
+  }
+  return <SubmissionList items={items} sleeves={sleeves} />;
+}
+
 export function AlphaMarketplaceScreen() {
   const theme = useTheme();
   const cc = useCommandCenter();
   const snapshot = cc.canonicalSnapshot?.alphaMarketplace;
   const items = snapshot?.items ?? [];
   const sleeves = snapshot?.sleeveProjection?.sleeves ?? {};
-  const unavailable = !snapshot || snapshot.ok !== true;
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
@@ -109,15 +124,7 @@ export function AlphaMarketplaceScreen() {
       <MarketplaceHeader snapshot={snapshot} freshness={cc.canonicalFreshness} itemCount={items.length} refresh={() => void cc.refresh()} />
       {snapshot?.sleeveProjection ? <><View style={{ height: theme.spacing.md }} /><PrimeProjection projection={snapshot.sleeveProjection} /></> : null}
       <View style={{ height: theme.spacing.md }} />
-      {unavailable ? (
-        <EmptyState title="Marketplace data unavailable" message="The current canonical response does not contain a usable marketplace projection. No candidate or sleeve values are inferred." />
-      ) : items.length === 0 ? (
-        <EmptyState title="No submissions returned" message="The marketplace read succeeded but returned no strategy submissions." />
-      ) : (
-        items.map((item, index) => (
-          <SubmissionCard key={item.submissionId ?? item.strategyId ?? String(index)} item={item} sleeve={item.strategyId ? sleeves[item.strategyId] : undefined} />
-        ))
-      )}
+      <MarketplaceBody snapshot={snapshot} items={items} sleeves={sleeves} />
     </ScrollView>
   );
 }

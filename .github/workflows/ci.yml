@@ -124,6 +124,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Pin npm 10.9.2 to match package-lock.json toolchain
+        run: npm install -g npm@10.9.2
       - name: Install mobile dependencies
         working-directory: mobile
         run: npm ci --no-audit --no-fund --legacy-peer-deps
@@ -140,6 +142,12 @@ jobs:
       - name: Mobile unit tests
         working-directory: mobile
         run: npm run ci:test
+      - name: Export Android JavaScript bundle (Metro resolution)
+        working-directory: mobile
+        run: npx expo export --platform android --output-dir /tmp/xdv-export-android
+      - name: Export iOS JavaScript bundle (Metro resolution)
+        working-directory: mobile
+        run: npx expo export --platform ios --output-dir /tmp/xdv-export-ios
       - name: Generate Android and iOS native projects (Expo Prebuild smoke test)
         working-directory: mobile
         run: npm run verify:native-prebuild
