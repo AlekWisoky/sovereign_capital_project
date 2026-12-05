@@ -87,6 +87,17 @@ def test_receipt_service_propagates_decision_identity_from_execution_lineage():
     service.update_decision_learning(
         runtime,
         route_id="route-1",
+        rl_state="",
+        rl_action=-1,
+        amount_in=100,
+        expected_after=10,
+        realized_after=9,
+        status=1,
+        tx_hash="0xabc",
+        mode="auto",
+        latency_ms=10,
+        submit_to_receipt_ms=20,
+        aqe_action="EXECUTE",
         pending={
             "opportunity_id": "opp-1",
             "pending_context": {
@@ -97,12 +108,7 @@ def test_receipt_service_propagates_decision_identity_from_execution_lineage():
                 }
             },
         },
-        status=1,
-        capture_lane_pending="private",
-        capture_relay_pending="relay",
-        expected_after=10,
-        realized_after=9,
-        submit_to_receipt_ms=20,
+        reward_trace={},
     )
 
     assert captured["extra"]["canonical_decision_id"] == "decision_canonical_3"
