@@ -53,8 +53,8 @@ export function MainTabs() {
           }}
         >
           <Tab.Screen name="Home" component={HomeStack} options={{ tabBarLabel: 'Home', tabBarIcon: ({ color }) => <Glyph label="HM" color={color} /> }} />
-          <Tab.Screen name="Capital" component={CapitalStack} options={{ tabBarLabel: 'Capital', tabBarIcon: ({ color }) => <Glyph label="CP" color={color} /> }} />
           <Tab.Screen name="Opportunities" component={CanonicalOpportunitiesScreen} options={{ tabBarLabel: 'Opportunities', tabBarIcon: ({ color }) => <Glyph label="OP" color={color} /> }} />
+          <Tab.Screen name="Capital" component={CapitalStack} options={{ tabBarLabel: 'Capital', tabBarIcon: ({ color }) => <Glyph label="CP" color={color} /> }} />
           <Tab.Screen name="OMAR" component={CanonicalOmarScreen} options={{ tabBarLabel: 'OMAR', tabBarIcon: ({ color }) => <Glyph label="AI" color={color} /> }} />
           <Tab.Screen name="Risk" component={DefensiveLayerScreen} options={{ tabBarLabel: 'Risk', tabBarIcon: ({ color }) => <Glyph label="RK" color={color} /> }} />
           <Tab.Screen name="Activity" component={CanonicalActivityScreen} options={{ tabBarLabel: 'Activity', tabBarIcon: ({ color }) => <Glyph label="AC" color={color} /> }} />

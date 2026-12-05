@@ -21,19 +21,15 @@ export function SurfaceCard(props: { children: React.ReactNode; glow?: "cyan" | 
         props.style,
       ]}
     >
-      <LinearGradient
-        colors={[innerBg, theme.colors.surface1]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={{
-          borderRadius: theme.radii.lg,
-          padding: theme.spacing.md,
-          borderWidth: 1,
-          borderColor: theme.colors.border,
-        }}
-      >
-        {props.children}
-      </LinearGradient>
+      {glow === "none" ? (
+        <View style={{ borderRadius: theme.radii.lg, padding: theme.spacing.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: innerBg }}>
+          {props.children}
+        </View>
+      ) : (
+        <LinearGradient colors={[innerBg, theme.colors.surface1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: theme.radii.lg, padding: theme.spacing.md, borderWidth: 1, borderColor: theme.colors.border }}>
+          {props.children}
+        </LinearGradient>
+      )}
     </View>
   );
 }
