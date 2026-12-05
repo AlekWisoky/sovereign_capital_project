@@ -3,6 +3,45 @@ import { sanitizeDiagnosticText } from './diagnosticSanitizer';
 
 type UnknownRecord = Record<string, unknown>;
 
+type DecisionRead = {
+  payload: UnknownRecord;
+  failed: boolean;
+  error?: string;
+};
+
+type LifecycleContext = {
+  decision: UnknownRecord;
+  decisionOutcome: UnknownRecord;
+  decisionMatched: boolean;
+  settlement: UnknownRecord;
+  settlementMatched: boolean;
+  metadata: UnknownRecord;
+  lineage: UnknownRecord;
+};
+
+type LifecycleValues = {
+  opportunityId?: string;
+  routeId?: string;
+  strategyLabel?: string;
+  strategyId?: string;
+  action?: string;
+  admissionAllowed?: boolean;
+  admissionReasons?: string[];
+  governanceAllowed?: boolean;
+  sizingId?: string;
+  executionId?: string;
+  receiptId?: string;
+  txHash?: string;
+  outcomeId?: string;
+  settlementVerified: boolean;
+  expectedNetUsd?: number;
+  realizedNetUsd?: number;
+  expectationErrorUsd?: number;
+  learningRecorded?: boolean;
+  decisionObservedAtMs?: number;
+  settlementObservedAtMs?: number;
+};
+
 export type LifecycleStageState = 'recorded' | 'allowed' | 'blocked' | 'verified' | 'unverified' | 'unavailable';
 
 export type CanonicalLifecycleStage = {
@@ -34,10 +73,10 @@ export type CanonicalDecisionLifecycleDetail = {
   sourceErrors: string[];
 };
 
-const record = (value: unknown): UnknownRecord =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as UnknownRecord
-    : {};
+function record(value: unknown): UnknownRecord {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
+  return value as UnknownRecord;
+}
 
 function first(...values: unknown[]): unknown {
   return values.find((value) => value !== undefined && value !== null && value !== '');
@@ -52,15 +91,184 @@ function text(value: unknown): string | undefined {
 function number(value: unknown): number | undefined {
   if (value === undefined || value === null || value === '') return undefined;
   const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
+  if (!Number.isFinite(parsed)) return undefined;
+  return parsed;
 }
 
 function boolean(value: unknown): boolean | undefined {
-  return typeof value === 'boolean' ? value : undefined;
+  if (typeof value !== 'boolean') return undefined;
+  return value;
 }
 
 function strings(value: unknown): string[] | undefined {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : undefined;
+  if (!Array.isArray(value)) return undefined;
+  return value.filter((item): item is string => typeof item === 'string');
+}
+
+async function readDecision(baseUrl: string, decisionId: string, adminKey?: string): Promise<DecisionRead> {
+  try {
+    const payload = record(await canonicalXaiDecision(baseUrl, decisionId, adminKey));
+    return { payload, failed: false };
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { payload: {}, failed: true, error: sanitizeDiagnosticText(message) ?? '' };
+  }
+}
+
+function readDecisionItem(payload: UnknownRecord, decisionId: string): { decision: UnknownRecord; matched: boolean } {
+  const item = record(payload.item);
+  const itemId = text(item.decision_id ?? item.decisionId);
+  const matched = Boolean(itemId && itemId === decisionId);
+  return { decision: matched ? item : {}, matched };
+}
+
+function readCanonicalSettlement(payload: UnknownRecord, decisionId: string): { settlement: UnknownRecord; matched: boolean } {
+  const settlement = record(payload.canonical_settlement);
+  const lineage = record(settlement.canonical_lineage);
+  const settlementId = text(settlement.decision_id ?? lineage.decision_id);
+  const matched = settlementId === decisionId
+    && settlement.source === 'phase2_canonical_outcome_ledger'
+    && settlement.status === 'settled';
+  return { settlement: matched ? settlement : {}, matched };
+}
+
+function createContext(payload: UnknownRecord, decisionId: string): LifecycleContext {
+  const decisionResult = readDecisionItem(payload, decisionId);
+  const settlementResult = readCanonicalSettlement(payload, decisionId);
+  const settlement = settlementResult.settlement;
+  return {
+    decision: decisionResult.decision,
+    decisionOutcome: record(decisionResult.decision.outcome),
+    decisionMatched: decisionResult.matched,
+    settlement,
+    settlementMatched: settlementResult.matched,
+    metadata: record(settlement.metadata),
+    lineage: record(settlement.canonical_lineage),
+  };
+}
+
+function readField(context: LifecycleContext, ...keys: string[]): unknown {
+  for (const key of keys) {
+    const value = first(
+      context.lineage[key],
+      context.settlement[key],
+      context.metadata[key],
+      context.decision[key],
+      context.decisionOutcome[key],
+    );
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+function timestampMs(value: unknown, multiplier: number): number | undefined {
+  const parsed = number(value);
+  if (parsed === undefined) return undefined;
+  const milliseconds = parsed * multiplier;
+  if (!Number.isFinite(new Date(milliseconds).getTime())) return undefined;
+  return milliseconds;
+}
+
+function createValues(context: LifecycleContext): LifecycleValues {
+  const settlementVerified = context.settlementMatched
+    && boolean(context.settlement.settlement_verified) === true;
+  const receiptId = text(readField(context, 'receipt_id', 'receiptId'));
+  const txHash = text(first(context.settlement.tx_hash, context.decision.tx_hash));
+  return {
+    opportunityId: text(first(context.decision.opportunity_id, context.decision.opportunityId, readField(context, 'opportunity_id'))),
+    routeId: text(first(context.decision.route_id, context.decision.routeId, readField(context, 'route_id'))),
+    strategyLabel: text(context.decision.strategy),
+    strategyId: text(readField(context, 'strategy_id', 'strategyId')),
+    action: text(first(context.decision.action, readField(context, 'action'))),
+    admissionAllowed: boolean(readField(context, 'admission_allowed', 'admissionAllowed', 'allowed')),
+    admissionReasons: strings(first(context.metadata.admission_reason_codes, context.metadata.admissionReasonCodes, context.decision.admission_reason_codes, context.decision.admissionReasonCodes)),
+    governanceAllowed: boolean(readField(context, 'governance_allowed', 'governanceAllowed')),
+    sizingId: text(readField(context, 'sizing_id', 'sizingId')),
+    executionId: text(readField(context, 'execution_id', 'executionId')),
+    receiptId,
+    txHash,
+    outcomeId: text(readField(context, 'outcome_id', 'outcomeId')),
+    settlementVerified,
+    expectedNetUsd: context.settlementMatched ? number(context.settlement.expected_net_usd) : undefined,
+    realizedNetUsd: settlementVerified ? number(context.settlement.realized_net_usd) : undefined,
+    expectationErrorUsd: settlementVerified ? number(first(context.metadata.expectation_error, context.metadata.expectationError)) : undefined,
+    learningRecorded: boolean(first(context.metadata.learning_recorded, context.metadata.learningRecorded, context.decision.learning_recorded, context.decision.learningRecorded)),
+    decisionObservedAtMs: timestampMs(context.decision.ts, 1000),
+    settlementObservedAtMs: timestampMs(context.settlement.settled_ts_ms, 1),
+  };
+}
+
+function stage(
+  key: string,
+  label: string,
+  state: LifecycleStageState,
+  identity?: string,
+  detail?: string,
+  reasonCodes?: string[],
+  observedAtMs?: number,
+): CanonicalLifecycleStage {
+  return { key, label, state, identity, detail, reasonCodes, observedAtMs };
+}
+
+function identityState(identity?: string): LifecycleStageState {
+  return identity ? 'recorded' : 'unavailable';
+}
+
+function booleanState(value?: boolean): LifecycleStageState {
+  if (value === undefined) return 'unavailable';
+  return value ? 'allowed' : 'blocked';
+}
+
+function settlementState(matched: boolean, verified: boolean): LifecycleStageState {
+  if (!matched) return 'unavailable';
+  return verified ? 'verified' : 'unverified';
+}
+
+function economicsState(verified: boolean): LifecycleStageState {
+  return verified ? 'verified' : 'unavailable';
+}
+
+function learningState(value?: boolean): LifecycleStageState {
+  if (value === undefined) return 'unavailable';
+  return value ? 'recorded' : 'unverified';
+}
+
+function createStages(context: LifecycleContext, values: LifecycleValues): CanonicalLifecycleStage[] {
+  const opportunityDetail = values.routeId ? `Route ${values.routeId}` : undefined;
+  const receiptIdentity = values.receiptId ?? values.txHash;
+  const receiptDetail = values.txHash ? `Transaction ${values.txHash}` : undefined;
+  const settlementDetail = context.settlementMatched
+    ? 'Exact decision match in canonical settlement ledger'
+    : 'No exact canonical settlement projection returned for this decision';
+  const economicsDetail = values.realizedNetUsd === undefined
+    ? 'Realized values withheld until canonical settlement is verified'
+    : `Realized net USD ${values.realizedNetUsd}`;
+  const expectationDetail = values.expectationErrorUsd === undefined
+    ? 'Unavailable until verified settlement evidence supplies the value'
+    : `Expected-versus-realized error USD ${values.expectationErrorUsd}`;
+
+  return [
+    stage('opportunity', 'Opportunity', identityState(values.opportunityId), values.opportunityId, opportunityDetail),
+    stage('decision', 'Decision', identityState(context.decisionMatched ? 'present' : undefined), context.decisionMatched ? values.action : undefined, undefined, undefined, values.decisionObservedAtMs),
+    stage('governance', 'Governance', booleanState(values.governanceAllowed)),
+    stage('admission', 'Admission', booleanState(values.admissionAllowed), undefined, undefined, values.admissionReasons),
+    stage('sizing', 'Sizing', identityState(values.sizingId), values.sizingId),
+    stage('execution', 'Execution', identityState(values.executionId), values.executionId),
+    stage('receipt', 'Receipt', identityState(receiptIdentity), values.receiptId, receiptDetail),
+    stage('settlement', 'Settlement', settlementState(context.settlementMatched, values.settlementVerified), values.outcomeId, settlementDetail, undefined, values.settlementObservedAtMs),
+    stage('economics', 'Realized economics', economicsState(values.settlementVerified), undefined, economicsDetail),
+    stage('expectation_error', 'Expectation error', values.settlementVerified && values.expectationErrorUsd !== undefined ? 'verified' : 'unavailable', undefined, expectationDetail),
+    stage('learning', 'OMAR learning', learningState(values.learningRecorded)),
+    stage('attribution', 'Strategy attribution', identityState(values.strategyId), values.strategyId, values.strategyLabel),
+  ];
+}
+
+function sourceStatus(read: DecisionRead, context: LifecycleContext): CanonicalDecisionLifecycleDetail['sourceStatus'] {
+  if (read.failed) return { decisionAudit: 'unavailable', canonicalSettlement: 'unavailable' };
+  return {
+    decisionAudit: context.decisionMatched ? 'available' : 'not_found',
+    canonicalSettlement: context.settlementMatched ? 'available' : 'not_found',
+  };
 }
 
 /**
@@ -73,113 +281,22 @@ export async function getCanonicalDecisionLifecycle(
   decisionId: string,
   adminKey?: string,
 ): Promise<CanonicalDecisionLifecycleDetail> {
-  let payload: UnknownRecord = {};
-  let decisionReadFailed = false;
-  let sourceError = '';
-  try {
-    payload = record(await canonicalXaiDecision(baseUrl, decisionId, adminKey));
-  } catch (error: unknown) {
-    decisionReadFailed = true;
-    sourceError = sanitizeDiagnosticText(error instanceof Error ? error.message : String(error)) ?? '';
-  }
-
-  const item = record(payload.item);
-  const itemId = text(item.decision_id ?? item.decisionId);
-  const decisionMatched = Boolean(itemId && itemId === decisionId);
-  const decision = decisionMatched ? item : {};
-  const decisionOutcome = record(decision.outcome);
-  const settlement = record(payload.canonical_settlement);
-  const settlementDecisionId = text(settlement.decision_id ?? record(settlement.canonical_lineage).decision_id);
-  const settlementMatched = Boolean(
-    settlementDecisionId === decisionId &&
-    settlement.source === 'phase2_canonical_outcome_ledger' &&
-    settlement.status === 'settled',
-  );
-  const canonicalSettlement = settlementMatched ? settlement : {};
-  const metadata = record(canonicalSettlement.metadata);
-  const lineage = record(canonicalSettlement.canonical_lineage);
-
-  const field = (...keys: string[]): unknown => {
-    for (const key of keys) {
-      const value = first(
-        lineage[key],
-        canonicalSettlement[key],
-        metadata[key],
-        decision[key],
-        decisionOutcome[key],
-      );
-      if (value !== undefined) return value;
-    }
-    return undefined;
-  };
-
-  const opportunityId = text(first(decision.opportunity_id, decision.opportunityId, field('opportunity_id')));
-  const routeId = text(first(decision.route_id, decision.routeId, field('route_id')));
-  const strategyLabel = text(decision.strategy);
-  const strategyId = text(field('strategy_id', 'strategyId'));
-  const action = text(first(decision.action, field('action')));
-  const admissionAllowed = boolean(field('admission_allowed', 'admissionAllowed', 'allowed'));
-  const admissionReasons = strings(first(metadata.admission_reason_codes, metadata.admissionReasonCodes, decision.admission_reason_codes, decision.admissionReasonCodes));
-  const governanceAllowed = boolean(field('governance_allowed', 'governanceAllowed'));
-  const sizingId = text(field('sizing_id', 'sizingId'));
-  const executionId = text(field('execution_id', 'executionId'));
-  const receiptId = text(field('receipt_id', 'receiptId'));
-  const txHash = text(first(canonicalSettlement.tx_hash, decision.tx_hash));
-  const outcomeId = text(field('outcome_id', 'outcomeId'));
-  const settlementVerifiedValue = settlementMatched
-    ? boolean(canonicalSettlement.settlement_verified)
-    : undefined;
-  const settlementVerified = settlementMatched && settlementVerifiedValue === true;
-  const expectedNetUsd = number(canonicalSettlement.expected_net_usd);
-  const realizedNetUsd = settlementVerified ? number(canonicalSettlement.realized_net_usd) : undefined;
-  const expectationErrorUsd = settlementVerified
-    ? number(first(metadata.expectation_error, metadata.expectationError))
-    : undefined;
-  const learningRecorded = boolean(first(metadata.learning_recorded, metadata.learningRecorded, decision.learning_recorded, decision.learningRecorded));
-  const decisionTs = number(decision.ts);
-  const settlementTs = number(canonicalSettlement.settled_ts_ms);
-
-  const stage = (
-    key: string,
-    label: string,
-    state: LifecycleStageState,
-    identity?: string,
-    detail?: string,
-    reasonCodes?: string[],
-    observedAtMs?: number,
-  ): CanonicalLifecycleStage => ({ key, label, state, identity, detail, reasonCodes, observedAtMs });
-
-  const stages: CanonicalLifecycleStage[] = [
-    stage('opportunity', 'Opportunity', opportunityId ? 'recorded' : 'unavailable', opportunityId, routeId ? `Route ${routeId}` : undefined),
-    stage('decision', 'Decision', decisionMatched ? 'recorded' : 'unavailable', decisionMatched ? decisionId : undefined, action, undefined, decisionTs === undefined ? undefined : decisionTs * 1000),
-    stage('governance', 'Governance', governanceAllowed === undefined ? 'unavailable' : governanceAllowed ? 'allowed' : 'blocked'),
-    stage('admission', 'Admission', admissionAllowed === undefined ? 'unavailable' : admissionAllowed ? 'allowed' : 'blocked', undefined, undefined, admissionReasons),
-    stage('sizing', 'Sizing', sizingId ? 'recorded' : 'unavailable', sizingId),
-    stage('execution', 'Execution', executionId ? 'recorded' : 'unavailable', executionId),
-    stage('receipt', 'Receipt', receiptId || txHash ? 'recorded' : 'unavailable', receiptId, txHash ? `Transaction ${txHash}` : undefined),
-    stage('settlement', 'Settlement', settlementVerified ? 'verified' : settlementMatched ? 'unverified' : 'unavailable', outcomeId, settlementMatched ? 'Exact decision match in canonical settlement ledger' : 'No exact canonical settlement projection returned for this decision', undefined, settlementTs),
-    stage('economics', 'Realized economics', settlementVerified ? 'verified' : 'unavailable', undefined, realizedNetUsd === undefined ? 'Realized values withheld until canonical settlement is verified' : `Realized net USD ${realizedNetUsd}`),
-    stage('expectation_error', 'Expectation error', settlementVerified && expectationErrorUsd !== undefined ? 'verified' : 'unavailable', undefined, settlementVerified && expectationErrorUsd !== undefined ? `Expected-versus-realized error USD ${expectationErrorUsd}` : 'Unavailable until verified settlement evidence supplies the value'),
-    stage('learning', 'OMAR learning', learningRecorded === undefined ? 'unavailable' : learningRecorded ? 'recorded' : 'unverified'),
-    stage('attribution', 'Strategy attribution', strategyId ? 'recorded' : 'unavailable', strategyId, strategyLabel),
-  ];
-
+  const read = await readDecision(baseUrl, decisionId, adminKey);
+  const context = createContext(read.payload, decisionId);
+  const values = createValues(context);
   return {
     requestedDecisionId: decisionId,
-    opportunityId,
-    routeId,
-    strategyLabel,
-    strategyId,
-    action,
-    expectedNetUsd: settlementMatched ? expectedNetUsd : undefined,
-    realizedNetUsd,
-    expectationErrorUsd,
-    settlementVerified,
-    stages,
-    sourceStatus: {
-      decisionAudit: decisionReadFailed ? 'unavailable' : decisionMatched ? 'available' : 'not_found',
-      canonicalSettlement: decisionReadFailed ? 'unavailable' : settlementMatched ? 'available' : 'not_found',
-    },
-    sourceErrors: sourceError ? [`decision_detail: ${sourceError}`] : [],
+    opportunityId: values.opportunityId,
+    routeId: values.routeId,
+    strategyLabel: values.strategyLabel,
+    strategyId: values.strategyId,
+    action: values.action,
+    expectedNetUsd: values.expectedNetUsd,
+    realizedNetUsd: values.realizedNetUsd,
+    expectationErrorUsd: values.expectationErrorUsd,
+    settlementVerified: values.settlementVerified,
+    stages: createStages(context, values),
+    sourceStatus: sourceStatus(read, context),
+    sourceErrors: read.error ? [`decision_detail: ${read.error}`] : [],
   };
 }
