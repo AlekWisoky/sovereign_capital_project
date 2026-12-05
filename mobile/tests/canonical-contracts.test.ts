@@ -1082,3 +1082,15 @@ test("Gate 4 shared UI semantics and primary navigation match the approved desig
 });
 
 // Gate 4 regression checks intentionally validate presentation semantics, not authority grants.
+
+
+test("legacy Home analytics and Tracker consume the shared advisory websocket instead of opening duplicate sockets", () => {
+  const dash = readFileSync("src/screens/v2/DashScreen.tsx", "utf8");
+  const tracker = readFileSync("src/screens/v2/TrackerScreen.tsx", "utf8");
+  assert.match(dash, /useCommandCenter/);
+  assert.match(tracker, /useCommandCenter/);
+  assert.match(dash, /cc\\.realtimeSummary\\.value/);
+  assert.match(tracker, /cc\\.realtimeSummary\\.value/);
+  assert.doesNotMatch(dash, /VictorSummaryWS|setTimeout/);
+  assert.doesNotMatch(tracker, /VictorSummaryWS|WsMessage/);
+});

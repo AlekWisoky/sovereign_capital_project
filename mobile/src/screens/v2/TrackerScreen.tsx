@@ -18,7 +18,7 @@ import type { JsonValue } from "../../utils/types";
 import { fetchState, simulateOpportunity, txReceipt } from "../../api/client";
 import { guardedTradeOpportunity } from "../../api/guardedMutations";
 import type { MutationGuardContext } from "../../api/mutationGuard";
-import { VictorSummaryWS, type WsMessage } from "../../api/wsSummary";
+import { useCommandCenter } from "../../commandCenter/useCommandCenter";
 
 function asRecord(v: unknown): Record<string, unknown> | null {
   return typeof v === "object" && v !== null ? (v as Record<string, unknown>) : null;
@@ -31,6 +31,7 @@ function num(v: unknown, fallback: number = 0): number {
 
 export function TrackerScreen() {
   const theme = useTheme();
+  const cc = useCommandCenter();
   const { state, session, setSession, multichain } = useStore();
   const { tickets, upsert, patch } = useTickets();
   const [opps, setOpps] = useState<Opportunity[]>([]);
@@ -69,17 +70,12 @@ export function TrackerScreen() {
     };
   }, [state.baseUrl, state.role, state.adminKey]);
 
+  const scanMs = cc.realtimeSummary.value?.scan_ms;
+
   useEffect(() => {
-    const ws = new VictorSummaryWS();
-    const onMsg = (msg: WsMessage) => {
-      const scanMs = typeof msg.data?.scan_ms === "number" ? msg.data.scan_ms : undefined;
-      if (scanMs === undefined) return;
-      setScanHist((h) => [...h, scanMs].slice(-42));
-    };
-    ws.on(onMsg);
-    ws.open(state.baseUrl);
-    return () => ws.close();
-  }, [state.baseUrl]);
+    if (typeof scanMs !== "number" || !Number.isFinite(scanMs)) return;
+    setScanHist((history) => [...history, scanMs].slice(-42));
+  }, [scanMs]);
 
   async function selectOpp(id: string) {
     setSelectedOppId(id);
