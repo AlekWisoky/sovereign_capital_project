@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, Pressable } from "react-native";
+import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from "../../utils/useTheme";
 import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
 import { SurfaceCard } from "../../components/v2/SurfaceCard";
 import { TopStatusBar } from "../../components/cc/TopStatusBar";
+import { SectionHeading, StatusBadge } from "../../components/v2/OperatorPrimitives";
 import { ConfirmReasonDialog } from "../../components/cc/ConfirmReasonDialog";
 import { ConfirmDialog } from "../../components/v2/ConfirmDialog";
 import { useCommandCenter } from "../../commandCenter/useCommandCenter";
@@ -11,6 +13,7 @@ import { formatExplainResponse } from "../../commandCenter/executionSummary";
 import type { ControlPatch } from "../../commandCenter/types";
 import { useStore } from "../../state/store";
 import { exportRftEpisodes } from "../../api/client";
+import { getRftEpisodeSample, getRftReplayBundle, verifyRftReplayBundle, type RftEpisode, type RftReplayBundle, type RftReplayVerification } from "../../api/rft";
 
 type PendingToggle = { title: string; body: string; patch: ControlPatch; tone?: "neutral" | "danger" };
 
@@ -23,10 +26,113 @@ export function GovernanceRulesScreen() {
   const [explain, setExplain] = useState<string>("");
   const [status, setStatus] = useState<string>("");
   const [exportOpen, setExportOpen] = useState<boolean>(false);
+  const [rftEpisodes, setRftEpisodes] = useState<RftEpisode[]>([]);
+  const [rftLoading, setRftLoading] = useState(false);
+  const [rftError, setRftError] = useState<string | null>(null);
+  const [selectedReplayEventId, setSelectedReplayEventId] = useState<string | null>(null);
+  const [replayBundle, setReplayBundle] = useState<RftReplayBundle | null>(null);
+  const [replayLoading, setReplayLoading] = useState(false);
+  const [replayError, setReplayError] = useState<string | null>(null);
+  const [verification, setVerification] = useState<RftReplayVerification | null>(null);
+  const [verificationLoading, setVerificationLoading] = useState(false);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
+  const rftSampleRequest = useRef(0);
+  const rftReplayRequest = useRef(0);
 
   const rules = snap?.governance;
   const dsLabel = cc.source === "backend" ? "Backend" : "Demo";
   const canExport = cc.source === "backend" && state.role === "operator" && Boolean(state.adminKey);
+
+  const refreshRftSample = useCallback(async () => {
+    const token = ++rftSampleRequest.current;
+    if (cc.source !== "backend" || !state.baseUrl) {
+      setRftLoading(false);
+      setRftError(cc.source !== "backend" ? "backend_source_required" : "backend_url_not_configured");
+      return;
+    }
+    setRftLoading(true);
+    setRftError(null);
+    setSelectedReplayEventId(null);
+    setReplayBundle(null);
+    setVerification(null);
+    try {
+      const episodes = await getRftEpisodeSample(state.baseUrl, 5, state.adminKey || undefined);
+      if (token === rftSampleRequest.current) setRftEpisodes(episodes);
+    } catch (error) {
+      if (token === rftSampleRequest.current) {
+        setRftError(error instanceof Error ? error.message.slice(0, 120) : "rft_episode_sample_unavailable");
+      }
+    } finally {
+      if (token === rftSampleRequest.current) setRftLoading(false);
+    }
+  }, [cc.source, state.baseUrl, state.adminKey]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshRftSample();
+      return () => { rftSampleRequest.current += 1; };
+    }, [refreshRftSample]),
+  );
+
+  useEffect(() => {
+    rftSampleRequest.current += 1;
+    rftReplayRequest.current += 1;
+    setRftEpisodes([]);
+    setRftError(null);
+    setSelectedReplayEventId(null);
+    setReplayBundle(null);
+    setReplayError(null);
+    setVerification(null);
+    setVerificationError(null);
+    setReplayLoading(false);
+    setVerificationLoading(false);
+  }, [state.baseUrl, cc.source]);
+
+  async function inspectReplay(eventId: string) {
+    const identity = String(eventId ?? "").trim();
+    if (!identity || cc.source !== "backend" || !state.baseUrl) {
+      setReplayError("rft_replay_event_unavailable");
+      return;
+    }
+    const token = ++rftReplayRequest.current;
+    setSelectedReplayEventId(identity);
+    setReplayLoading(true);
+    setReplayError(null);
+    setReplayBundle(null);
+    setVerification(null);
+    setVerificationError(null);
+    try {
+      const bundle = await getRftReplayBundle(state.baseUrl, identity, state.adminKey || undefined);
+      if (token === rftReplayRequest.current) setReplayBundle(bundle);
+    } catch (error) {
+      if (token === rftReplayRequest.current) {
+        setReplayError(error instanceof Error ? error.message.slice(0, 120) : "rft_replay_bundle_unavailable");
+      }
+    } finally {
+      if (token === rftReplayRequest.current) setReplayLoading(false);
+    }
+  }
+
+  async function verifySelectedReplay() {
+    if (!replayBundle || !state.baseUrl || cc.source !== "backend") {
+      setVerificationError("rft_replay_bundle_unavailable");
+      return;
+    }
+    const token = ++rftReplayRequest.current;
+    setVerificationLoading(true);
+    setVerificationError(null);
+    setVerification(null);
+    try {
+      const result = await verifyRftReplayBundle(state.baseUrl, replayBundle, state.adminKey || undefined);
+      if (token === rftReplayRequest.current) setVerification(result);
+    } catch (error) {
+      if (token === rftReplayRequest.current) {
+        setVerificationError(error instanceof Error ? error.message.slice(0, 120) : "rft_replay_verification_unavailable");
+      }
+    } finally {
+      if (token === rftReplayRequest.current) setVerificationLoading(false);
+    }
+  }
 
   async function applyToggle(patch: ControlPatch, reason: string) {
     setStatus("Applying…");
@@ -279,6 +385,65 @@ export function GovernanceRulesScreen() {
         </Pressable>
 
         {status ? <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md }}>{status}</Text> : null}
+      </SurfaceCard>
+
+      <View style={{ height: theme.spacing.md }} />
+      <SurfaceCard glow="none">
+        <SectionHeading title="RFT replay inspector" detail="READ-ONLY · DETERMINISTIC EVIDENCE" />
+        <View style={{ marginTop: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <StatusBadge tone={cc.source === "backend" ? (rftLoading ? "pending" : "confirmed") : "unavailable"} label={cc.source === "backend" ? (rftLoading ? "LOADING SAMPLE" : "BACKEND SAMPLE") : "BACKEND REQUIRED"} />
+          <Pressable onPress={() => void refreshRftSample()} disabled={rftLoading} accessibilityRole="button">
+            <Text style={{ color: theme.colors.cyan, fontWeight: '900' }}>{rftLoading ? 'Loading…' : 'Refresh sample'}</Text>
+          </Pressable>
+        </View>
+        {rftError ? <Text style={{ color: theme.colors.warn, marginTop: 8 }}>Sample unavailable · {rftError}</Text> : null}
+        {rftEpisodes.length === 0 && !rftLoading && !rftError ? (
+          <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>No deterministic replay episodes were returned by the backend.</Text>
+        ) : null}
+        {rftEpisodes.map((episode) => {
+          const context = episode.context;
+          const eventId = context.replay_event_id;
+          return (
+            <View key={context.episode_id} style={{ marginTop: 10, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
+              <Text style={{ color: theme.colors.text, fontWeight: '900' }}>Episode {context.episode_id}</Text>
+              <Text style={{ color: theme.colors.textFaint, marginTop: 4, ...theme.typography.mono }}>Decision: {context.decision_id}</Text>
+              <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>Opportunity: {context.opportunity_id} · Route: {context.route_id || '—'}</Text>
+              <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{context.chain} · chain ID {context.chain_id} · block {context.block_number} · reference {String(episode.reference.quality ?? '—')}</Text>
+              <Text style={{ color: theme.colors.textFaint, marginTop: 4, ...theme.typography.mono }}>Replay event: {eventId || 'NOT AVAILABLE'}</Text>
+              <Pressable
+                onPress={() => eventId ? void inspectReplay(eventId) : undefined}
+                disabled={!eventId || replayLoading}
+                accessibilityRole="button"
+                style={{ marginTop: 8, paddingVertical: 9, borderRadius: theme.radii.md, backgroundColor: eventId ? theme.colors.surface2 : theme.colors.border, alignItems: 'center' }}
+              >
+                <Text style={{ color: theme.colors.text, fontWeight: '800' }}>{selectedReplayEventId === eventId && replayLoading ? 'Loading bundle…' : 'Inspect replay bundle'}</Text>
+              </Pressable>
+            </View>
+          );
+        })}
+        {replayError ? <Text style={{ color: theme.colors.warn, marginTop: 8 }}>Replay bundle unavailable · {replayError}</Text> : null}
+        {replayBundle ? (
+          <View style={{ marginTop: 12, padding: 12, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.cyan, backgroundColor: theme.colors.surface1 }}>
+            <Text style={{ color: theme.colors.text, fontWeight: '900' }}>Replay bundle · {replayBundle.event_id}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Decision: {replayBundle.decision_id}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5 }}>{replayBundle.chain} · chain ID {replayBundle.chain_id} · block {replayBundle.block_number}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Stored event hash: {replayBundle.event_hash}</Text>
+            <Pressable onPress={() => void verifySelectedReplay()} disabled={verificationLoading} accessibilityRole="button" style={{ marginTop: 10, paddingVertical: 10, borderRadius: theme.radii.md, backgroundColor: theme.colors.cyan, alignItems: 'center' }}>
+              <Text style={{ color: theme.colors.bg0, fontWeight: '900' }}>{verificationLoading ? 'Verifying…' : 'Verify replay integrity'}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {verificationError ? <Text style={{ color: theme.colors.warn, marginTop: 8 }}>Verification unavailable · {verificationError}</Text> : null}
+        {verification ? (
+          <View style={{ marginTop: 10, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border }}>
+            <StatusBadge tone={verification.ok ? "confirmed" : "danger"} label={verification.ok ? "REPLAY INTEGRITY VERIFIED" : "REPLAY INTEGRITY MISMATCH"} />
+            <Text style={{ color: theme.colors.textFaint, marginTop: 8, ...theme.typography.mono }}>Event ID: {verification.event_id}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Computed event ID: {verification.computed_event_id}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Stored hash: {verification.stored_hash}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Computed hash: {verification.computed_hash}</Text>
+          </View>
+        ) : null}
+        <Text style={{ color: theme.colors.textFaint, marginTop: 10 }}>Replay evidence is read-only. Verification does not execute, admit, size, promote, settle, or authorize any strategy.</Text>
       </SurfaceCard>
 
       <View style={{ height: theme.spacing.md }} />
