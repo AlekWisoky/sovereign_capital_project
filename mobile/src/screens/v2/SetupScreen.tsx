@@ -545,7 +545,10 @@ export function SetupScreen() {
           {visibleMultiState ? Object.entries(visibleMultiState.chains).map(([name, snapshot]) => (
             <View key={name} style={{ marginTop: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
               <Text style={{ color: theme.colors.textMuted, flex: 1 }}>{name}</Text>
-              <StatusBadge tone={snapshot.ok === false ? 'unavailable' : 'pending'} label={snapshot.ok === false ? 'SNAPSHOT FAILED' : 'SNAPSHOT RECEIVED'} />
+              <StatusBadge
+                tone={snapshot.ok === true ? 'confirmed' : snapshot.ok === false ? 'unavailable' : 'pending'}
+                label={snapshot.ok === true ? 'SNAPSHOT AVAILABLE' : snapshot.ok === false ? 'SNAPSHOT FAILED' : 'SNAPSHOT RECEIVED'}
+              />
             </View>
           )) : null}
           <Text style={{ color: theme.colors.textFaint, marginTop: 8 }}>Summary is a read-only backend observation. Snapshot inspection is on demand because it returns full per-chain snapshots. Chain selection does not grant execution or live authority.</Text>
