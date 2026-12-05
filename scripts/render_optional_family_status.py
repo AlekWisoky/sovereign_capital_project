@@ -34,12 +34,16 @@ def _family_status_diff(family: str, written: dict | None, live: dict | None) ->
     return {"family": family, "fields": _changed_family_fields(written, live)}
 
 
-def _status_diff(existing: dict, live: dict) -> dict:
-    differences = {}
-    for key in ("contractVersion", "classificationEngine", "statusDerivation", "evidencePolicy", "summary"):
-        if existing.get(key) != live.get(key):
-            differences[key] = {"written": existing.get(key), "live": live.get(key)}
+def _top_level_status_diff(existing: dict, live: dict) -> dict:
+    keys = ("contractVersion", "classificationEngine", "statusDerivation", "evidencePolicy", "summary")
+    return {
+        key: {"written": existing.get(key), "live": live.get(key)}
+        for key in keys
+        if existing.get(key) != live.get(key)
+    }
 
+
+def _family_status_diffs(existing: dict, live: dict) -> list[dict]:
     written_families = {
         str(row.get("family")): row
         for row in existing.get("families", [])
@@ -50,7 +54,7 @@ def _status_diff(existing: dict, live: dict) -> dict:
         for row in live.get("families", [])
         if isinstance(row, dict)
     }
-    changed_families = []
+    changed = []
     for family in sorted(set(written_families) | set(live_families)):
         difference = _family_status_diff(
             family,
@@ -58,9 +62,15 @@ def _status_diff(existing: dict, live: dict) -> dict:
             live_families.get(family),
         )
         if difference is not None:
-            changed_families.append(difference)
+            changed.append(difference)
+    return changed[:20]
+
+
+def _status_diff(existing: dict, live: dict) -> dict:
+    differences = _top_level_status_diff(existing, live)
+    changed_families = _family_status_diffs(existing, live)
     if changed_families:
-        differences["families"] = changed_families[:20]
+        differences["families"] = changed_families
     return differences
 
 def main() -> int:
