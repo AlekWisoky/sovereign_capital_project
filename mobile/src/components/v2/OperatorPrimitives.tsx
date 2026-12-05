@@ -49,6 +49,7 @@ export function OperatorScreenHeader(props: {
   title: string;
   subtitle?: string;
   sourceTag: string;
+  rightTag?: string;
   freshness?: DataFreshness;
   loading?: boolean;
   error?: string;
@@ -63,7 +64,7 @@ export function OperatorScreenHeader(props: {
 
   return (
     <View>
-      <TopStatusBar title={props.title} subtitle={props.subtitle} rightTag={props.sourceTag} />
+      <TopStatusBar title={props.title} subtitle={props.subtitle} rightTag={props.rightTag ?? props.sourceTag} />
       <View style={{ marginTop: theme.spacing.sm, padding: theme.spacing.sm, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: theme.spacing.sm }}>
           {freshness ? <StatusBadge tone={freshnessTone} label={freshnessLabel} /> : <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>FRESHNESS NOT EXPOSED BY THIS READ MODEL</Text>}
