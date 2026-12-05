@@ -62,6 +62,7 @@ export function DashScreen() {
   const [pnlCurve, setPnlCurve] = useState<number[]>([]);
   const [evBins, setEvBins] = useState<number[]>([]);
   const [income, setIncome] = useState<Record<string, unknown>>({});
+  const [backendReachable, setBackendReachable] = useState(false);
   const operatorControlsEnabled = state.role === "operator" && !session.locked;
 
   useEffect(() => {
@@ -69,9 +70,13 @@ export function DashScreen() {
     (async () => {
       try {
         const a = await adminState(state.baseUrl, state.role === "operator" ? state.adminKey : undefined);
-        if (!stop) setAdminSnap(a as Record<string, unknown>);
+        if (!stop) {
+          setAdminSnap(a as Record<string, unknown>);
+          setBackendReachable(true);
+        }
       } catch {
-        // Keep the last known operator analytics snapshot; canonical reachability is provider-owned.
+        if (!stop) setBackendReachable(false);
+        // Keep the last known operator analytics snapshot; the dedicated admin read owns this guard signal.
       }
       try {
         const inc = await pnlIncome(state.baseUrl, state.role === "operator" ? state.adminKey : undefined);
@@ -179,7 +184,7 @@ export function DashScreen() {
       role: state.role === "operator" ? "operator" : "read_only",
       locked: Boolean(session.locked),
       adminKeyPresent: Boolean(state.adminKey?.trim()),
-      backendReachable: cc.source === "backend" && cc.snapshot !== null && !cc.error,
+      backendReachable,
       backendLiveAuthority: false,
       explicitConfirmation,
     };
