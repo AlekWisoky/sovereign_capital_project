@@ -21,6 +21,7 @@ export function describeCanonicalRoute(route: CanonicalRoute): RouteTopology {
     const leg = legs[index];
     const tokenIn = String(leg.tokenIn ?? '').trim();
     const tokenOut = String(leg.tokenOut ?? '').trim();
+    if (!tokenIn || !tokenOut) isContinuous = false;
 
     if (index === 0 && tokenIn) tokenPath.push(tokenIn);
     if (index > 0) {
