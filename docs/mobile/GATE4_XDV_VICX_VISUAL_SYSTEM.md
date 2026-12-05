@@ -2,7 +2,7 @@
 
 **Status:** Design specification only; no runtime source changes in this proposal.
 
-**Design baseline:** repository `main` at `f304db1cbd376ab88f1598c46962c3e635c2df42`, with Gate 3 implementation reviewed against PR #368 exact head `e75ea2d6c541fb2f28e25ef8b39e37c60a2b7318`. The Gate 3 secondary screens are implemented on PR #368; this document branch remains design-only and does not contain those runtime changes.
+**Design baseline:** repository `main` at `f304db1cbd376ab88f1598c46962c3e635c2df42`, with Gate 3 implementation reviewed against PR #368 exact head `061052a1e8cf654f0913f4898d94e98951f29215`. The Gate 3 secondary screens are implemented on PR #368; this document branch remains design-only and does not contain those runtime changes.
 
 **Primary constraint:** preserve the six existing primary navigation areas and backend authority boundaries. Gate 4 standardizes the existing theme and component vocabulary; it does not introduce a new application architecture, state store, API layer or component framework.
 
@@ -166,6 +166,17 @@ The six primary destinations and route names remain unchanged; Gate 4 changes th
 - Do not promote Marketplace or MEV to new primary tabs.
 - Retain responsive tab-bar behavior and active/inactive tint semantics.
 
+### Legacy route and local-mode consolidation (source-audit findings)
+
+The Gate 3 capability matrix records legacy polling debt that Gate 4 must actually retire or consolidate as each surface is migrated:
+
+- `HomeStack` still exposes `DashScreen` and `TrackerScreen` alongside `HomeCommandScreen`. `DashScreen` retains its own admin/PnL reads and summary WebSocket; `TrackerScreen` polls `/api/state` on a 2.2-second loop, opens a separate summary WebSocket, and polls `/api/tx/receipt`. These are legacy screen-owned data paths, not the canonical provider/reconciliation path.
+- The canonical Opportunities tab is currently read-only, while the legacy Tracker contains simulation and guarded trade-ticket actions. Preserve those existing guarded capabilities during migration; do not simply remove the route or recreate execution in the new screen. Move its read model to the canonical provider and keep any receipt detail as a bounded, explicitly freshness-aware read.
+- Legacy Tracker, Wallet and Off-Ramp surfaces display `ARMED` from local `session.armed`. The mutation context still supplies `backendLiveAuthority: false`, and the guard denies execution/withdrawal. Replace those local posture labels with the backend-reported state or a truthful unavailable/blocked label plus the existing guard reason. A local arm toggle must never be presented as VicX authorization.
+- Keep the six primary destinations and route names; the visible order change specified above remains presentation-only. Consolidation must not add another provider, state store, screen-owned polling loop, or authority path.
+
+These are verified source-level migration requirements, not claims that the current runtime has already been consolidated.
+
 ## 8. Secondary Capital-stack surfaces
 
 These inherit the same header, card, status and typography rules; they do not get a separate design language.
@@ -223,12 +234,12 @@ These inherit the same header, card, status and typography rules; they do not ge
 
 ## 11. WalletConnect — intentionally deferred and fail-closed
 
-Gate 3 removed the unresolved `@walletconnect/modal-react-native` import. At the verified PR #368 head `e75ea2d6c541fb2f28e25ef8b39e37c60a2b7318`:
+Gate 3 removed the unresolved `@walletconnect/modal-react-native` import. At the verified PR #368 head `061052a1e8cf654f0913f4898d94e98951f29215`:
 
 - `WalletConnectMount.tsx` is dependency-free and initializes/cleans up the shared session with `provider: null`, an empty address, `isConnected: false`, and `open: null`; it renders no native modal.
 - `session.ts` reports `available: openWallet !== null`; `connectWalletConnect()` rejects with `WalletConnect is unavailable` when no approved connector is registered.
 - No `@walletconnect/modal-react-native` or `@reown/walletconnect-modal` SDK is installed or exposed by this build.
-- CI run #3733 verified Android and iOS Metro exports and Expo Prebuild on this exact SHA. This is bundle/prebuild validation, not native Gradle/Xcode compilation or physical-device validation.
+- Android and iOS Metro exports and Expo Prebuild passed in CI run #3733 on the immediately preceding source-identical Gate 3 SHA `e75ea2d6c541fb2f28e25ef8b39e37c60a2b7318`. The newer `061052a1e8cf654f0913f4898d94e98951f29215` commit changes only the screen-capability matrix documentation and is being revalidated by CI run #3736; do not attribute #3733 to that newer SHA. This is bundle/prebuild validation, not native Gradle/Xcode compilation or physical-device validation.
 
 Therefore the current state is **WALLET CONNECT UNAVAILABLE / SDK DEFERRED**, not a missing-module build failure and not a working wallet connection. Gate 4 must present that state truthfully and must not style the entry point as connected or available. A future SDK integration is a separately scoped security/licensing decision: select a maintained SDK, review its dependency graph and license with the project owner, integrate it behind the existing session/guard boundary, then require Android/iOS native build and device validation plus independent review. Do not add a deprecated package simply to restore a button. Wallet connection must never imply withdrawal, capital, execution or live authority.
 
