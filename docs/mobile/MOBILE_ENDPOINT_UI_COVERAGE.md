@@ -5,7 +5,7 @@ Audit basis:
 - Mobile adapters in `mobile/src/api/client.ts`, `canonicalContracts.ts`, `canonical.ts`, `alphaMarketplace.ts`, and guarded mutation adapters.
 - Current mobile screens and the six-area navigation.
 
-This is a coverage ledger, not a claim that every listed backend capability has a complete mobile UI. The backend route inventory is authoritative; names in the original master prompt that do not exist as routes are called out explicitly.
+This is a coverage ledger, not a claim that every listed backend capability has a complete mobile UI. The route audit baseline is PR #374 head `c93cd36adf79a5a8b618726cfff075dfc069c823`; the INL adapter and screen additions are the current tranche. The backend route inventory is authoritative; names in the original master prompt that do not exist as routes are called out explicitly.
 
 Status meanings:
 - **Integrated** — adapter and current UI consumer exist.
