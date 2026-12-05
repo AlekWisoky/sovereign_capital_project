@@ -31,6 +31,7 @@ This specification uses those facts as the implementation baseline. The visual r
 - Use the mark once in a screen's brand header. Do not repeat large logos inside each card.
 - Keep the existing cyan-to-violet gradient for the brand mark/hero treatment only. Do not use it as a default card background or status color.
 - Voice: precise, operational and evidence-led. Use terms such as `CANONICAL`, `RECONCILED`, `DEGRADED`, `STALE`, `BLOCKED`, and `UNAVAILABLE` only when the underlying state supports them.
+- Display `VicX` operating mode only from the backend's current authoritative mode/capability response. Supported labels may include `OFF`, `ARMED`, `PAPER`, `SHADOW`, or `LIVE AUTHORIZED` only when the backend explicitly reports that exact state. Missing, stale, degraded, or unavailable authority data must never be inferred from a local toggle, connection, cached preference, or UI affordance; render the truthful unavailable/degraded state instead.
 
 **Proposed header lockup**
 
@@ -137,6 +138,7 @@ This section is a critical part of the design system, not cosmetic styling.
 
 Additional invariants:
 
+- Keep canonical data freshness (`fresh`, `degraded`, `stale`, `unavailable`) separate from screen/request presentation states (`loading`, `error`, `recovery`). Loading/error/recovery describe the read operation or recovery workflow; they do not create, replace, or upgrade canonical freshness. Show last-known canonical data only with its original timestamp and freshness label.
 - Realtime/WebSocket state is visually identified as advisory. It never refreshes canonical freshness.
 - `LIVE DATA` may describe a current authoritative data feed; it must never be confused with live execution authority.
 - Wallet connected, transaction prepared, transaction submitted, receipt observed, settlement verified, and withdrawal authorized are distinct labels.
@@ -232,13 +234,13 @@ Therefore the current state is **WALLET CONNECT UNAVAILABLE / SDK DEFERRED**, no
 
 ## 12. Implementation sequence and gates
 
-**Gate 4 design-review disposition:** approved directionally only after this specification records the source-reference corrections above, the `SurfaceCard` gradient conflict, the `StatTile` neutral-tone conflict, and the fact that accessibility/reduced-motion are net-new implementation work. Runtime implementation remains gated on Gate 3 closure.
+**Gate 4 design-review disposition:** pending independent design review. This proposal records the source-reference corrections, the `SurfaceCard` gradient conflict, the `StatTile` neutral-tone conflict, and the fact that accessibility/reduced-motion are net-new implementation work; it does not claim approval. Runtime implementation remains gated on Gate 3 merge/closure.
 
 1. **Freeze semantics:** confirm token roles, status copy, six-tab map, and primary/secondary destination rules.
 2. **Normalize roots:** standardize the existing BrandHeader/TopStatusBar usage on the six primary areas without changing navigation or providers.
 3. **Normalize surfaces:** align SurfaceCard, StatTile, Segment tabs, tables and route cards to the existing theme tokens.
 4. **Normalize status:** apply the four canonical freshness states and guard reason-code treatment consistently.
-5. **Migrate by surface:** Home → Capital → Opportunities → OMAR → Risk → Activity → Marketplace/MEV/Wallet.
+5. **Migrate by surface:** Home → Opportunities → Capital → OMAR → Risk → Activity → Marketplace/MEV/Wallet.
 6. **Accessibility pass:** font scaling, target sizing, screen-reader order, contrast and reduced motion.
 7. **Validation:** mobile typecheck:ci, unit tests, Expo prebuild, Android/iOS Metro bundle, native Android build and iOS cloud/device build where supported.
 
@@ -246,7 +248,7 @@ Therefore the current state is **WALLET CONNECT UNAVAILABLE / SDK DEFERRED**, no
 
 - No new state store or duplicate canonical provider.
 - No backend endpoints or API response-model changes.
-- No changes to the six primary tabs or their route names.
+- No additions, removals, or renames of the six primary tabs or their route names. The visible order change to Home → Opportunities → Capital → OMAR → Risk → Activity is explicitly in scope and changes presentation only.
 - No change to mutation guards, wallet authority, execution safety, settlement authority or live-trading settings.
 - No invented telemetry, mock financial values or zero-filled missing data.
 - No new charting or animation dependency without separate evidence and review.
@@ -257,7 +259,8 @@ Therefore the current state is **WALLET CONNECT UNAVAILABLE / SDK DEFERRED**, no
 - [ ] Existing theme tokens remain the single source of truth.
 - [ ] All six primary screens use the same header/status/card language.
 - [ ] Alpha Marketplace and MEV inherit the same secondary-surface patterns.
-- [ ] Fresh/degraded/stale/unavailable states are visibly distinct and source-correct.
+- [ ] Fresh/degraded/stale/unavailable canonical freshness is distinct from loading/error/recovery request presentation.
+- [ ] VicX mode labels are rendered only from backend-authoritative state; no local inference of armed, paper, shadow, or live authorization.
 - [ ] LIVE DATA is not confused with live execution authority.
 - [ ] Financial values retain units, precision and after-cost/settlement semantics.
 - [ ] Disabled commands show guard reason codes and stay disabled.
