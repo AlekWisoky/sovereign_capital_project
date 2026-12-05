@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, Pressable } from "react-native";
 import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from "../../utils/useTheme";
@@ -27,10 +27,12 @@ export function GovernanceRulesScreen() {
   const [status, setStatus] = useState<string>("");
   const [exportOpen, setExportOpen] = useState<boolean>(false);
   const [rftEpisodes, setRftEpisodes] = useState<RftEpisode[]>([]);
+  const [rftSampleOrigin, setRftSampleOrigin] = useState<string | null>(null);
   const [rftLoading, setRftLoading] = useState(false);
   const [rftError, setRftError] = useState<string | null>(null);
   const [selectedReplayEventId, setSelectedReplayEventId] = useState<string | null>(null);
   const [replayBundle, setReplayBundle] = useState<RftReplayBundle | null>(null);
+  const [replayOrigin, setReplayOrigin] = useState<string | null>(null);
   const [replayLoading, setReplayLoading] = useState(false);
   const [replayError, setReplayError] = useState<string | null>(null);
   const [verification, setVerification] = useState<RftReplayVerification | null>(null);
@@ -40,6 +42,9 @@ export function GovernanceRulesScreen() {
   const rftReplayRequest = useRef(0);
 
   const rules = snap?.governance;
+  const visibleRftEpisodes = rftSampleOrigin === state.baseUrl && cc.source === 'backend' ? rftEpisodes : [];
+  const visibleReplayBundle = replayOrigin === state.baseUrl && cc.source === 'backend' ? replayBundle : null;
+  const visibleVerification = visibleReplayBundle ? verification : null;
   const dsLabel = cc.source === "backend" ? "Backend" : "Demo";
   const canExport = cc.source === "backend" && state.role === "operator" && Boolean(state.adminKey);
 
@@ -54,10 +59,16 @@ export function GovernanceRulesScreen() {
     setRftError(null);
     setSelectedReplayEventId(null);
     setReplayBundle(null);
+    setReplayOrigin(null);
+    setReplayError(null);
     setVerification(null);
+    setVerificationError(null);
     try {
       const episodes = await getRftEpisodeSample(state.baseUrl, 5, state.adminKey || undefined);
-      if (token === rftSampleRequest.current) setRftEpisodes(episodes);
+      if (token === rftSampleRequest.current) {
+        setRftEpisodes(episodes);
+        setRftSampleOrigin(state.baseUrl);
+      }
     } catch (error) {
       if (token === rftSampleRequest.current) {
         setRftError(error instanceof Error ? error.message.slice(0, 120) : "rft_episode_sample_unavailable");
@@ -74,20 +85,6 @@ export function GovernanceRulesScreen() {
     }, [refreshRftSample]),
   );
 
-  useEffect(() => {
-    rftSampleRequest.current += 1;
-    rftReplayRequest.current += 1;
-    setRftEpisodes([]);
-    setRftError(null);
-    setSelectedReplayEventId(null);
-    setReplayBundle(null);
-    setReplayError(null);
-    setVerification(null);
-    setVerificationError(null);
-    setReplayLoading(false);
-    setVerificationLoading(false);
-  }, [state.baseUrl, cc.source]);
-
   async function inspectReplay(eventId: string) {
     const identity = String(eventId ?? "").trim();
     if (!identity || cc.source !== "backend" || !state.baseUrl) {
@@ -103,7 +100,10 @@ export function GovernanceRulesScreen() {
     setVerificationError(null);
     try {
       const bundle = await getRftReplayBundle(state.baseUrl, identity, state.adminKey || undefined);
-      if (token === rftReplayRequest.current) setReplayBundle(bundle);
+      if (token === rftReplayRequest.current) {
+        setReplayBundle(bundle);
+        setReplayOrigin(state.baseUrl);
+      }
     } catch (error) {
       if (token === rftReplayRequest.current) {
         setReplayError(error instanceof Error ? error.message.slice(0, 120) : "rft_replay_bundle_unavailable");
@@ -114,7 +114,7 @@ export function GovernanceRulesScreen() {
   }
 
   async function verifySelectedReplay() {
-    if (!replayBundle || !state.baseUrl || cc.source !== "backend") {
+    if (!visibleReplayBundle || !state.baseUrl || cc.source !== "backend") {
       setVerificationError("rft_replay_bundle_unavailable");
       return;
     }
@@ -123,7 +123,7 @@ export function GovernanceRulesScreen() {
     setVerificationError(null);
     setVerification(null);
     try {
-      const result = await verifyRftReplayBundle(state.baseUrl, replayBundle, state.adminKey || undefined);
+      const result = await verifyRftReplayBundle(state.baseUrl, visibleReplayBundle, state.adminKey || undefined);
       if (token === rftReplayRequest.current) setVerification(result);
     } catch (error) {
       if (token === rftReplayRequest.current) {
@@ -400,7 +400,7 @@ export function GovernanceRulesScreen() {
         {rftEpisodes.length === 0 && !rftLoading && !rftError ? (
           <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>No deterministic replay episodes were returned by the backend.</Text>
         ) : null}
-        {rftEpisodes.map((episode) => {
+        {visibleRftEpisodes.map((episode) => {
           const context = episode.context;
           const eventId = context.replay_event_id;
           return (
@@ -422,25 +422,25 @@ export function GovernanceRulesScreen() {
           );
         })}
         {replayError ? <Text style={{ color: theme.colors.warn, marginTop: 8 }}>Replay bundle unavailable · {replayError}</Text> : null}
-        {replayBundle ? (
+        {visibleReplayBundle ? (
           <View style={{ marginTop: 12, padding: 12, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.cyan, backgroundColor: theme.colors.surface1 }}>
-            <Text style={{ color: theme.colors.text, fontWeight: '900' }}>Replay bundle · {replayBundle.event_id}</Text>
-            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Decision: {replayBundle.decision_id}</Text>
-            <Text style={{ color: theme.colors.textFaint, marginTop: 5 }}>{replayBundle.chain} · chain ID {replayBundle.chain_id} · block {replayBundle.block_number}</Text>
-            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Stored event hash: {replayBundle.event_hash}</Text>
+            <Text style={{ color: theme.colors.text, fontWeight: '900' }}>Replay bundle · {visibleReplayBundle.event_id}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Decision: {visibleReplayBundle.decision_id}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5 }}>{visibleReplayBundle.chain} · chain ID {visibleReplayBundle.chain_id} · block {visibleReplayBundle.block_number}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Stored event hash: {visibleReplayBundle.event_hash}</Text>
             <Pressable onPress={() => void verifySelectedReplay()} disabled={verificationLoading} accessibilityRole="button" style={{ marginTop: 10, paddingVertical: 10, borderRadius: theme.radii.md, backgroundColor: theme.colors.cyan, alignItems: 'center' }}>
               <Text style={{ color: theme.colors.bg0, fontWeight: '900' }}>{verificationLoading ? 'Verifying…' : 'Verify replay integrity'}</Text>
             </Pressable>
           </View>
         ) : null}
         {verificationError ? <Text style={{ color: theme.colors.warn, marginTop: 8 }}>Verification unavailable · {verificationError}</Text> : null}
-        {verification ? (
+        {visibleVerification ? (
           <View style={{ marginTop: 10, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border }}>
-            <StatusBadge tone={verification.ok ? "confirmed" : "danger"} label={verification.ok ? "REPLAY INTEGRITY VERIFIED" : "REPLAY INTEGRITY MISMATCH"} />
-            <Text style={{ color: theme.colors.textFaint, marginTop: 8, ...theme.typography.mono }}>Event ID: {verification.event_id}</Text>
-            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Computed event ID: {verification.computed_event_id}</Text>
-            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Stored hash: {verification.stored_hash}</Text>
-            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Computed hash: {verification.computed_hash}</Text>
+            <StatusBadge tone={visibleVerification.ok ? "confirmed" : "danger"} label={visibleVerification.ok ? "REPLAY INTEGRITY VERIFIED" : "REPLAY INTEGRITY MISMATCH"} />
+            <Text style={{ color: theme.colors.textFaint, marginTop: 8, ...theme.typography.mono }}>Event ID: {visibleVerification.event_id}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Computed event ID: {visibleVerification.computed_event_id}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Stored hash: {visibleVerification.stored_hash}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Computed hash: {visibleVerification.computed_hash}</Text>
           </View>
         ) : null}
         <Text style={{ color: theme.colors.textFaint, marginTop: 10 }}>Replay evidence is read-only. Verification does not execute, admit, size, promote, settle, or authorize any strategy.</Text>
