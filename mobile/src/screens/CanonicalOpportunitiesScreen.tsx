@@ -26,7 +26,7 @@ export function CanonicalOpportunitiesScreen() {
     setInlExplanation(null);
     setInlError(null);
     setInlLoadingId(null);
-  }, [store.state.baseUrl]);
+  }, [store.state.baseUrl, store.state.adminKey]);
   const feed = {
     snapshot: cc.canonicalSnapshot,
     freshness: cc.canonicalFreshness,
