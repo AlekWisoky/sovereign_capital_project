@@ -2,7 +2,7 @@ import type { CapitalTruthHealth, CommandCenterSnapshot, ControlPatch, EngineSna
 import { DEMO_SNAPSHOT } from "./demoSeed";
 import { getCanonicalSystemSnapshot } from "../api/canonical";
 import type { CanonicalSystemSnapshot } from "../domain/canonical";
-import { apiGet, deployInfo, launchState, fetchWealthGoal } from "../api/client";
+import { apiGet, deployInfo, launchState, fetchWealthGoal, type JsonObject } from "../api/client";
 import {
   canonicalCapitalExplain,
   canonicalCommandCenterAuditTail,
