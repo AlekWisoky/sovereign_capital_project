@@ -1118,11 +1118,16 @@ test("Gate 4 primary screens share operator presentation without changing their 
     assert.match(source, /OperatorScreenHeader/, `${path} must use the shared operator header`);
   }
   const header = readFileSync("src/components/v2/OperatorPrimitives.tsx", "utf8");
+  const opportunities = readFileSync("src/screens/CanonicalOpportunitiesScreen.tsx", "utf8");
   assert.match(header, /props\.freshness/);
   assert.match(header, /props\.loading/);
   assert.match(header, /props\.error/);
   assert.match(header, /READ FAILED/);
   assert.match(header, /SYNCING/);
+  assert.match(header, /sanitizeDiagnosticText\(props\.error\)/);
+  assert.match(header, /accessibilityRole="alert"/);
+  assert.match(opportunities, /\$\$\{opp\.expectedGrossProfitUsd\.toFixed\(2\)\}/);
+  assert.match(opportunities, /\$\$\{opp\.expectedNetProfitUsd\.toFixed\(2\)\}/);
 });
 
 test("canonical Activity never displays realized PnL before settlement verification", () => {
