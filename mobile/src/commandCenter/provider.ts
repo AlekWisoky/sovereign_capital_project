@@ -313,12 +313,14 @@ export function createBackendCommandCenterProvider(baseUrl: string, adminKey?: s
         }
         let wealthGoal = snap.wealthGoal;
         try {
-          if (!wealthGoal || !wealthGoal.explanation) {
+          if (!wealthGoal?.explanation) {
             const wg = (await fetchWealthGoal(baseUrl, adminKey)) as any;
             if (wg?.ok && wg?.state) {
-              wealthGoal = wg.state;
-              wealthGoal.explanation = wg.explanation;
-              wealthGoal.history = wg.history;
+              wealthGoal = {
+                ...(wg.state as NonNullable<typeof wealthGoal>),
+                explanation: wg.explanation,
+                history: wg.history,
+              };
             }
           }
         } catch {
@@ -503,12 +505,6 @@ export function createBackendCommandCenterProvider(baseUrl: string, adminKey?: s
           executionAdvisoryReasonCode,
           executionAdvisoryReasonCodes,
           executionAdvisoryNextAction,
-          executionAdvisoryActive,
-          executionAdvisorySeverity,
-          executionAdvisoryClass,
-          executionAdvisoryReasonCode,
-          executionAdvisoryReasonCodes,
-          executionAdvisoryNextAction,
         });
         const pausedReason = mergedBase.pausedReason || (holdLine ? `Hold is active because ${holdLine}.` : '');
         return {
@@ -565,7 +561,12 @@ export function createBackendCommandCenterProvider(baseUrl: string, adminKey?: s
       return getCanonicalSystemSnapshot(baseUrl, adminKey, currentFundSummaryRaw);
     },
     setControls: async (patch: ControlPatch, reason: string) => {
-      return await canonicalCommandCenterControl(baseUrl, patch as any, reason, adminKey);
+      if (!adminKey?.trim()) return { ok: false, error: 'admin_key_required' };
+      const result = await canonicalCommandCenterControl(baseUrl, patch as unknown as JsonObject, reason, adminKey);
+      return {
+        ok: result.ok === true,
+        error: typeof result.error === 'string' ? result.error : undefined,
+      };
     },
     explain: async () => {
       try {
@@ -575,7 +576,8 @@ export function createBackendCommandCenterProvider(baseUrl: string, adminKey?: s
       }
     },
     auditTail: async (limit: number) => {
-      return await canonicalCommandCenterAuditTail(baseUrl, limit, adminKey);
+      const result = await canonicalCommandCenterAuditTail(baseUrl, limit, adminKey);
+      return { ok: result.ok === true, items: result.items ?? [] };
     },
   };
 }
