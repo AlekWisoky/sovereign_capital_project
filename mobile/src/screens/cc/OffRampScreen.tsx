@@ -447,7 +447,7 @@ export function OffRampScreen() {
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
-      <TopStatusBar title="Off-Ramp" subtitle="Convert to stable → withdraw with deterministic quoting" rightTag={rightTag} live={state.role === "operator"} />
+      <TopStatusBar title="Off-Ramp" subtitle="Convert to stable → withdraw with deterministic quoting" rightTag={rightTag} live={backendReachable} />
 
       <View style={{ height: theme.spacing.md }} />
       <SurfaceCard glow="none">
