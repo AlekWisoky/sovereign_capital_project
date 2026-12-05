@@ -24,11 +24,11 @@ export function CanonicalDecisionDetailScreen() {
     setLoading(true);
     setError('');
     setDetail(null);
-    void getCanonicalDecisionLifecycle(
-      state.baseUrl,
-      route.params.decisionId,
-      state.role === 'operator' ? state.adminKey : undefined,
-    ).then((value) => {
+    void getCanonicalDecisionLifecycle({
+      baseUrl: state.baseUrl,
+      decisionId: route.params.decisionId,
+      adminKey: state.role === 'operator' ? state.adminKey : undefined,
+    }).then((value) => {
       if (active) setDetail(value);
     }).catch((value: unknown) => {
       if (active) setError(value instanceof Error ? value.message : String(value));
