@@ -49,6 +49,7 @@ export function CanonicalOmarScreen() {
     useCallback(() => {
       let active = true;
       if (!baseUrl) {
+        setDigestLoading(false);
         setDigestError('backend_url_not_configured');
         return () => { active = false; };
       }
@@ -98,6 +99,7 @@ export function CanonicalOmarScreen() {
         <View style={{ marginTop: 8 }}>
           {digestLoading ? <StatusBadge tone="pending" label="REFRESHING DIGEST" /> : null}
           {digest?.ok === true ? <StatusBadge tone="confirmed" label="BACKEND DIGEST AVAILABLE" /> : null}
+          {digest && digest.ok !== true ? <StatusBadge tone="unavailable" label="DIGEST UNAVAILABLE" /> : null}
           {!digest && !digestLoading ? <StatusBadge tone="unavailable" label="DIGEST UNAVAILABLE" /> : null}
         </View>
         {digestError ? <Text style={{ color: theme.colors.warn, marginTop: 8 }}>Refresh issue: {digestError}. Any prior digest is retained and is not represented as fresh.</Text> : null}
