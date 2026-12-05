@@ -3,6 +3,7 @@ import { View, Text } from "react-native";
 import { useTheme } from "../../utils/useTheme";
 import type { DataFreshness } from "../../domain/canonical";
 import { TopStatusBar } from "../cc/TopStatusBar";
+import { sanitizeDiagnosticText } from "../../api/diagnosticSanitizer";
 
 type StatusTone = "fresh" | "degraded" | "stale" | "unavailable" | "blocked" | "pending" | "confirmed" | "settled" | "neutral";
 
@@ -61,6 +62,7 @@ export function OperatorScreenHeader(props: {
   const freshnessLabel = freshness ? freshness.toUpperCase() : "NOT REPORTED";
   const requestLabel = props.error ? "READ FAILED" : props.loading ? "SYNCING…" : "READ COMPLETE";
   const requestColor = props.error ? theme.colors.danger : props.loading ? theme.colors.textFaint : theme.colors.neutral;
+  const safeError = sanitizeDiagnosticText(props.error);
 
   return (
     <View>
@@ -71,6 +73,7 @@ export function OperatorScreenHeader(props: {
           <Text style={{ color: requestColor, ...theme.typography.mono }}>{requestLabel}</Text>
         </View>
         {props.countLabel ? <Text style={{ color: theme.colors.textMuted, marginTop: theme.spacing.xs, ...theme.typography.body }}>{props.countLabel}</Text> : null}
+        {safeError ? <Text accessibilityRole="alert" style={{ color: theme.colors.danger, marginTop: theme.spacing.xs, ...theme.typography.mono }}>{safeError}</Text> : null}
       </View>
     </View>
   );
