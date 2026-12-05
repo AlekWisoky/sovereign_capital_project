@@ -28,7 +28,9 @@ function blockspaceStatus(blockspace: any): string {
 }
 
 function formatObservedAt(timestamp?: number): string {
-  if (!timestamp || typeof timestamp !== "number" || !Number.isFinite(timestamp)) return "Unavailable";
+  if (typeof timestamp !== "number") return "Unavailable";
+  if (!Number.isFinite(timestamp)) return "Unavailable";
+  if (timestamp === 0) return "Unavailable";
   return new Date(timestamp).toLocaleString();
 }
 
