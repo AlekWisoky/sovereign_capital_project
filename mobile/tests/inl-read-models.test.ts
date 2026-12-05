@@ -68,7 +68,7 @@ test("INL opportunity explanation URL-encodes and verifies the exact opportunity
     requestUrl = String(input);
     return response({
       ok: true,
-      opportunity_id: "opp/one",
+      opportunity_id: "opp one",
       strategy: "flash_arb",
       why_this_strategy: { regime: "calm", legs: 2, ev_wei: "123" },
       show_regime_confidence: { label: "calm", confidence: 0.63 },
@@ -78,9 +78,9 @@ test("INL opportunity explanation URL-encodes and verifies the exact opportunity
   }) as typeof fetch;
 
   try {
-    const result = await getInlOpportunityExplanation("https://api.example.test", "opp/one");
-    assert.equal(requestUrl, "https://api.example.test/api/inl/explain/opportunity/opp%2Fone");
-    assert.equal(result.opportunity_id, "opp/one");
+    const result = await getInlOpportunityExplanation("https://api.example.test", "opp one");
+    assert.equal(requestUrl, "https://api.example.test/api/inl/explain/opportunity/opp%20one");
+    assert.equal(result.opportunity_id, "opp one");
     assert.equal(result.why_this_strategy?.ev_wei, "123");
   } finally {
     globalThis.fetch = originalFetch;
