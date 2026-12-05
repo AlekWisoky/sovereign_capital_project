@@ -149,7 +149,7 @@ export function CanonicalOpportunitiesScreen() {
               </Text>
             ) : null}
             {inlExplanation?.opportunity_id === opp.id ? <InlExplanationPanel explanation={inlExplanation} theme={theme} /> : null}
-            </SurfaceCard>
+          </SurfaceCard>
         </View>
       ))}
     </ScrollView>
