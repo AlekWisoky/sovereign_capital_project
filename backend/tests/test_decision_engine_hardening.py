@@ -482,3 +482,44 @@ def test_decision_engine_coerces_stringified_capital_budgets_fail_closed(tmp_pat
 
     assert decision.action == "trade"
     assert decision.opp_id == "fit"
+
+
+def test_decision_engine_passes_canonical_identity_to_xai_build(monkeypatch, tmp_path):
+    import victor_ai_bot.decision_engine as decision_module
+    from victor_ai_bot.decision_engine import DecisionEngine
+
+    captured = {}
+
+    class _Audit:
+        def log(self, explanation):
+            captured["logged_id"] = explanation.decision_id
+
+    class _Xai:
+        audit = _Audit()
+
+        def build(self, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(decision_id=kwargs["decision_id"])
+
+    monkeypatch.setattr(decision_module, "xai_engine", lambda **kwargs: _Xai())
+    monkeypatch.setattr(
+        decision_module,
+        "reliability_tracker",
+        lambda **kwargs: SimpleNamespace(observe=lambda **kw: None),
+    )
+    engine = DecisionEngine(chain_name="base", data_dir=str(tmp_path), brain_mode="auto")
+    engine.on_trade_result(
+        route_id="route-1",
+        rl_state="",
+        rl_action_index=-1,
+        amount_in_wei=100,
+        expected_after_costs_wei=10,
+        realized_after_gas_wei=9,
+        ok=True,
+        tx_hash="0xabc",
+        extra={"canonical_decision_id": "decision_canonical_2"},
+    )
+
+    assert captured["decision_id"] == "decision_canonical_2"
+    assert captured["logged_id"] == "decision_canonical_2"
+
