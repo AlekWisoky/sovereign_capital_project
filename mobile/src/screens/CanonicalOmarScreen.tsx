@@ -32,6 +32,7 @@ export function CanonicalOmarScreen() {
   const cc = useCommandCenter();
   const store = useStore();
   const [digest, setDigest] = useState<InlDailyDigestResponse | null>(null);
+  const [digestBaseUrl, setDigestBaseUrl] = useState<string | null>(null);
   const [digestLoading, setDigestLoading] = useState(false);
   const [digestError, setDigestError] = useState<string | null>(null);
   const feed = {
@@ -57,7 +58,10 @@ export function CanonicalOmarScreen() {
       setDigestError(null);
       void canonicalInlDailyDigest(baseUrl, adminKey)
         .then((response) => {
-          if (active) setDigest(response);
+          if (active) {
+            setDigest(response);
+            setDigestBaseUrl(baseUrl);
+          }
         })
         .catch((error: unknown) => {
           if (active) setDigestError(safeError(error));
@@ -69,9 +73,10 @@ export function CanonicalOmarScreen() {
     }, [baseUrl, adminKey]),
   );
 
-  const pnl = record(digest?.pnl);
-  const behavior = record(digest?.behaveagent);
-  const blockspace = record(digest?.blockspace);
+  const visibleDigest = digestBaseUrl === baseUrl ? digest : null;
+  const pnl = record(visibleDigest?.pnl);
+  const behavior = record(visibleDigest?.behaveagent);
+  const blockspace = record(visibleDigest?.blockspace);
   const blockspaceSummary = record(blockspace.summary);
 
   return (
@@ -98,12 +103,12 @@ export function CanonicalOmarScreen() {
         <SectionHeading title="INL daily digest" detail="READ ONLY · CANONICAL PROJECTION" />
         <View style={{ marginTop: 8 }}>
           {digestLoading ? <StatusBadge tone="pending" label="REFRESHING DIGEST" /> : null}
-          {digest?.ok === true ? <StatusBadge tone="confirmed" label="BACKEND DIGEST AVAILABLE" /> : null}
-          {digest && digest.ok !== true ? <StatusBadge tone="unavailable" label="DIGEST UNAVAILABLE" /> : null}
-          {!digest && !digestLoading ? <StatusBadge tone="unavailable" label="DIGEST UNAVAILABLE" /> : null}
+          {visibleDigest?.ok === true ? <StatusBadge tone="confirmed" label="BACKEND DIGEST AVAILABLE" /> : null}
+          {visibleDigest && visibleDigest.ok !== true ? <StatusBadge tone="unavailable" label="DIGEST UNAVAILABLE" /> : null}
+          {!visibleDigest && !digestLoading ? <StatusBadge tone="unavailable" label="DIGEST UNAVAILABLE" /> : null}
         </View>
         {digestError ? <Text style={{ color: theme.colors.warn, marginTop: 8 }}>Refresh issue: {digestError}. Any prior digest is retained and is not represented as fresh.</Text> : null}
-        {digest ? (
+        {visibleDigest ? (
           <>
             <DigestField label="P&L sample window" value={displayValue(pnl.window)} theme={theme} />
             <DigestField label="Behavior-agent enabled" value={displayValue(behavior.enabled)} theme={theme} />
@@ -112,7 +117,7 @@ export function CanonicalOmarScreen() {
             <DigestField label="Blockspace lane" value={displayValue(blockspace.lane)} theme={theme} />
             <DigestField label="Competition pressure · raw" value={displayValue(blockspaceSummary.competition_pressure)} theme={theme} />
             <Text style={{ color: theme.colors.textFaint, marginTop: 10, ...theme.typography.mono }}>
-              {digest.summaryContract?.truthFamily ?? 'truth family unavailable'} · {digest.summaryContract?.readModel ?? 'read model unavailable'}
+              {visibleDigest.summaryContract?.truthFamily ?? 'truth family unavailable'} · {visibleDigest.summaryContract?.readModel ?? 'read model unavailable'}
             </Text>
           </>
         ) : (
