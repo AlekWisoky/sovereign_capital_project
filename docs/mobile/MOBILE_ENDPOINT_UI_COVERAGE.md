@@ -24,7 +24,7 @@ Status meanings:
 | `/api/admin/state` | GET `/api/admin/state` | `adminState()` | Dash/admin screen on entry | Integrated, specialized read |
 | `/api/comma` | No such route; actual canonical read is GET `/api/commandcenter/snapshot` | `canonicalCommandCenterSnapshot()` | Shared CommandCenterProvider and Home/primary screens | Path corrected; integrated |
 | `/api/commandcenter/control` | POST `/api/commandcenter/control` | `canonicalCommandCenterControl()` | Existing operator settings/control surface | Guarded command |
-| `/api/commandcenter/audit/tail` | GET `/api/commandcenter/audit/tail` | `canonicalCommandCenterAuditTail()` | Shared provider; canonical audit data | Integrated |
+| `/api/commandcenter/audit/tail` | GET `/api/commandcenter/audit/tail` | `canonicalCommandCenterAuditTail()` exposed by `CommandCenterProvider.auditTail()` | No current screen consumer | Adapter/provider only |
 | `/api/opportunities` | No such route; actual discovery read is GET `/api/spread/opportunities` | `canonicalSpreadOpportunities()` and canonical snapshot adapter | Opportunities screen | Path corrected; integrated |
 | `/api/opportunities/simulate` | POST `/api/opportunities/simulate` | `simulateOpportunity()` | Legacy Tracker workflow | Guarded command |
 | `/api/opportunities/trade` | POST `/api/opportunities/trade` | `tradeOpportunity()` | Legacy Tracker workflow | Guarded command |
@@ -34,7 +34,7 @@ Status meanings:
 | Requested endpoint | Actual backend method/path | Mobile adapter | Current UI consumer | Status |
 |---|---|---|---|---|
 | `/api/fund/summary` | GET `/api/fund/summary` | `canonicalFundSummary()` | Shared provider, Capital | Integrated |
-| `/api/system/capital/explain` | GET `/api/system/capital/explain` | `canonicalCapitalExplain()` | No current screen consumer | Adapter only |
+| `/api/system/capital/explain` | GET `/api/system/capital/explain` (provider falls back to GET `/api/commandcenter/explain`) | `CommandCenterProvider.explain()` currently uses raw `apiGet`; typed `canonicalCapitalExplain()` is unused | Governance Rules via `cc.explain()` | Integrated through legacy fallback; canonical typed-adapter consolidation remains |
 | `/api/treasury/state` | GET `/api/treasury/state` | `treasuryState()` | Capital | Integrated |
 | `/api/treasury/goal` | GET and POST `/api/treasury/goal` | `fetchTreasuryGoal()`, `setTreasuryGoal()` | Capital goal surface | Partial; mutation path requires guarded-flow audit |
 | `/api/pnl/summary` | GET `/api/pnl/summary` | `pnlSummary()` | Capital/Dash specialized read | Integrated |
