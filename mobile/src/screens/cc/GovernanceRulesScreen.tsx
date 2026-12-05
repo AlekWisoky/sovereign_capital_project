@@ -14,6 +14,7 @@ import type { ControlPatch } from "../../commandCenter/types";
 import { useStore } from "../../state/store";
 import { exportRftEpisodes } from "../../api/client";
 import { getRftEpisodeSample, getRftReplayBundle, verifyRftReplayBundle, type RftEpisode, type RftReplayBundle, type RftReplayVerification } from "../../api/rft";
+import { sanitizeDiagnosticText } from "../../api/diagnosticSanitizer";
 
 type PendingToggle = { title: string; body: string; patch: ControlPatch; tone?: "neutral" | "danger" };
 
@@ -72,7 +73,7 @@ export function GovernanceRulesScreen() {
       }
     } catch (error) {
       if (token === rftSampleRequest.current) {
-        setRftError(error instanceof Error ? error.message.slice(0, 120) : "rft_episode_sample_unavailable");
+        setRftError(error instanceof Error ? (sanitizeDiagnosticText(error.message) ?? "rft_episode_sample_unavailable").slice(0, 120) : "rft_episode_sample_unavailable");
       }
     } finally {
       if (token === rftSampleRequest.current) setRftLoading(false);
@@ -107,7 +108,7 @@ export function GovernanceRulesScreen() {
       }
     } catch (error) {
       if (token === rftReplayRequest.current) {
-        setReplayError(error instanceof Error ? error.message.slice(0, 120) : "rft_replay_bundle_unavailable");
+        setReplayError(error instanceof Error ? (sanitizeDiagnosticText(error.message) ?? "rft_replay_bundle_unavailable").slice(0, 120) : "rft_replay_bundle_unavailable");
       }
     } finally {
       if (token === rftReplayRequest.current) setReplayLoading(false);
@@ -128,7 +129,7 @@ export function GovernanceRulesScreen() {
       if (token === rftReplayRequest.current) setVerification(result);
     } catch (error) {
       if (token === rftReplayRequest.current) {
-        setVerificationError(error instanceof Error ? error.message.slice(0, 120) : "rft_replay_verification_unavailable");
+        setVerificationError(error instanceof Error ? (sanitizeDiagnosticText(error.message) ?? "rft_replay_verification_unavailable").slice(0, 120) : "rft_replay_verification_unavailable");
       }
     } finally {
       if (token === rftReplayRequest.current) setVerificationLoading(false);
