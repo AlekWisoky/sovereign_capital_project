@@ -4,6 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../utils/layout';
 import { SurfaceCard } from '../components/v2/SurfaceCard';
+import { OperatorScreenHeader, SectionHeading, StatusBadge } from '../components/v2/OperatorPrimitives';
 import { useCommandCenter } from '../commandCenter/useCommandCenter';
 
 export function CanonicalOpportunitiesScreen() {
@@ -29,16 +30,11 @@ export function CanonicalOpportunitiesScreen() {
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
-      <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Opportunities</Text>
-      <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>Market opportunity → canonical decision → admission. This surface is read-only.</Text>
-      <View style={{ marginTop: 12, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
-        <Text style={{ color: theme.colors.text, fontWeight: '900' }}>{feed.freshness.toUpperCase()}</Text>
-        <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{feed.error || `${opportunities.length} opportunities from backend truth`}</Text>
-      </View>
-
+      <OperatorScreenHeader title="Opportunities" subtitle="Market opportunity → canonical decision → admission. Read-only canonical projection." sourceTag="CANONICAL READ MODEL" freshness={feed.freshness} loading={feed.loading} error={feed.error} countLabel={opportunities.length + " opportunities returned"} />
       <View style={{ height: theme.spacing.md }} />
+
       <SurfaceCard glow="none">
-        <Text style={{ color: theme.colors.text, fontWeight: '900', fontSize: 17 }}>Alpha marketplace</Text>
+        <SectionHeading title="Alpha marketplace" detail="PREVIEW · READ ONLY" />
         <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>
           {marketplaceStatus}
         </Text>
@@ -59,18 +55,35 @@ export function CanonicalOpportunitiesScreen() {
         </SurfaceCard>
       ) : opportunities.map((opp, index) => (
         <View key={opp.id ?? opp.routeId ?? String(index)} style={{ marginBottom: theme.spacing.md }}>
-          <SurfaceCard glow={opp.blocked ? 'none' : 'cyan'}>
+          <SurfaceCard glow="none">
             <Text style={{ color: theme.colors.text, fontWeight: '900', fontSize: 17 }}>{opp.title ?? opp.family ?? 'Opportunity'}</Text>
             <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{opp.strategyFamily ?? opp.family ?? 'unknown family'} · {opp.routeId ?? 'route unavailable'}</Text>
+            {opp.route?.legs?.length ? (
+              <View style={{ marginTop: 10, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
+                <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>ROUTE EVIDENCE · {opp.route.legs.length} LEG(S)</Text>
+                {opp.route.legs.map((leg, legIndex) => (
+                  <Text key={String(leg.venue ?? leg.dex ?? leg.pool ?? legIndex)} style={{ color: theme.colors.textMuted, marginTop: 5, ...theme.typography.body }}>
+                    {leg.venue ?? leg.dex ?? leg.pool ?? "Venue unavailable"} · {leg.tokenIn ?? "?"} → {leg.tokenOut ?? "?"}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+            {opp.simulationEvidence?.simulationId ? (
+              <Text style={{ color: theme.colors.textFaint, marginTop: 8, ...theme.typography.mono }}>
+                SIMULATION · {opp.simulationEvidence.simulationId}{opp.simulationEvidence.forkBlock == null ? "" : " · fork " + opp.simulationEvidence.forkBlock}
+              </Text>
+            ) : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+              <Metric label="Expected gross" value={opp.expectedGrossProfitUsd == null ? '—' : `$${opp.expectedGrossProfitUsd.toFixed(2)}`} theme={theme} />
               <Metric label="Expected net" value={opp.expectedNetProfitUsd == null ? '—' : `$${opp.expectedNetProfitUsd.toFixed(2)}`} theme={theme} />
               <Metric label="ROI" value={opp.expectedRoiPct == null ? '—' : `${opp.expectedRoiPct.toFixed(2)}%`} theme={theme} />
               <Metric label="Confidence" value={opp.confidence == null ? '—' : `${(opp.confidence * 100).toFixed(0)}%`} theme={theme} />
               <Metric label="Required capital" value={opp.requiredCapitalUsd == null ? '—' : `$${opp.requiredCapitalUsd.toLocaleString()}`} theme={theme} />
             </View>
-            <Text style={{ color: opp.blocked ? theme.colors.danger : theme.colors.textMuted, marginTop: 12, fontWeight: '800' }}>
-              {opp.blocked ? `BLOCKED${opp.reasonCodes?.length ? ` · ${opp.reasonCodes.join(', ')}` : ''}` : opp.admitted ? 'ADMITTED' : 'AWAITING CANONICAL ADMISSION'}
-            </Text>
+            <View style={{ marginTop: 12 }}>
+              <StatusBadge tone={opp.blocked ? "blocked" : opp.admitted ? "confirmed" : "pending"} label={opp.blocked ? "BLOCKED" : opp.admitted ? "ADMITTED" : "AWAITING CANONICAL ADMISSION"} />
+              {opp.blocked && opp.reasonCodes?.length ? <Text style={{ color: theme.colors.danger, marginTop: 5 }}>{opp.reasonCodes.join(", ")}</Text> : null}
+            </View>
             {opp.decisionId ? (
               <TouchableOpacity
                 onPress={() => navigation.getParent()?.navigate('DecisionDetail', { decisionId: opp.decisionId })}
