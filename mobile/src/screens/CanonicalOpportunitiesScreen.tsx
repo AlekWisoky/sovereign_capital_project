@@ -159,6 +159,7 @@ function InlExplanationPanel({ explanation, theme }: { explanation: InlOpportuni
       <SectionHeading title="INL opportunity explanation" detail="ADVISORY ONLY" />
       <Field label="Strategy" value={explanation.strategy} theme={theme} />
       <Field label="Regime" value={strategy?.regime} theme={theme} />
+      <Field label="Regime confidence label" value={confidence?.label} theme={theme} />
       <Field label="Regime confidence · raw" value={confidence?.confidence == null ? undefined : String(confidence.confidence)} theme={theme} />
       <Field label="Margin ratio · raw" value={strategy?.margin_ratio == null ? undefined : String(strategy.margin_ratio)} theme={theme} />
       <Field label="Success probability · raw" value={strategy?.p_success == null ? undefined : String(strategy.p_success)} theme={theme} />
@@ -167,7 +168,8 @@ function InlExplanationPanel({ explanation, theme }: { explanation: InlOpportuni
       <Field label="Route legs" value={strategy?.legs == null ? undefined : String(strategy.legs)} theme={theme} />
       <Field label="MEV risk · raw" value={risk?.mev_risk == null ? undefined : String(risk.mev_risk)} theme={theme} />
       <Field label="Gas mode" value={risk?.gas_mode} theme={theme} />
-      <Field label="Intent ID" value={explanation.intent_id} theme={theme} />
+      <Field label="Safety evidence fields" value={risk?.safety ? String(Object.keys(risk.safety).length) : undefined} theme={theme} />
+      <Field label="Intent ID" value={explanation.intent_id || undefined} theme={theme} />
       <Text style={{ color: theme.colors.textFaint, marginTop: 8 }}>INL is recommendation and explanation only. This response does not admit, size, authorize, execute, settle, or promote the opportunity.</Text>
     </View>
   );
