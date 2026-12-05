@@ -233,7 +233,7 @@ function learningState(value?: boolean): LifecycleStageState {
   return value ? 'recorded' : 'unverified';
 }
 
-function createStages(context: LifecycleContext, values: LifecycleValues): CanonicalLifecycleStage[] {
+function createStages(context: LifecycleContext, values: LifecycleValues, decisionId: string): CanonicalLifecycleStage[] {
   const opportunityDetail = values.routeId ? `Route ${values.routeId}` : undefined;
   const receiptIdentity = values.receiptId ?? values.txHash;
   const receiptDetail = values.txHash ? `Transaction ${values.txHash}` : undefined;
@@ -249,7 +249,7 @@ function createStages(context: LifecycleContext, values: LifecycleValues): Canon
 
   return [
     stage('opportunity', 'Opportunity', identityState(values.opportunityId), values.opportunityId, opportunityDetail),
-    stage('decision', 'Decision', identityState(context.decisionMatched ? 'present' : undefined), context.decisionMatched ? values.action : undefined, undefined, undefined, values.decisionObservedAtMs),
+    stage('decision', 'Decision', identityState(context.decisionMatched ? decisionId : undefined), context.decisionMatched ? decisionId : undefined, values.action, undefined, values.decisionObservedAtMs),
     stage('governance', 'Governance', booleanState(values.governanceAllowed)),
     stage('admission', 'Admission', booleanState(values.admissionAllowed), undefined, undefined, values.admissionReasons),
     stage('sizing', 'Sizing', identityState(values.sizingId), values.sizingId),
@@ -295,7 +295,7 @@ export async function getCanonicalDecisionLifecycle(
     realizedNetUsd: values.realizedNetUsd,
     expectationErrorUsd: values.expectationErrorUsd,
     settlementVerified: values.settlementVerified,
-    stages: createStages(context, values),
+    stages: createStages(context, values, decisionId),
     sourceStatus: sourceStatus(read, context),
     sourceErrors: read.error ? [`decision_detail: ${read.error}`] : [],
   };
