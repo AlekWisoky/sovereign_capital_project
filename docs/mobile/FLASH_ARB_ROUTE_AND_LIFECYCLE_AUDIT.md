@@ -113,3 +113,5 @@ Still requiring separate work or explicit operator approval:
 - full accessibility review and native build validation.
 
 No new mutation, execution, settlement, governance, wallet-signing or live-authority capability is enabled by this tranche.
+
+The XAI audit record now carries the same canonical `decision_id` created at the decision boundary. Receipt processing propagates the identity from the pending execution lineage into the XAI record; the XAI engine no longer substitutes a generated UUID. The bounded recent XAI audit cache is restored from its JSONL append-only file after process restart. If an audit item is absent, the exact canonical settlement projection can still be returned independently.
