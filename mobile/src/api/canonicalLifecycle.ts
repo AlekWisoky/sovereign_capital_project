@@ -87,13 +87,19 @@ function record(value: unknown): UnknownRecord {
 }
 
 function first(...values: unknown[]): unknown {
-  return values.find((value) => value !== undefined && value !== null && value !== '');
+  for (const value of values) {
+    if (value === undefined) continue;
+    if (value === null) continue;
+    if (value === '') continue;
+    return value;
+  }
+  return undefined;
 }
 
 function text(value: unknown): string | undefined {
-  if (typeof value !== 'string' && typeof value !== 'number') return undefined;
-  const normalized = String(value).trim();
-  return normalized || undefined;
+  if (typeof value === 'string') return value.trim() || undefined;
+  if (typeof value === 'number') return String(value);
+  return undefined;
 }
 
 function number(value: unknown): number | undefined {
@@ -128,7 +134,8 @@ async function readDecision(request: CanonicalDecisionLifecycleRequest): Promise
 function readDecisionItem(input: { payload: UnknownRecord; decisionId: string }): { decision: UnknownRecord; matched: boolean } {
   const item = record(input.payload.item);
   const itemId = text(item.decision_id ?? item.decisionId);
-  if (!itemId || itemId !== input.decisionId) return { decision: {}, matched: false };
+  if (!itemId) return { decision: {}, matched: false };
+  if (itemId !== input.decisionId) return { decision: {}, matched: false };
   return { decision: item, matched: true };
 }
 
@@ -180,10 +187,8 @@ function timestampMs(input: { value: unknown; multiplier: number }): number | un
 }
 
 function createValues(context: LifecycleContext): LifecycleValues {
-  let settlementVerified = false;
-  if (context.settlementMatched && boolean(context.settlement.settlement_verified) === true) {
-    settlementVerified = true;
-  }
+  const verifiedFlag = boolean(context.settlement.settlement_verified);
+  const settlementVerified = context.settlementMatched ? verifiedFlag === true : false;
 
   const read = (keys: string[]) => readField({ context, keys });
   const expectedNetUsd = context.settlementMatched ? number(context.settlement.expected_net_usd) : undefined;
@@ -292,8 +297,14 @@ function economicsStage(values: LifecycleValues): CanonicalLifecycleStage {
   return { key: 'economics', label: 'Realized economics', state: values.settlementVerified ? 'verified' : 'unavailable', detail };
 }
 
+function hasVerifiedExpectationError(values: LifecycleValues): boolean {
+  if (!values.settlementVerified) return false;
+  if (values.expectationErrorUsd === undefined) return false;
+  return true;
+}
+
 function expectationErrorStage(values: LifecycleValues): CanonicalLifecycleStage {
-  const verified = values.settlementVerified && values.expectationErrorUsd !== undefined;
+  const verified = hasVerifiedExpectationError(values);
   const detail = values.expectationErrorUsd === undefined
     ? 'Unavailable until verified settlement evidence supplies the value'
     : `Expected-versus-realized error USD ${values.expectationErrorUsd}`;
