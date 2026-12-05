@@ -149,7 +149,7 @@ export function OffRampScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.baseUrl]);
 
-  const rightTag = `${state.role === "operator" ? (session.locked ? "LOCKED" : session.armed ? "ARMED" : "SAFE") : "READ"} · ${withdrawMode.toUpperCase()}`;
+  const rightTag = `${state.role === "operator" ? (session.locked ? "LOCKED" : session.armed ? "LOCAL CONFIRMATION ON" : "LOCAL CONFIRMATION OFF") : "READ"} · ${withdrawMode.toUpperCase()}`;
 
   async function doQuote() {
     if (!operator) {
@@ -222,7 +222,7 @@ export function OffRampScreen() {
       return;
     }
     if (!session.armed) {
-      setStatus("Not ARMED.");
+      setStatus("Local session confirmation is off.");
       return;
     }
     if (!quote?.ok) {
@@ -833,7 +833,7 @@ export function OffRampScreen() {
       <ConfirmDialog
         visible={confirmConvertExec}
         title="Execute Convert+Withdraw"
-        body="This will ask the backend to execute a live transaction only if withdraw_mode=backend. The result may be pending, sent, receipt unavailable, or confirmed rather than immediately completed. Requires ARMED session. A reason will be recorded in the audit log."
+        body="This will ask the backend to execute a live transaction only if withdraw_mode=backend. The result may be pending, sent, receipt unavailable, or confirmed rather than immediately completed. Requires local session confirmation; backend withdrawal authority is checked independently. A reason will be recorded in the audit log."
         confirmText="Continue"
         cancelText="Cancel"
         onCancel={() => setConfirmConvertExec(false)}

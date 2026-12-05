@@ -61,7 +61,7 @@ export function LoginScreen() {
       <SurfaceCard glow="cyan">
         <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Session</Text>
         <Text style={{ color: theme.colors.textMuted, marginTop: 6, ...theme.typography.body }}>
-          Operator mode requires an explicit unlock each app launch. Trading controls remain disabled until ARMED.
+          Operator mode requires an explicit unlock each app launch. A local session flag is not backend authorization; execution and withdrawals remain blocked unless backend authority and mutation guards explicitly permit them.
         </Text>
 
         <View style={{ marginTop: theme.spacing.lg }}>
