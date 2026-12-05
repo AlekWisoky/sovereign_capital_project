@@ -59,7 +59,7 @@ export function CanonicalDecisionDetailScreen() {
           <View style={{ height: theme.spacing.md }} />
           <SurfaceCard glow="none">
             <SectionHeading title="Lifecycle progression" detail="BACKEND EVIDENCE ONLY" />
-            <Text style={{ color: theme.colors.textFaint, marginTop: 5 }}>Opportunity → Decision → Governance → Admission → Sizing → Execution → Receipt → Settlement → Economics → OMAR → Attribution</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5 }}>Opportunity → Decision → Governance → Admission → Sizing → Execution → Receipt → Settlement → Realized economics → Expectation error → OMAR → Attribution</Text>
             {detail.stages.map((item) => <LifecycleStageRow key={item.key} item={item} theme={theme} />)}
           </SurfaceCard>
 
