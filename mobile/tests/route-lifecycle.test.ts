@@ -130,6 +130,7 @@ test('lifecycle consumes the existing XAI detail endpoint and its exact canonica
     assert.equal(detail.stages.find((item) => item.key === 'sizing')?.identity, 'size-1');
     assert.equal(detail.stages.find((item) => item.key === 'execution')?.identity, 'exec-1');
     assert.equal(detail.stages.find((item) => item.key === 'settlement')?.state, 'verified');
+    assert.equal(detail.stages.find((item) => item.key === 'expectation_error')?.state, 'verified');
     assert.equal(detail.stages.find((item) => item.key === 'learning')?.state, 'recorded');
   } finally {
     restore();
