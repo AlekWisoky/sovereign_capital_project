@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 from victor_ai_bot.runtime_services.auxiliary_state_service import AuxiliaryStateService
 from victor_ai_bot.runtime_services.replay_service import ReplayService
+from victor_ai_bot.aqe.spread.types import OpportunityType, SpreadOpportunity
 
 
 class _FeatureBus:
@@ -121,6 +122,67 @@ def test_auxiliary_state_service_handles_optional_operator_surfaces():
     assert svc.internal_prime_state(runtime)["loanCount"] == 1
     assert svc.cio_summary_state(runtime)["nav"] == 100
     assert svc.doctrine_state(runtime)["optimizationObjectives"]
+
+
+
+def test_spread_opportunities_serializes_real_dataclass_and_counts_only_published_rows():
+    runtime = _Runtime()
+    runtime._spread_opps = [
+        SpreadOpportunity(
+            opp_id="spotspot:ETH:venue-a:venue-b",
+            opp_type=OpportunityType.SPOT_SPOT,
+            buy_venue="venue-a",
+            sell_venue="venue-b",
+            symbol="ETH",
+            spread=0.0125,
+            volume=250.0,
+            fees_usd=1.25,
+            profit_usd=1.875,
+            alpha=0.0075,
+            meta={"source": "unit-test"},
+        ),
+        _BadSpreadItem(),
+    ]
+
+    payload = AuxiliaryStateService().spread_opportunities(runtime)
+
+    assert payload["count"] == 1
+    assert payload["opps"] == [{
+        "opp_id": "spotspot:ETH:venue-a:venue-b",
+        "opp_type": "spot_spot",
+        "buy_venue": "venue-a",
+        "sell_venue": "venue-b",
+        "symbol": "ETH",
+        "spread": 0.0125,
+        "volume": 250.0,
+        "fees_usd": 1.25,
+        "slippage_usd": 0.0,
+        "transfer_usd": 0.0,
+        "gas_usd": 0.0,
+        "vol_risk_usd": 0.0,
+        "profit_usd": 1.875,
+        "alpha": 0.0075,
+        "meta": {"source": "unit-test"},
+    }]
+    assert payload["last"] == {"edge": 3}
+
+
+def test_spread_opportunity_serialization_does_not_expose_mutable_meta_reference():
+    opportunity = SpreadOpportunity(
+        opp_id="spotspot:ETH:a:b",
+        opp_type=OpportunityType.SPOT_SPOT,
+        buy_venue="a",
+        sell_venue="b",
+        symbol="ETH",
+        spread=0.01,
+        volume=100.0,
+        meta={"source": "unit-test"},
+    )
+
+    serialized = opportunity.as_dict()
+    serialized["meta"]["source"] = "mutated"
+
+    assert opportunity.meta["source"] == "unit-test"
 
 
 def test_replay_service_extracts_wealth_goal_payload_without_runtime_noise():
