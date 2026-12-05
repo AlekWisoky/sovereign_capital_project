@@ -50,9 +50,13 @@ export type XaiLatestResponse = CanonicalProjection<{ ok?: boolean; items?: Json
 export type XaiDecisionResponse = CanonicalProjection<{ ok?: boolean; item?: JsonObject | null; canonical_settlement?: JsonObject | null; storage?: JsonObject }>;
 export type InlDailyDigestResponse = CanonicalProjection<{
   ok?: boolean;
-  pnl?: JsonObject;
-  behaveagent?: JsonObject;
-  blockspace?: JsonObject;
+  pnl?: JsonObject & { window?: number };
+  behaveagent?: JsonObject & { enabled?: boolean; confidence?: number };
+  blockspace?: JsonObject & {
+    lane?: string;
+    status?: string;
+    summary?: JsonObject & { competition_pressure?: number };
+  };
 }>;
 export type ReliabilityStateResponse = CanonicalProjection<{ ok?: boolean; state?: JsonObject }>;
 export type KdsStateResponse = CanonicalProjection<{ ok?: boolean; state?: JsonObject }>;
