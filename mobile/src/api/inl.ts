@@ -28,27 +28,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function requireOpportunityIdentity(value: string): string {
+  const identity = String(value ?? "").trim();
+  if (!identity) throw new Error("inl_opportunity_identity_required");
+  return identity;
+}
+
+function explanationErrorCode(payload: unknown): string {
+  if (!isRecord(payload)) return "inl_explanation_unavailable";
+  if (payload.error === "opportunity_not_found") return "inl_opportunity_not_found";
+  return "inl_explanation_unavailable";
+}
+
+function parseOpportunityExplanation(payload: unknown, identity: string): InlOpportunityExplanation {
+  if (!isRecord(payload)) throw new Error("inl_explanation_unavailable");
+  if (payload.ok !== true) throw new Error(explanationErrorCode(payload));
+  const explanation = payload as unknown as InlOpportunityExplanation;
+  if (explanation.opportunity_id !== identity) {
+    throw new Error("inl_opportunity_identity_mismatch");
+  }
+  return explanation;
+}
+
 export async function getInlOpportunityExplanation(
   baseUrl: string,
   opportunityId: string,
   adminKey?: string,
 ): Promise<InlOpportunityExplanation> {
-  const identity = String(opportunityId ?? "").trim();
-  if (!identity) throw new Error("inl_opportunity_identity_required");
-
+  const identity = requireOpportunityIdentity(opportunityId);
   const payload = await apiGet(
     baseUrl,
     `/api/inl/explain/opportunity/${encodeURIComponent(identity)}`,
     adminKey ? { "X-Admin-Key": adminKey } : undefined,
   );
-  if (!isRecord(payload) || payload.ok !== true) {
-    const code = isRecord(payload) && payload.error === "opportunity_not_found"
-      ? "inl_opportunity_not_found"
-      : "inl_explanation_unavailable";
-    throw new Error(code);
-  }
-  if (String(payload.opportunity_id ?? "") !== identity) {
-    throw new Error("inl_opportunity_identity_mismatch");
-  }
-  return payload as unknown as InlOpportunityExplanation;
+  return parseOpportunityExplanation(payload, identity);
 }
