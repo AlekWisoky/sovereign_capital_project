@@ -7,7 +7,7 @@ import { useTheme } from "../../utils/useTheme";
 import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
 import { BrandHeader } from "../../components/v2/BrandHeader";
 import { SurfaceCard } from "../../components/v2/SurfaceCard";
-import { CompactTable } from "../../components/v2/CompactTable";
+import { CompactTable, type CompactRow } from "../../components/v2/CompactTable";
 import { ConfirmDialog } from "../../components/v2/ConfirmDialog";
 import { TicketStepper } from "../../components/v2/TicketStepper";
 import { RouteGraph } from "../../components/v2/RouteGraph";
@@ -45,6 +45,10 @@ export function TrackerScreen() {
   const [backendReachable, setBackendReachable] = useState(false);
 
   const selectedOpp = useMemo(() => opps.find((o) => o.id === selectedOppId) ?? null, [opps, selectedOppId]);
+  const selectedRouteLegs = selectedOpp?.route?.legs ?? [];
+  const selectedRoutePath = selectedRouteLegs.length > 0
+    ? [selectedRouteLegs[0].token_in, ...selectedRouteLegs.map((leg) => leg.token_out)]
+    : [];
 
   const operator = state.role === "operator" && !session.locked;
 
@@ -177,19 +181,16 @@ export function TrackerScreen() {
     }
   }
 
-  const topRows = useMemo(() => {
+  const topRows = useMemo<CompactRow[]>(() => {
     const rows = [...opps]
-      .sort((a, b) => Number(b.expected_profit_wei) - Number(a.expected_profit_wei))
+      .sort((a, b) => Number(b.expected_profit_raw) - Number(a.expected_profit_raw))
       .slice(0, 8)
       .map((o) => {
-        const ev = num(o.expected_profit_wei, 0) / 1e18;
-        const diff = num(o.profit_after_gas_estimate_wei, 0) / 1e18;
-        const tone = diff > 0 ? "good" : o.can_execute ? "warn" : "neutral";
-        return {
-          key: o.id,
-          cols: [String(o.strategy), fmtCompact(diff), fmtCompact(ev), o.can_execute ? "READY" : "LOCK"],
-          tone,
-        };
+        const ev = num(o.expected_profit_raw, 0) / 1e18;
+        const diff = num(o.meta?.profit_after_gas_estimate_wei, 0) / 1e18;
+        const tone: CompactRow["tone"] = diff > 0 ? "good" : o.can_execute ? "warn" : "neutral";
+        const cols: CompactRow["cols"] = [String(o.strategy), fmtCompact(diff), fmtCompact(ev), o.can_execute ? "READY" : "LOCK"];
+        return { key: o.id, cols, tone };
       });
     return rows;
   }, [opps]);
@@ -332,7 +333,7 @@ export function TrackerScreen() {
         {routeOpen && selectedOpp ? (
           <View style={{ marginTop: theme.spacing.md }}>
             <Text style={{ color: theme.colors.textMuted, ...theme.typography.mono }}>Route Inspector</Text>
-            <RouteGraph width={330} height={90} path={selectedOpp.path} legs={selectedOpp.legs} />
+            <RouteGraph width={330} height={90} path={selectedRoutePath} legs={selectedRouteLegs} />
           </View>
         ) : null}
 
