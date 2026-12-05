@@ -81,21 +81,43 @@ function FieldList({ title, fields, empty }: { title: string; fields: string[]; 
   return <><Text style={{ color: theme.colors.text, fontWeight: "900", marginTop: theme.spacing.md }}>{title}</Text>{fields.map((entry) => <Text key={entry} style={{ color: theme.colors.textFaint, marginTop: 4, ...theme.typography.mono }}>{entry}</Text>)}</>;
 }
 
+function SubmissionSummary({ item }: { item: any }) {
+  const theme = useTheme();
+  return <>
+    <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>{display(item.title, display(item.strategyId, "Strategy submission"))}</Text>
+    <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>{display(item.family, "Family unavailable")} · {display(item.stage, "Stage unavailable")}</Text>
+    {item.thesis ? <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>{item.thesis}</Text> : null}
+  </>;
+}
+
+function SubmissionGovernance({ item }: { item: any }) {
+  const theme = useTheme();
+  return <Text style={{ color: theme.colors.textMuted, marginTop: theme.spacing.md }}>Contributor: {display(item.contributor)} · Review: {display(item.reviewState)} · Governance: {display(item.governanceStatus)}</Text>;
+}
+
+function SubmissionSleeveProjection({ item, sleeve }: { item: any; sleeve: any }) {
+  const theme = useTheme();
+  return <>
+    <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Canonical sleeve projection</Text>
+    <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>Status: {display(sleeve?.capitalSleeveStatus ?? item.capitalSleeveStatus)} · Prime committed: {usd(sleeve?.primeCommittedUsd)}</Text>
+    <Text style={{ color: theme.colors.textMuted, marginTop: 4 }}>Verified settlements: {display(sleeve?.verifiedSettlementCount)} · Settled count: {display(sleeve?.settledCount)}</Text>
+    <Text style={{ color: theme.colors.textMuted, marginTop: 4 }}>Expected net: {usd(sleeve?.expectedNetUsd)} · Realized net: {usd(sleeve?.realizedNetUsd)} · Expectation error: {usd(sleeve?.expectationErrorUsd)}</Text>
+  </>;
+}
+
 function SubmissionCard({ item, sleeve }: { item: any; sleeve: any }) {
   const theme = useTheme();
   const evidence = primitiveFields(item.evidence, 5);
   const economics = primitiveFields(item.expectedEconomics, 4);
   return <View style={{ marginBottom: theme.spacing.md }}><SurfaceCard glow="none">
-    <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>{display(item.title, display(item.strategyId, "Strategy submission"))}</Text>
-    <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>{display(item.family, "Family unavailable")} · {display(item.stage, "Stage unavailable")}</Text>
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: theme.spacing.md }}><Identity label="Strategy ID" value={display(item.strategyId)} /><Identity label="Submission ID" value={display(item.submissionId)} /></View>
-    <Text style={{ color: theme.colors.textMuted, marginTop: theme.spacing.md }}>Contributor: {display(item.contributor)} · Review: {display(item.reviewState)} · Governance: {display(item.governanceStatus)}</Text>
-    {item.thesis ? <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>{item.thesis}</Text> : null}
+    <SubmissionSummary item={item} />
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: theme.spacing.md }}>
+      <Identity label="Strategy ID" value={display(item.strategyId)} />
+      <Identity label="Submission ID" value={display(item.submissionId)} />
+    </View>
+    <SubmissionGovernance item={item} />
     <View style={{ height: 1, backgroundColor: theme.colors.border, marginVertical: theme.spacing.md }} />
-    <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Canonical sleeve projection</Text>
-    <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>Status: {display(sleeve?.capitalSleeveStatus ?? item.capitalSleeveStatus)} · Prime committed: {usd(sleeve?.primeCommittedUsd)}</Text>
-    <Text style={{ color: theme.colors.textMuted, marginTop: 4 }}>Verified settlements: {display(sleeve?.verifiedSettlementCount)} · Settled count: {display(sleeve?.settledCount)}</Text>
-    <Text style={{ color: theme.colors.textMuted, marginTop: 4 }}>Expected net: {usd(sleeve?.expectedNetUsd)} · Realized net: {usd(sleeve?.realizedNetUsd)} · Expectation error: {usd(sleeve?.expectationErrorUsd)}</Text>
+    <SubmissionSleeveProjection item={item} sleeve={sleeve} />
     <FieldList title="Expected economics · backend fields" fields={economics} />
     <FieldList title="Evidence · backend fields" fields={evidence} empty="No primitive evidence fields were returned for this submission." />
     {item.promotionReason ? <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md }}>Backend promotion reason: {item.promotionReason}</Text> : null}
