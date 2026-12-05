@@ -100,14 +100,14 @@ The Alpha Marketplace backend also has a POST route for submission/review/promot
 
 ## WalletConnect entry point and guard
 
-The app root includes `WalletConnectMount`, and that mount's source calls `useWalletConnectModal()` and registers the returned `open` callback in the shared session. However, the native entry point is **not currently build-resolvable**:
+The app root includes `WalletConnectMount`, but the Gate 3 implementation intentionally defers native WalletConnect integration and fails closed:
 
-- `mobile/src/components/WalletConnectMount.tsx` statically imports `@walletconnect/modal-react-native`.
-- That package is absent from both `mobile/package.json` and `mobile/package-lock.json`.
-- Ideavo reproduced `TS2307: Cannot find module '@walletconnect/modal-react-native'` and an Android Metro export failure for the same missing module.
-- Therefore the hook call path exists in source, but the native app's module graph cannot bundle the modal. The Connect entry UI is not evidence of a working native wallet connection.
+- At the reviewed Gate 3 head `e75ea2d6c541fb2f28e25ef8b39e37c60a2b7318`, `mobile/src/components/WalletConnectMount.tsx` is dependency-free. It does not import `@walletconnect/modal-react-native` or another modal SDK, returns no native connector UI, and clears the shared provider/address/connected/open state on mount and cleanup.
+- `mobile/src/walletConnect/session.ts` reports WalletConnect unavailable while no approved `openWallet` callback is registered. Connect attempts fail closed; no provider, address, or signing capability is exposed.
+- This removes the missing-module/Metro import blocker. It does **not** establish native device integration, wallet signing, or end-to-end withdrawal acceptance.
+- The existing backend-prepared transaction binding, sender/chain/hash validation, and backend reconciliation adapter remain in source, but cannot complete an external-wallet submission until a supported native SDK is selected, licensed/dependency-reviewed, integrated, and validated on Android and iOS.
 
-The earlier independent AppJet PASS verified the source call path, but did not cover this missing package resolution. Treat this as **D1 — native WalletConnect SDK blocker** until a supported SDK is selected, its licensing/dependency graph is reviewed, the exact package is in the manifest and lockfile, and native Android+iOS bundle validation passes.
+Treat native WalletConnect integration as **deferred**, not as a current missing-package build failure. A future SDK integration requires a separate security/licensing decision and native device validation.
 
 The old `@walletconnect/modal-react-native` repository is archived and marked deprecated. Reown's current React Native AppKit docs recommend `@reown/appkit-react-native`, but its Community License requires Reown gateway connectivity, attribution and has 500-MAU / 2,500,000-RPC commercial thresholds. Do not add either package blindly or accept license terms on behalf of the project; record the selected SDK and approval in a separate reviewed repair.
 
