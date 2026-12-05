@@ -12,6 +12,15 @@ function display(value: unknown, fallback = "Unavailable"): string {
   if (typeof value === "boolean") return value ? "YES" : "NO";
   return fallback;
 }
+function marketplaceHeaderMessage(snapshot: any): string {
+  if (!snapshot || snapshot.ok !== true) {
+    return "DATA UNAVAILABLE · " + display(snapshot?.reasonCode, "marketplace_read_failed");
+  }
+  if (snapshot.enabled === false) {
+    return "Marketplace intake is disabled by backend policy.";
+  }
+  return display(snapshot.status, "Backend marketplace snapshot available.");
+}
 function primitiveFields(value: Readonly<Record<string, unknown>> | undefined, limit = 5): string[] {
   if (!value) return [];
   return Object.entries(value).filter(([, item]) => ["string", "number", "boolean"].includes(typeof item)).slice(0, limit).map(([key, item]) => key + ": " + display(item));
@@ -22,9 +31,7 @@ function usd(value: number | undefined): string {
 
 function MarketplaceHeader({ snapshot, freshness, itemCount, refresh }: { snapshot: any; freshness: string; itemCount: number; refresh: () => void }) {
   const theme = useTheme();
-  const unavailable = !snapshot || snapshot.ok !== true;
-  const disabled = snapshot?.enabled === false;
-  const message = unavailable ? "DATA UNAVAILABLE · " + display(snapshot?.reasonCode, "marketplace_read_failed") : disabled ? "Marketplace intake is disabled by backend policy." : display(snapshot?.status, "Backend marketplace snapshot available.");
+  const message = marketplaceHeaderMessage(snapshot);
   return <SurfaceCard glow="violet">
     <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Marketplace authority</Text>
     <Text style={{ color: theme.colors.textMuted, marginTop: 8, ...theme.typography.body }}>{message}</Text>
