@@ -2,7 +2,7 @@
 
 **Status:** Design specification only; no runtime source changes in this proposal.
 
-**Design baseline:** repository `main` at `f304db1cbd376ab88f1598c46962c3e635c2df42` (verified from `refs/heads/main`), with Gate 3's proposed secondary Marketplace and MEV surfaces reviewed against the current PR #368 head `9bbe98580d1b46d0bbc094b37729a0434dc8b2b7`. The Gate 3 secondary screens do not exist in this design branch's tree; their implementation review is therefore explicitly against the Gate 3 branch, not this document branch.
+**Design baseline:** repository `main` at `f304db1cbd376ab88f1598c46962c3e635c2df42`, with Gate 3 implementation reviewed against PR #368 exact head `e75ea2d6c541fb2f28e25ef8b39e37c60a2b7318`. The Gate 3 secondary screens are implemented on PR #368; this document branch remains design-only and does not contain those runtime changes.
 
 **Primary constraint:** preserve the six existing primary navigation areas and backend authority boundaries. Gate 4 standardizes the existing theme and component vocabulary; it does not introduce a new application architecture, state store, API layer or component framework.
 
@@ -16,7 +16,7 @@ The current code already has a useful foundation:
 - `getTheme()` falls back to `cyan_ledger`; `useTheme()` reads the existing store's `themeName`.
 - Theme tokens already define colors, spacing, radii, typography, shadow and glow.
 - Existing screen primitives include `BrandHeader`, `TopStatusBar`, `SurfaceCard`, `StatTile`, `SegmentedTabs`, charts, `CompactTable`, `RouteGraph`, and the layout helpers.
-- The primary navigation is exactly Home, Capital, Opportunities, OMAR, Risk and Activity in `MainTabs.tsx`.
+- The current `MainTabs.tsx` order is Home, Capital, Opportunities, OMAR, Risk and Activity. The Replit Master Build Command specifies the target product order as Home, Opportunities, Capital, OMAR, Risk and Activity. Gate 4 must apply that explicit reorder while preserving the same six route names and the existing bottom-tab model.
 - Alpha Marketplace and MEV Intelligence are secondary Capital-stack destinations in Gate 3; they are not additional primary tabs.
 - Canonical freshness is one of `fresh`, `degraded`, `stale`, or `unavailable`. Realtime messages are advisory and do not refresh authoritative freshness.
 
@@ -146,21 +146,21 @@ Additional invariants:
 
 ## 7. Six primary screen directions
 
-The primary navigation labels and order remain unchanged.
+The six primary destinations and route names remain unchanged; Gate 4 changes their order to match the Master Prompt: Home, Opportunities, Capital, OMAR, Risk, Activity.
 
 | Primary area | Information hierarchy | Visual direction |
 |---|---|---|
 | **Home** | Canonical health/freshness → major capital/equity facts → alerts → detail links | One restrained hero summary, concise operational cards, no duplicated KPI grids |
-| **Capital** | Capital truth → available/committed/borrowed state → Prime/sleeves → lifecycle and wallet tools | Ledger-like mono values, clear available vs committed vs projected distinctions |
 | **Opportunities** | Candidate state → route → size → after-cost economics → evidence → canonical decision identity | Route-first cards, explicit net-after-costs, compact evidence and reason-code rows |
+| **Capital** | Capital truth → available/committed/borrowed state → Prime/sleeves → lifecycle and wallet tools | Ledger-like mono values, clear available vs committed vs projected distinctions |
 | **OMAR** | Recommendation → rationale → evidence → decision lineage → learning state | Violet secondary emphasis; decision trace remains readable and machine-identifiable |
 | **Risk** | Hard stop/breakers → exposure and drawdown → blocked families → stress evaluation | Defensive hierarchy; danger/amber only for real states, never green-by-default |
 | **Activity** | Lifecycle status → tx/receipt identity → chain/provider → realized economics → settlement evidence | Reconciliation timeline; pending, mined, confirmed and settled remain distinct |
 
 ### Primary navigation
 
-- Keep exactly Home, Capital, Opportunities, OMAR, Risk and Activity.
-- Preserve route names and the bottom-tab navigation model.
+- Keep exactly six destinations and their existing route names: Home, Opportunities, Capital, OMAR, Risk and Activity.
+- Reorder the visible tabs from the current Home, Capital, Opportunities, OMAR, Risk, Activity to the Master Prompt target order Home, Opportunities, Capital, OMAR, Risk, Activity. This is a navigation presentation change only; do not rename routes or alter screen ownership/providers.
 - Do not promote Marketplace or MEV to new primary tabs.
 - Retain responsive tab-bar behavior and active/inactive tint semantics.
 
@@ -219,22 +219,16 @@ These inherit the same header, card, status and typography rules; they do not ge
 - Respect reduced-motion settings. This is a Gate 4 implementation requirement; the current baseline has no established reduced-motion handling.
 - No animated glow/pulse that could be mistaken for active execution.
 
-## 11. WalletConnect dependency blocker — explicit Gate 3 follow-up
+## 11. WalletConnect — intentionally deferred and fail-closed
 
-A native runtime defect remains separate from the visual proposal:
+Gate 3 removed the unresolved `@walletconnect/modal-react-native` import. At the verified PR #368 head `e75ea2d6c541fb2f28e25ef8b39e37c60a2b7318`:
 
-- `mobile/src/components/WalletConnectMount.tsx` imports `@walletconnect/modal-react-native`.
-- The current `mobile/package.json` and `mobile/package-lock.json` do not declare/install that package.
-- Ideavo reproduced both TypeScript module-resolution failure and Android Metro export failure.
-- The original WalletConnect React Native modal repository is archived and marked deprecated; its README directs new projects to AppKit.
-- The current Reown AppKit React Native package has a Community License with attribution, Reown gateway connection requirements, and commercial thresholds. This needs project-owner/legal review before adoption.
+- `WalletConnectMount.tsx` is dependency-free and initializes/cleans up the shared session with `provider: null`, an empty address, `isConnected: false`, and `open: null`; it renders no native modal.
+- `session.ts` reports `available: openWallet !== null`; `connectWalletConnect()` rejects with `WalletConnect is unavailable` when no approved connector is registered.
+- No `@walletconnect/modal-react-native` or `@reown/walletconnect-modal` SDK is installed or exposed by this build.
+- CI run #3733 verified Android and iOS Metro exports and Expo Prebuild on this exact SHA. This is bundle/prebuild validation, not native Gradle/Xcode compilation or physical-device validation.
 
-Therefore Gate 4 must not style a non-working connection as available. Keep WalletConnect visibly unavailable until a supported SDK decision is made, its exact dependency tree and license are reviewed, and native bundling/device verification pass. Do not add the deprecated package simply to silence module resolution. Do not accept a new license on behalf of the project.
-
-References:
-- WalletConnect modal deprecation/archive: https://github.com/WalletConnect/modal-react-native
-- Reown React Native installation: https://docs.reown.com/appkit/react-native/core/installation
-- Reown AppKit Community License: https://github.com/reown-com/appkit-react-native/blob/develop/LICENSE.md
+Therefore the current state is **WALLET CONNECT UNAVAILABLE / SDK DEFERRED**, not a missing-module build failure and not a working wallet connection. Gate 4 must present that state truthfully and must not style the entry point as connected or available. A future SDK integration is a separately scoped security/licensing decision: select a maintained SDK, review its dependency graph and license with the project owner, integrate it behind the existing session/guard boundary, then require Android/iOS native build and device validation plus independent review. Do not add a deprecated package simply to restore a button. Wallet connection must never imply withdrawal, capital, execution or live authority.
 
 ## 12. Implementation sequence and gates
 
@@ -270,6 +264,6 @@ References:
 - [ ] Responsive layouts preserve semantic order.
 - [ ] Accessibility and reduced-motion requirements pass (net-new Gate 4 implementation work; not a claimed baseline capability).
 - [ ] No second component architecture, store, or polling provider has been introduced.
-- [ ] WalletConnect remains unavailable until the SDK/import/native bundle blocker is repaired and independently verified.
+- [ ] WalletConnect is explicitly labeled unavailable/deferred until an approved SDK is integrated and independently verified; current Metro/Prebuild success is not native-device validation.
 
 **Decision requested from design review:** approve the proposed visual direction and component reuse plan before implementation. This document is a design proposal; it does not authorize source changes, wallet execution, or live-trading authority.
