@@ -8,7 +8,7 @@ import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
 import { SurfaceCard } from "../../components/v2/SurfaceCard";
 import { StatTile } from "../../components/v2/StatTile";
 import { SegmentedTabs } from "../../components/v2/SegmentedTabs";
-import { TopStatusBar } from "../../components/cc/TopStatusBar";
+import { OperatorScreenHeader } from "../../components/v2/OperatorPrimitives";
 import { SystemStateBadge } from "../../components/cc/SystemStateBadge";
 import { ExposureBar } from "../../components/cc/ExposureBar";
 import { LiveModeBanner } from "../../components/cc/LiveModeBanner";
@@ -269,7 +269,7 @@ export function HomeCommandScreen() {
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 140)}>
-      <TopStatusBar title="x∆v · Capital Command" subtitle="Sovereign Capital · AI controls, goals, and live system posture" rightTag={rightTag} live={cc.source === "backend"} />
+      <OperatorScreenHeader title="x∆v · Capital Command" subtitle="Sovereign Capital · AI controls, goals, and system posture" sourceTag={cc.source === "backend" ? "BACKEND SNAPSHOT" : "DEMO SNAPSHOT"} rightTag={rightTag} loading={cc.loading} error={cc.error} />
 
       <View style={{ height: theme.spacing.md }} />
       <LiveModeBanner mode={(snap?.liveMode ?? (cc.source === "backend" ? "backend-mock" : "demo")) as any} sourceLabel={snap?.sourceLabel} />
