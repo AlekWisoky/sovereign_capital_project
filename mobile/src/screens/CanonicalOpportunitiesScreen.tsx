@@ -21,6 +21,12 @@ export function CanonicalOpportunitiesScreen() {
   const [inlError, setInlError] = useState<{ opportunityId: string; message: string } | null>(null);
   const inlRequestToken = useRef(0);
   useEffect(() => () => { inlRequestToken.current += 1; }, []);
+  useEffect(() => {
+    inlRequestToken.current += 1;
+    setInlExplanation(null);
+    setInlError(null);
+    setInlLoadingId(null);
+  }, [store.state.baseUrl]);
   const feed = {
     snapshot: cc.canonicalSnapshot,
     freshness: cc.canonicalFreshness,
