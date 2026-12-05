@@ -159,6 +159,7 @@ export async function getCanonicalDecisionLifecycle(
     stage('receipt', 'Receipt', receiptId || txHash ? 'recorded' : 'unavailable', receiptId, txHash ? `Transaction ${txHash}` : undefined),
     stage('settlement', 'Settlement', settlementVerified ? 'verified' : settlementMatched ? 'unverified' : 'unavailable', outcomeId, settlementMatched ? 'Exact decision match in canonical settlement ledger' : 'No exact canonical settlement projection returned for this decision', undefined, settlementTs),
     stage('economics', 'Realized economics', settlementVerified ? 'verified' : 'unavailable', undefined, realizedNetUsd === undefined ? 'Realized values withheld until canonical settlement is verified' : `Realized net USD ${realizedNetUsd}`),
+    stage('expectation_error', 'Expectation error', settlementVerified && expectationErrorUsd !== undefined ? 'verified' : 'unavailable', undefined, settlementVerified && expectationErrorUsd !== undefined ? `Expected-versus-realized error USD ${expectationErrorUsd}` : 'Unavailable until verified settlement evidence supplies the value'),
     stage('learning', 'OMAR learning', learningRecorded === undefined ? 'unavailable' : learningRecorded ? 'recorded' : 'unverified'),
     stage('attribution', 'Strategy attribution', strategyId ? 'recorded' : 'unavailable', strategyId, strategyLabel),
   ];
