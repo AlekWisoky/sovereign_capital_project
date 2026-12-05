@@ -284,7 +284,7 @@ export function OffRampScreen() {
       return;
     }
     if (!session.armed) {
-      setStatus("Not ARMED.");
+      setStatus("Local session confirmation is off.");
       return;
     }
     setStatus("Executing…");
