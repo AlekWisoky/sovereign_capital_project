@@ -143,12 +143,12 @@ export function CanonicalOpportunitiesScreen() {
                 <Text style={{ color: theme.colors.textFaint, marginTop: 3 }}>Advisory evidence only · no admission or execution authority</Text>
               </TouchableOpacity>
             ) : null}
-            {inlError?.opportunityId === opp.id ? (
+            {inlError && inlError.opportunityId === opp.id ? (
               <Text style={{ color: theme.colors.warn, marginTop: 8 }}>
                 {inlError.message === 'inl_opportunity_not_found' ? 'No current INL explanation is available for this opportunity.' : `INL explanation unavailable · ${inlError.message}`}
               </Text>
             ) : null}
-            {inlExplanation?.opportunity_id === opp.id ? <InlExplanationPanel explanation={inlExplanation} theme={theme} /> : null}
+            {inlExplanation && inlExplanation.opportunity_id === opp.id ? <InlExplanationPanel explanation={inlExplanation} theme={theme} /> : null}
           </SurfaceCard>
         </View>
       ))}
