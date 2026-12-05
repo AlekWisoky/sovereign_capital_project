@@ -90,7 +90,7 @@ function ToggleLine({ title, subtitle, value, onValueChange }: { title: string; 
 
 export function SetupScreen() {
   const theme = useTheme();
-  const { state, set, multichain, refreshMultichain } = useStore();
+  const { state, session, set, multichain, refreshMultichain } = useStore();
 
   const [baseUrl, setBaseUrl] = useState(state.baseUrl);
   const [adminKey, setAdminKey] = useState(state.adminKey);
@@ -142,7 +142,7 @@ export function SetupScreen() {
   function mutationContext(explicitConfirmation: boolean): MutationGuardContext {
     return {
       role: isOperator ? 'operator' : 'read_only',
-      locked: Boolean(state.locked),
+      locked: Boolean(session.locked),
       adminKeyPresent: isOperator && Boolean(adminKey.trim()),
       backendReachable,
       backendLiveAuthority: false,
@@ -295,7 +295,7 @@ export function SetupScreen() {
       guardMutation('launch_control', preflight),
     ];
     const denied = checks.find((result) => !result.allowed);
-    if (denied && denied.reasonCode !== 'explicit_confirmation_required') {
+    if (denied && !denied.allowed && denied.reasonCode !== 'explicit_confirmation_required') {
       setStatus(`Saved locally · backend sync denied · ${denied.reasonCode}`);
       return;
     }
