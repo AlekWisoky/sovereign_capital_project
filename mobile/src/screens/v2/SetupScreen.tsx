@@ -13,6 +13,7 @@ import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
 import { health, deployInfo, rpcPreferences, launchState, listPresets } from '../../api/client';
 import { getMultichainSummary, getMultichainState, type MultichainSummaryResponse, type MultichainStateResponse } from '../../api/multichain';
 import { guardedApplyPreset, guardedSaveRpcPreferences, guardedSelectChain, guardedSetLaunchMode } from '../../api/guardedMutations';
+import { sanitizeDiagnosticText } from '../../api/diagnosticSanitizer';
 import { guardMutation, type MutationGuardContext } from '../../api/mutationGuard';
 
 const LAUNCH_MODES = ['V1_ONLY', 'V1_PLUS_STABLE_ALPHA', 'STAGED_MULTI_STRATEGY', 'FULL_MULTI_STRATEGY'] as const;
@@ -53,7 +54,7 @@ function displayBackendValue(value: unknown): string {
 
 function safeBackendError(error: unknown): string {
   const message = error instanceof Error ? error.message : 'backend_read_unavailable';
-  return message.replace(/https?:\/\/\S+/g, '[endpoint]').replace(/[\r\n]/g, ' ').slice(0, 120);
+  return (sanitizeDiagnosticText(message) ?? 'backend_read_unavailable').replace(/https?:\/\/\S+/g, '[endpoint]').replace(/[\r\n]/g, ' ').slice(0, 120);
 }
 
 function FieldLabel({ title, subtitle }: { title: string; subtitle?: string }) {
@@ -530,7 +531,7 @@ export function SetupScreen() {
                       <StatusBadge tone={tone} label={status} />
                     </View>
                     {counters ? <Text style={{ color: theme.colors.textFaint, marginTop: 5 }}>{counters}</Text> : null}
-                    {typeof summary.error === 'string' ? <Text style={{ color: theme.colors.warn, marginTop: 5 }}>{summary.error}</Text> : null}
+                    {typeof summary.error === 'string' ? <Text style={{ color: theme.colors.warn, marginTop: 5 }}>{safeBackendError(summary.error)}</Text> : null}
                   </View>
                 );
               })}
@@ -549,6 +550,7 @@ export function SetupScreen() {
                 tone={snapshot.ok === true ? 'confirmed' : snapshot.ok === false ? 'unavailable' : 'pending'}
                 label={snapshot.ok === true ? 'SNAPSHOT AVAILABLE' : snapshot.ok === false ? 'SNAPSHOT FAILED' : 'SNAPSHOT RECEIVED'}
               />
+              {typeof snapshot.error === 'string' ? <Text style={{ color: theme.colors.warn, flex: 1 }}>{safeBackendError(snapshot.error)}</Text> : null}
             </View>
           )) : null}
           <Text style={{ color: theme.colors.textFaint, marginTop: 8 }}>Summary is a read-only backend observation. Snapshot inspection is on demand because it returns full per-chain snapshots. Chain selection does not grant execution or live authority.</Text>
