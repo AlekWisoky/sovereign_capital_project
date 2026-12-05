@@ -79,7 +79,7 @@ export function GovernanceRulesScreen() {
     }
   }
 
-  const toggles = useMemo(() => {
+  const toggles = useMemo<PendingToggle[]>(() => {
     if (!rules) return [] as PendingToggle[];
     const nextCycle = <T extends string>(cur: T | undefined, vals: T[]): T => {
       const i = Math.max(0, vals.indexOf((cur ?? "") as T));
