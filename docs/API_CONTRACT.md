@@ -585,3 +585,23 @@ Fund research read surfaces now stay synchronized with the canonical runtime res
 
 Fund summary component reads now stay synchronized with the dedicated fund control/read surfaces. `profitDoctrine`, `ledger`, `internalPrime`, `capitalTruth`, and `familyHardening` now degrade to the same structured unavailable payloads used by the dedicated `/api/fund/*` routes instead of surfacing component-read failures or drifting to thin `{}` fallbacks inside `/api/fund/summary`.
 Fund summary unavailable fallbacks are now synchronized across `/api/fund/summary`, `StateSummaryService`, and `RuntimeStateFacade`, so missing fund-service wiring still returns a deterministic summary payload with canonical unavailable component states instead of a thin top-level unavailable shell.
+
+
+## XAI decision detail and canonical settlement projection
+
+`GET /api/xai/decision/{decision_id}` accepts the canonical decision identity. The `item` field is the XAI decision audit record when it is present in the bounded audit cache; it may be `null` when the decision audit record is unavailable.
+
+The response additively includes `canonical_settlement`. This field is sourced from the existing physical canonical outcome ledger reader and is populated only for an exact `decision_id` match on a `receipt_settlement` record. It is `null` when no exact canonical settlement record exists.
+
+The allow-listed `canonical_settlement` projection may contain:
+- `status`, `source`, `decision_id`, `correlation_id`;
+- `execution_id`, `outcome_id`, `sizing_id`, `opportunity_id`, `route_id`;
+- `action`, `strategy_id`, `strategy_family`;
+- `receipt_id`, `tx_hash`, `settled_ts_ms`;
+- `ok`, `expected_net_usd`, `realized_net_usd`, gas and cost fields;
+- `truth_verified`, `settlement_verified`, `canonical_lineage`;
+- an allow-listed `metadata` subset for governance, admission reason codes, learning-recorded state, and expectation error.
+
+The response does not include the raw ledger transaction object or unrelated capital-authority metadata. Consumers must require exact `decision_id`, source `phase2_canonical_outcome_ledger`, status `settled`, and `settlement_verified === true` before presenting realized economics or expectation error as verified.
+
+XAI audit records use the canonical decision ID supplied by the receipt lifecycle. The audit log restores its bounded recent cache from its append-only JSONL file after process restart. The canonical settlement projection remains independent of the in-memory XAI audit cache.
