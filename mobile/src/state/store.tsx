@@ -226,6 +226,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         if (raw) {
           patch = sanitizePersistedSettings(JSON.parse(raw)) as Partial<AppSettings>;
           dispatch({ type: 'set', patch });
+          try {
+            await AsyncStorage.setItem('victor.settings', JSON.stringify(patch));
+          } catch {
+            // In-memory state is already sanitized; the normal persistence effect retries.
+          }
         }
       } catch {}
       const boot = { ...DEFAULTS, ...patch, adminKey: '' };
