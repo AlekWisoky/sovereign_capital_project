@@ -1080,3 +1080,5 @@ test("Gate 4 shared UI semantics and primary navigation match the approved desig
   }
   assert.match(login, /local session flag is not backend authorization/i);
 });
+
+// Gate 4 regression checks intentionally validate presentation semantics, not authority grants.
