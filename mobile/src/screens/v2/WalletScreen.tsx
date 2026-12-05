@@ -142,7 +142,7 @@ export function WalletScreen() {
       return;
     }
     if (!session.armed) {
-      setStatus("Not ARMED.");
+      setStatus("Local session confirmation is off.");
       return;
     }
     if (!prepared) {
@@ -179,7 +179,7 @@ export function WalletScreen() {
     }
   }
 
-  const rightTag = `${state.role === "operator" ? (session.locked ? "LOCKED" : session.armed ? "ARMED" : "SAFE") : "READ"} · ${withdrawMode.toUpperCase()}`;
+  const rightTag = `${state.role === "operator" ? (session.locked ? "LOCKED" : session.armed ? "LOCAL CONFIRMATION ON" : "LOCAL CONFIRMATION OFF") : "READ"} · ${withdrawMode.toUpperCase()}`;
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 24)}>

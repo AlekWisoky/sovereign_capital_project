@@ -121,11 +121,11 @@ export function TrackerScreen() {
   async function runExecute() {
     if (!selectedOpp || !activeTicket) return;
     if (!operator) {
-      setStatus("Locked/Read-only: unlock + ARM to execute.");
+      setStatus("Locked/Read-only: unlock to review the local confirmation control.");
       return;
     }
     if (!session.armed) {
-      setStatus("Not ARMED.");
+      setStatus("Local session confirmation is off.");
       return;
     }
     setConfirmExec(false);
@@ -212,7 +212,7 @@ export function TrackerScreen() {
     return out.reverse();
   }, [tickets]);
 
-  const rightTag = `${state.role === "operator" ? (session.locked ? "LOCKED" : session.armed ? "ARMED" : "SAFE") : "READ"} · ${(multichain.active || state.chain).toUpperCase()}`;
+  const rightTag = `${state.role === "operator" ? (session.locked ? "LOCKED" : session.armed ? "LOCAL CONFIRMATION ON" : "LOCAL CONFIRMATION OFF") : "READ"} · ${(multichain.active || state.chain).toUpperCase()}`;
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 24)}>
@@ -277,7 +277,7 @@ export function TrackerScreen() {
               opacity: state.role === "operator" && !session.locked ? 1 : 0.5,
             }}
           >
-            <Text style={{ color: session.armed ? theme.colors.good : theme.colors.textMuted, fontWeight: "900" }}>{session.armed ? "ARMED" : "ARM"}</Text>
+            <Text style={{ color: session.armed ? theme.colors.good : theme.colors.textMuted, fontWeight: "900" }}>{session.armed ? "LOCAL ON" : "LOCAL OFF"}</Text>
           </Pressable>
 
           <Pressable
@@ -295,6 +295,9 @@ export function TrackerScreen() {
             <Text style={{ color: theme.colors.bg0, fontWeight: "900" }}>Simulate</Text>
           </Pressable>
         </View>
+        <Text style={{ color: theme.colors.textFaint, marginTop: 8, ...theme.typography.mono }}>
+          Local session confirmation only; it does not grant backend trading or execution authority.
+        </Text>
 
         <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
           <Pressable
