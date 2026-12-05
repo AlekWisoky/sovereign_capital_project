@@ -50,7 +50,7 @@ Status meanings:
 | `/api/launch/pause-family` | POST `/api/launch/pause-family` | `pauseLaunchFamily()` | Launch controls | Guarded command |
 | `/api/launch/revert-family` | POST `/api/launch/revert-family` | `revertLaunchFamily()` | Launch controls | Guarded command |
 | `/api/launch/quarantine-family` | POST `/api/launch/quarantine-family` | `quarantineLaunchFamily()` | Launch controls | Guarded command |
-| `/api/launch/family/{family}` | GET `/api/launch/family/{family}` | `canonicalLaunchFamilyDetail()` | No current screen consumer | Adapter only |
+| `/api/launch/family/{family}` | GET `/api/launch/family/{family}` | Legacy `launchFamilyDetail()` plus unused canonical `canonicalLaunchFamilyDetail()` | Family Readiness and Launch Setup | Integrated via legacy adapter; canonical projection consolidation remains |
 
 ## Opportunities, Alpha Marketplace, MEV, receipts, and intelligence
 
