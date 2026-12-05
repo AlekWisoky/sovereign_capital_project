@@ -602,6 +602,9 @@ export function HomeCommandScreen() {
       ) : null}
 
       {status ? <Text style={{ color: theme.colors.textMuted, marginTop: theme.spacing.md, ...theme.typography.mono }}>{status}</Text> : null}
+          <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.mono }}>
+        LOCAL SESSION FLAGS ARE NOT BACKEND AUTHORITY. LIVE DATA DOES NOT GRANT EXECUTION PERMISSION.
+      </Text>
     </ScrollView>
   );
 }
