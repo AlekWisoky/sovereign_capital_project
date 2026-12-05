@@ -748,7 +748,7 @@
   "legacy_data_roots": [
     "data"
   ],
-  "mobile_test_file_count": 15,
+  "mobile_test_file_count": 16,
   "mobile_test_files": [
     "amounts.test.ts",
     "canonical-contracts.test.ts",
@@ -763,6 +763,7 @@
     "offramp-status.test.ts",
     "projection-compatibility.test.ts",
     "reconciliation.test.ts",
+    "secure-store-persistence.test.ts",
     "wealth-goal-summary.test.ts",
     "ws-summary.test.ts"
   ],
