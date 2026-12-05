@@ -3,7 +3,7 @@ import { View, Text, ScrollView, Pressable } from "react-native";
 import { useTheme } from "../../utils/useTheme";
 import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
 import { SurfaceCard } from "../../components/v2/SurfaceCard";
-import { TopStatusBar } from "../../components/cc/TopStatusBar";
+import { OperatorScreenHeader } from "../../components/v2/OperatorPrimitives";
 import { ConfirmReasonDialog } from "../../components/cc/ConfirmReasonDialog";
 import { useCommandCenter } from "../../commandCenter/useCommandCenter";
 import type { ControlPatch } from "../../commandCenter/types";
@@ -87,7 +87,7 @@ export function DefensiveLayerScreen() {
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
-      <TopStatusBar title="Defensive Layer" subtitle="Kill switches · circuit breakers · tail-risk" rightTag={cc.source === "backend" ? "BACKEND" : "DEMO"} live={cc.source === "backend"} />
+      <OperatorScreenHeader title="Defensive Layer" subtitle="Kill switches · circuit breakers · tail-risk" sourceTag={cc.source === "backend" ? "BACKEND SNAPSHOT" : "DEMO SNAPSHOT"} loading={cc.loading} error={cc.error} />
 
       <View style={{ height: theme.spacing.md }} />
       <SurfaceCard glow="cyan">
@@ -113,7 +113,7 @@ export function DefensiveLayerScreen() {
       </SurfaceCard>
 
       <View style={{ height: theme.spacing.md }} />
-      <SurfaceCard glow="violet">
+      <SurfaceCard glow="none">
         <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Tail Risk Simulator</Text>
         <Text style={{ color: theme.colors.textMuted, marginTop: 6, ...theme.typography.body }}>
           Deterministic stress engine with exposure clamp projections and breaker hints.
