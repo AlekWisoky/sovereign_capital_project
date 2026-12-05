@@ -109,6 +109,12 @@ function RouteInspector({ opportunity, theme }: { opportunity: Opportunity; them
       {!topology.isContinuous && topology.legCount > 1 ? (
         <Text style={{ color: theme.colors.warn, marginTop: 6 }}>Route continuity cannot be verified from the supplied token fields.</Text>
       ) : null}
+      <View style={{ marginTop: 9, padding: 9, borderRadius: theme.radii.sm, backgroundColor: theme.colors.surface2 }}>
+        <Field label="Admission" value={opportunity.blocked ? 'BLOCKED' : opportunity.admitted ? 'ADMITTED' : 'NOT REPORTED'} theme={theme} />
+        <Field label="Executable status" value="NOT EXPOSED BY CURRENT OPPORTUNITY CONTRACT" theme={theme} />
+        <Field label="Private/public/protected routing" value="NOT EXPOSED BY CURRENT OPPORTUNITY CONTRACT" theme={theme} />
+        <Text style={{ color: theme.colors.textFaint, marginTop: 6 }}>Admission and simulation do not imply executable authorization. No client-side status is inferred.</Text>
+      </View>
       {route.legs.map((leg, index) => <RouteLegRow key={`${route.routeId ?? opportunity.id ?? 'route'}-${index}`} leg={leg} index={index} theme={theme} />)}
       {opportunity.simulationEvidence ? <SimulationEvidencePanel evidence={opportunity.simulationEvidence} theme={theme} /> : (
         <Text style={{ color: theme.colors.textFaint, marginTop: 10 }}>Simulation evidence not supplied by this opportunity projection.</Text>
@@ -145,7 +151,7 @@ function SimulationEvidencePanel({ evidence, theme }: { evidence: SimulationEvid
       <Field label="Reverted" value={evidence.reverted == null ? undefined : evidence.reverted ? 'YES' : 'NO'} theme={theme} />
       {evidence.economics ? (
         <>
-          <Field label="Expected realized profit · USD" value={usd(evidence.economics.expectedRealizedProfitUsd)} theme={theme} />
+          <Field label="Simulation expected profit · USD" value={usd(evidence.economics.expectedRealizedProfitUsd)} theme={theme} />
           <Field label="Gross asset delta · USD" value={usd(evidence.economics.grossAssetDeltaUsd)} theme={theme} />
           <Field label="Gas cost · USD" value={usd(evidence.economics.gasCostUsd)} theme={theme} />
           <Field label="Borrow cost · USD" value={usd(evidence.economics.borrowCostUsd)} theme={theme} />
@@ -165,7 +171,7 @@ function ScenarioRow({ scenario, index, theme }: { scenario: SimulationScenarioR
       <Field label="Oracle multiplier" value={multiplier(scenario.oracleMultiplier)} theme={theme} />
       <Field label="Conflict checked" value={scenario.conflictChecked == null ? undefined : scenario.conflictChecked ? 'YES' : 'NO'} theme={theme} />
       <Field label="Reverted" value={scenario.reverted == null ? undefined : scenario.reverted ? 'YES' : 'NO'} theme={theme} />
-      <Field label="Expected profit · USD" value={usd(scenario.economics?.expectedRealizedProfitUsd)} theme={theme} />
+      <Field label="Simulated expected profit · USD" value={usd(scenario.economics?.expectedRealizedProfitUsd)} theme={theme} />
       <Field label="Gas cost · USD" value={usd(scenario.economics?.gasCostUsd)} theme={theme} />
     </View>
   );
