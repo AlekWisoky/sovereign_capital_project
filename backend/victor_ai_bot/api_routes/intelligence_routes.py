@@ -115,6 +115,9 @@ def _canonical_settlement_projection(runtime: RuntimeBundle, decision_id: str) -
         "canonical_lineage",
     )
     projection = {key: outcome[key] for key in projection_keys if key in outcome}
+    ledger_transaction = outcome.get("ledger_transaction") if isinstance(outcome.get("ledger_transaction"), dict) else {}
+    if ledger_transaction.get("ts_ms") is not None:
+        projection["settled_ts_ms"] = ledger_transaction["ts_ms"]
     projection["metadata"] = metadata_projection
     return projection
 
