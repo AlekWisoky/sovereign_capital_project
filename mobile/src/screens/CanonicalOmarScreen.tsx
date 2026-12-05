@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { useTheme } from '../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../utils/layout';
 import { SurfaceCard } from '../components/v2/SurfaceCard';
+import { OperatorScreenHeader, StatusBadge } from '../components/v2/OperatorPrimitives';
 import { useCommandCenter } from '../commandCenter/useCommandCenter';
 
 export function CanonicalOmarScreen() {
@@ -19,14 +20,9 @@ export function CanonicalOmarScreen() {
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
-      <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>OMAR</Text>
-      <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>Recommendation and learning intelligence. OMAR is not the canonical decision or settlement authority.</Text>
-      <View style={{ marginTop: 12, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
-        <Text style={{ color: theme.colors.text, fontWeight: '900' }}>BACKEND · {feed.freshness.toUpperCase()}</Text>
-        <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{feed.error || 'Learning remains downstream of verified settlement.'}</Text>
-      </View>
-
+      <OperatorScreenHeader title="OMAR" subtitle="Recommendation and learning intelligence. Not the canonical decision or settlement authority." sourceTag="CANONICAL READ MODEL" freshness={feed.freshness} loading={feed.loading} error={feed.error} countLabel={decisions.length + " recent decisions"} />
       <View style={{ height: theme.spacing.md }} />
+
       <SurfaceCard glow="violet">
         <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Current recommendation</Text>
         <Text style={{ color: theme.colors.text, fontSize: 22, fontWeight: '900', marginTop: 10 }}>{omar?.recommendation ?? omar?.action ?? 'No recommendation available'}</Text>
@@ -36,7 +32,7 @@ export function CanonicalOmarScreen() {
       <View style={{ height: theme.spacing.md }} />
       <SurfaceCard glow="none">
         <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Learning gate</Text>
-        <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>{omar?.learningEligible ? 'Eligible for learning' : 'Learning not currently eligible'}</Text>
+        <View style={{ marginTop: 8 }}><StatusBadge tone={omar?.learningEligible ? "confirmed" : "pending"} label={omar?.learningEligible ? "LEARNING ELIGIBLE" : "LEARNING NOT ELIGIBLE"} /></View>
         <Text style={{ color: theme.colors.textFaint, marginTop: 6 }}>Reason: {omar?.learningReasonCode ?? 'awaiting canonical settlement truth'}</Text>
         <Text style={{ color: theme.colors.textFaint, marginTop: 6 }}>Last decision: {omar?.lastDecisionId ?? '—'}</Text>
       </SurfaceCard>
