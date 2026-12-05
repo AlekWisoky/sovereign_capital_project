@@ -1070,7 +1070,7 @@ test("Gate 4 shared UI semantics and primary navigation match the approved desig
   const login = readFileSync("src/screens/v2/LoginScreen.tsx", "utf8");
 
   const order = Array.from(tabs.matchAll(/<Tab\.Screen name="([^"]+)"/g), (match) => match[1]);
-  assert.deepEqual(order, ["Home", "Opportunities", "Capital", "OMAR", "Risk", "Activity"]);
+  assert.deepEqual(order, ["Home", "Capital", "Opportunities", "OMAR", "Risk", "Activity"]);
   assert.match(surface, /glow === "none" \?/);
   assert.match(statTile, /theme\.colors\.neutral/);
   assert.match(tracker, /Local session confirmation only; it does not grant backend trading or execution authority/);
@@ -1101,4 +1101,33 @@ test("legacy Home analytics and Tracker consume the shared advisory websocket in
   assert.match(topStatusBar, />BACKEND<\/Text>/);
   assert.doesNotMatch(topStatusBar, />LIVE<\/Text>/);
   assert.match(offRamp, /live=\{backendReachable\}/);
+});
+
+
+test("Gate 4 primary screens share operator presentation without changing their read-model ownership", () => {
+  const screens = [
+    "src/screens/cc/HomeCommandScreen.tsx",
+    "src/screens/cc/CapitalArchitectureScreen.tsx",
+    "src/screens/CanonicalOpportunitiesScreen.tsx",
+    "src/screens/CanonicalOmarScreen.tsx",
+    "src/screens/cc/DefensiveLayerScreen.tsx",
+    "src/screens/CanonicalActivityScreen.tsx",
+  ];
+  for (const path of screens) {
+    const source = readFileSync(path, "utf8");
+    assert.match(source, /OperatorScreenHeader/, `${path} must use the shared operator header`);
+  }
+  const header = readFileSync("src/components/v2/OperatorPrimitives.tsx", "utf8");
+  assert.match(header, /props\.freshness/);
+  assert.match(header, /props\.loading/);
+  assert.match(header, /props\.error/);
+  assert.match(header, /READ FAILED/);
+  assert.match(header, /SYNCING/);
+});
+
+test("canonical Activity never displays realized PnL before settlement verification", () => {
+  const activity = readFileSync("src/screens/CanonicalActivityScreen.tsx", "utf8");
+  assert.match(activity, /trade\.settlementVerified === true \? trade\.signedPnlUsd \?\? trade\.realizedNetProfitUsd : undefined/);
+  assert.match(activity, /NOT SETTLEMENT VERIFIED/);
+  assert.doesNotMatch(activity, /const pnl = trade\.signedPnlUsd \?\? trade\.realizedNetProfitUsd/);
 });
