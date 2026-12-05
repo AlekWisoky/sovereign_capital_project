@@ -60,6 +60,8 @@ export function CapitalArchitectureScreen() {
           ['Off-Ramp', 'OffRamp'],
           ['Wallet', 'Wallet'],
           ['Ledger', 'Ledger'],
+          ['Alpha Marketplace', 'AlphaMarketplace'],
+          ['MEV Intelligence', 'MevIntelligence'],
         ].map(([label, route]) => (
           <Pressable key={route} onPress={() => nav.navigate(route as keyof CapitalStackParamList)} style={{ minWidth: 148, flexGrow: 1, paddingVertical: 12, paddingHorizontal: 12, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: route === 'LaunchSetup' ? theme.colors.surface2 : theme.colors.surface1 }}>
             <Text style={{ color: route === 'LaunchSetup' ? theme.colors.cyan : theme.colors.textMuted, fontWeight: '900' }}>{label}</Text>

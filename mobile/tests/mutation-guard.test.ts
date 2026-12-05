@@ -38,6 +38,11 @@ test('capital execution remains blocked until backend live authority exists', ()
   assert.deepEqual(result, { allowed: false, reasonCode: 'live_authority_disabled' });
 });
 
+test('withdrawal and external-wallet submission remain blocked without backend live authority', () => {
+  const result = guardMutation('withdrawal', base);
+  assert.deepEqual(result, { allowed: false, reasonCode: 'live_authority_disabled' });
+});
+
 test('enabling live trading remains blocked until backend live authority exists', () => {
   const result = guardMutation('enable_live_trading', base);
   assert.deepEqual(result, { allowed: false, reasonCode: 'live_authority_disabled' });

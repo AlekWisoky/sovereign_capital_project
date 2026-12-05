@@ -11,7 +11,8 @@ import { ConfirmReasonDialog } from "../../components/cc/ConfirmReasonDialog";
 import { useStore } from "../../state/store";
 import { withdrawConfig, withdrawPrepare, convertWithdrawQuote, convertWithdrawPrepare, withdrawAllState, withdrawAllConfig, withdrawAllPreview } from "../../api/client";
 import { guardedWithdrawExecute, guardedConvertWithdrawExecute, guardedWithdrawAllExecute } from "../../api/guardedMutations";
-import type { MutationGuardContext } from "../../api/mutationGuard";
+import { guardMutation, type MutationGuardContext } from "../../api/mutationGuard";
+import { connectWalletConnect, subscribeWalletConnect, walletConnectState } from "../../walletConnect/session";
 import { describeWithdrawAllRefresh, describeWithdrawAllRefreshWarning, nextWithdrawAllRefreshDelayMs, shouldAutoRefreshWithdrawAllState, summarizeWithdrawExecution, summarizeWithdrawAllExecution, summarizeWithdrawAllState } from "../../utils/offRampStatus";
 import type { JsonValue } from "../../utils/types";
 
@@ -40,6 +41,9 @@ export function OffRampScreen() {
 
   const operator = state.role === "operator" && !session.locked;
   const [backendReachable, setBackendReachable] = useState(false);
+  const [walletSession, setWalletSession] = useState(() => walletConnectState());
+  const [walletConnectBusy, setWalletConnectBusy] = useState(false);
+  const [walletConnectMessage, setWalletConnectMessage] = useState("");
 
   const mutationContext = (): MutationGuardContext => ({
     role: state.role === "operator" ? "operator" : "read_only",
@@ -79,6 +83,30 @@ export function OffRampScreen() {
   const [wipeRefreshError, setWipeRefreshError] = useState<string>("");
 
   const withdrawMode = String(asRecord(cfg)?.["withdraw_mode"] ?? "txdata");
+  const withdrawalGuard = guardMutation("withdrawal", mutationContext());
+
+  useEffect(() => {
+    const syncWalletSession = () => setWalletSession(walletConnectState());
+    syncWalletSession();
+    return subscribeWalletConnect(syncWalletSession);
+  }, []);
+
+  async function openExternalWallet() {
+    if (!walletSession.available) {
+      setWalletConnectMessage("WalletConnect is unavailable in this build. Configure the project ID and use the native app.");
+      return;
+    }
+    setWalletConnectBusy(true);
+    setWalletConnectMessage("");
+    try {
+      await connectWalletConnect();
+      setWalletConnectMessage("Wallet selection opened. Complete the connection in your wallet.");
+    } catch (error: unknown) {
+      setWalletConnectMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setWalletConnectBusy(false);
+    }
+  }
 
   const tokens = useMemo(() => {
     const t = asRecord(cfg)?.["tokens"];
@@ -438,6 +466,55 @@ export function OffRampScreen() {
         />
       </SurfaceCard>
 
+      <View style={{ height: theme.spacing.md }} />
+      <SurfaceCard glow={withdrawalGuard.allowed ? "none" : "violet"}>
+        <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Withdrawal authority</Text>
+        <Text style={{ color: withdrawalGuard.allowed ? theme.colors.cyan : theme.colors.danger, marginTop: 8, ...theme.typography.mono }}>
+          WITHDRAWAL GATE · {withdrawalGuard.allowed ? "READY" : "BLOCKED · " + withdrawalGuard.reasonCode}
+        </Text>
+        <Text style={{ color: theme.colors.textMuted, marginTop: 8, ...theme.typography.body }}>
+          Wallet connection and transaction preparation do not grant withdrawal authority. The backend mutation guard must authorize execution independently.
+        </Text>
+      </SurfaceCard>
+
+      {withdrawMode !== "backend" ? (
+        <>
+          <View style={{ height: theme.spacing.md }} />
+          <SurfaceCard glow={walletSession.connected ? "cyan" : "none"}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+              <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>External wallet</Text>
+              <Text style={{ color: walletSession.connected ? theme.colors.cyan : theme.colors.textFaint, ...theme.typography.mono }}>
+                {walletSession.connected ? "CONNECTED" : "NOT CONNECTED"}
+              </Text>
+            </View>
+            {walletSession.connected ? (
+              <Text style={{ color: theme.colors.textMuted, marginTop: 8, ...theme.typography.mono }}>
+                {walletSession.address.slice(0, 10) + "…" + walletSession.address.slice(-8)}
+              </Text>
+            ) : (
+              <Text style={{ color: theme.colors.textMuted, marginTop: 8, ...theme.typography.body }}>
+                Connect an external wallet to review the sender and chain for a backend-prepared transaction.
+              </Text>
+            )}
+            <Pressable
+              disabled={!walletSession.available || walletConnectBusy}
+              onPress={() => void openExternalWallet()}
+              style={{ marginTop: theme.spacing.md, paddingVertical: 12, borderRadius: theme.radii.md, backgroundColor: walletSession.available ? theme.colors.surface2 : theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border, alignItems: "center", opacity: walletSession.available && !walletConnectBusy ? 1 : 0.55 }}
+            >
+              <Text style={{ color: theme.colors.text, fontWeight: "900" }}>
+                {walletConnectBusy ? "Opening wallet…" : walletSession.connected ? "Manage wallet connection" : walletSession.available ? "Connect external wallet" : "WalletConnect unavailable"}
+              </Text>
+            </Pressable>
+            {walletConnectMessage ? (
+              <Text style={{ color: theme.colors.textFaint, marginTop: 8, ...theme.typography.body }}>{walletConnectMessage}</Text>
+            ) : null}
+            <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.body }}>
+              Wallet connection is not execution, capital, or live-trading authority. Only backend-prepared transaction data may be signed; sender and chain are validated before submission.
+            </Text>
+          </SurfaceCard>
+        </>
+      ) : null}
+
       {savedRecipients.length ? (
         <>
           <View style={{ height: theme.spacing.md }} />
@@ -520,7 +597,7 @@ export function OffRampScreen() {
           <Pressable onPress={() => void previewWipe()} style={{ paddingVertical: 10, paddingHorizontal: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface2 }}>
             <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Preview wipe</Text>
           </Pressable>
-          <Pressable onPress={() => setConfirmWipeExec(true)} style={{ paddingVertical: 10, paddingHorizontal: 12, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.violet, backgroundColor: theme.colors.surface1 }}>
+          <Pressable onPress={() => setConfirmWipeExec(true)} disabled={!withdrawalGuard.allowed} style={{ paddingVertical: 10, paddingHorizontal: 12, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.violet, backgroundColor: theme.colors.surface1, opacity: withdrawalGuard.allowed ? 1 : 0.5 }}>
             <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Trigger withdraw everything</Text>
           </Pressable>
         </View>
@@ -654,10 +731,11 @@ export function OffRampScreen() {
 
           <View style={{ marginTop: 10 }}>
             <Pressable
+              disabled={!withdrawalGuard.allowed}
               onPress={() => { if (confirmEveryCashOut) setConfirmConvertExec(true); else setConfirmReason(true); }}
-              style={{ paddingVertical: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border, alignItems: "center" }}
+              style={{ paddingVertical: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border, alignItems: "center", opacity: withdrawalGuard.allowed ? 1 : 0.55 }}
             >
-              <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Execute (backend mode only)</Text>
+              <Text style={{ color: theme.colors.text, fontWeight: "900" }}>{!withdrawalGuard.allowed ? "Withdrawal blocked" : withdrawMode === "backend" ? "Execute via backend" : "Continue with external wallet"}</Text>
             </Pressable>
           </View>
 
@@ -676,7 +754,7 @@ export function OffRampScreen() {
 
           {withdrawMode !== "backend" ? (
             <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.mono }}>
-              Note: withdraw_mode is {withdrawMode}. Use Prepare and sign externally (WalletConnect). Execute requires backend mode.
+              Note: withdraw_mode is {withdrawMode}. Prepare creates backend-authored transaction data. External signing is still blocked unless the existing withdrawal mutation guard allows it.
             </Text>
           ) : null}
         </SurfaceCard>
@@ -732,16 +810,17 @@ export function OffRampScreen() {
               <Text style={{ color: theme.colors.bg0, fontWeight: "900" }}>Prepare</Text>
             </Pressable>
             <Pressable
+              disabled={!withdrawalGuard.allowed}
               onPress={() => { if (confirmEveryCashOut) setConfirmWithdrawExec(true); else setConfirmReason(true); }}
-              style={{ flex: 1, paddingVertical: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border, alignItems: "center" }}
+              style={{ flex: 1, paddingVertical: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border, alignItems: "center", opacity: withdrawalGuard.allowed ? 1 : 0.55 }}
             >
-              <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Execute</Text>
+              <Text style={{ color: theme.colors.text, fontWeight: "900" }}>{withdrawMode === "backend" ? "Execute via backend" : "Continue with external wallet"}</Text>
             </Pressable>
           </View>
 
           {withdrawMode !== "backend" ? (
             <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.mono }}>
-              Note: withdraw_mode is {withdrawMode}. Use Prepare and sign externally; Execute requires backend mode.
+              Note: withdraw_mode is {withdrawMode}. Prepare creates backend-authored transaction data. External signing is still blocked unless the existing withdrawal mutation guard allows it.
             </Text>
           ) : null}
         </SurfaceCard>

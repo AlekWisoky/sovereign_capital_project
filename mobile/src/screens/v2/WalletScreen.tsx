@@ -11,7 +11,7 @@ import { useTickets } from "../../state/ticketsContext";
 import { loadAddressBook, saveAddressBook, type AddressBookEntry } from "../../state/addressBook";
 import { withdrawConfig, withdrawPrepare } from "../../api/client";
 import { guardedWithdrawExecute } from "../../api/guardedMutations";
-import type { MutationGuardContext } from "../../api/mutationGuard";
+import { guardMutation, type MutationGuardContext } from "../../api/mutationGuard";
 import { summarizeWithdrawExecution } from "../../utils/offRampStatus";
 import type { JsonValue } from "../../utils/types";
 import { fmtShortHash } from "../../utils/format";
@@ -45,6 +45,14 @@ export function WalletScreen() {
   const [newAddr, setNewAddr] = useState("");
 
   const operator = state.role === "operator" && !session.locked;
+  const withdrawalGuard = guardMutation("withdrawal", {
+    role: state.role === "operator" ? "operator" : "read_only",
+    locked: session.locked,
+    adminKeyPresent: Boolean(state.adminKey?.trim()),
+    backendReachable,
+    backendLiveAuthority: false,
+    explicitConfirmation: true,
+  });
 
   useEffect(() => {
     (async () => {
@@ -141,6 +149,10 @@ export function WalletScreen() {
       setStatus("Prepare first.");
       return;
     }
+    if (!withdrawalGuard.allowed) {
+      setStatus("Withdrawal blocked · " + withdrawalGuard.reasonCode);
+      return;
+    }
     setConfirmExec(false);
     setStatus("Executing…");
     try {
@@ -154,7 +166,7 @@ export function WalletScreen() {
       };
       const res = await guardedWithdrawExecute(
         state.baseUrl,
-        { token, to, amount },
+        { token, to, amount, prepared },
         state.adminKey,
         context,
       );
@@ -312,17 +324,17 @@ export function WalletScreen() {
 
         <Pressable
           onPress={() => setConfirmExec(true)}
-          disabled={!operator || !session.armed || !prepared}
+          disabled={!operator || !session.armed || !prepared || !withdrawalGuard.allowed}
           style={{
             marginTop: 10,
             paddingVertical: 12,
             borderRadius: theme.radii.md,
             backgroundColor: theme.colors.cyan,
             alignItems: "center",
-            opacity: operator && session.armed && prepared ? 1 : 0.5,
+            opacity: operator && session.armed && prepared && withdrawalGuard.allowed ? 1 : 0.5,
           }}
         >
-          <Text style={{ color: theme.colors.bg0, fontWeight: "900" }}>Execute</Text>
+          <Text style={{ color: theme.colors.bg0, fontWeight: "900" }}>{!withdrawalGuard.allowed ? "Withdrawal blocked" : withdrawMode === "backend" ? "Execute via backend" : "Continue with external wallet"}</Text>
         </Pressable>
 
         {prepared ? (
@@ -334,6 +346,7 @@ export function WalletScreen() {
           </Pressable>
         ) : null}
 
+        <Text style={{ color: withdrawalGuard.allowed ? theme.colors.cyan : theme.colors.danger, marginTop: theme.spacing.md, ...theme.typography.mono }}>WITHDRAWAL GATE · {withdrawalGuard.allowed ? "READY" : "BLOCKED · " + withdrawalGuard.reasonCode}</Text>
         {status ? <Text style={{ color: theme.colors.textMuted, marginTop: theme.spacing.md, ...theme.typography.mono }}>{status}</Text> : null}
       </SurfaceCard>
 
