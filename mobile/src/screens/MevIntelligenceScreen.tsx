@@ -20,6 +20,17 @@ function shortHash(hash?: string): string {
 function isMevFamily(family?: string): boolean {
   return /mev/i.test(family ?? "");
 }
+function blockspaceStatus(blockspace: any): string {
+  if (!blockspace || blockspace.ok !== true) {
+    return "DATA UNAVAILABLE · " + display(blockspace?.reasonCode, "blockspace_state_unavailable");
+  }
+  return display(blockspace.status, "STATUS UNKNOWN");
+}
+
+function formatObservedAt(timestamp?: number): string {
+  if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) return "Unavailable";
+  return new Date(timestamp).toLocaleString();
+}
 
 function selectMevData(snapshot: any) {
   const mev = snapshot?.mev;
@@ -64,11 +75,11 @@ function BlockspaceConditions({ blockspace }: { blockspace: any }) {
   const theme = useTheme();
   return <SurfaceCard glow="none">
     <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Blockspace conditions</Text>
-    <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>{blockspace?.ok === true ? display(blockspace.status, "STATUS UNKNOWN") : "DATA UNAVAILABLE · " + display(blockspace?.reasonCode, "blockspace_state_unavailable")}</Text>
+    <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>{blockspaceStatus(blockspace)}</Text>
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: theme.spacing.md }}>
       <Metric label="Enabled" value={display(blockspace?.enabled)} /><Metric label="Mode" value={display(blockspace?.mode)} /><Metric label="Lane" value={display(blockspace?.lane)} /><Metric label="Competition pressure" value={display(blockspace?.summary?.competitionPressure)} />
     </View>
-    <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.mono }}>Observed at · {blockspace?.observedTsMs ? new Date(blockspace.observedTsMs).toLocaleString() : "Unavailable"}</Text>
+    <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.mono }}>Observed at · {formatObservedAt(blockspace?.observedTsMs)}</Text>
   </SurfaceCard>;
 }
 
