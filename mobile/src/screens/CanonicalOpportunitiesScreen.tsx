@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../utils/useTheme';
@@ -7,12 +7,20 @@ import { SurfaceCard } from '../components/v2/SurfaceCard';
 import { OperatorScreenHeader, SectionHeading, StatusBadge } from '../components/v2/OperatorPrimitives';
 import { useCommandCenter } from '../commandCenter/useCommandCenter';
 import { describeCanonicalRoute } from '../domain/routePresentation';
+import { getInlOpportunityExplanation, type InlOpportunityExplanation } from '../api/inl';
+import { useStore } from '../state/store';
 import type { Opportunity, RouteLeg, SimulationEvidence, SimulationScenarioResult } from '../domain/canonical';
 
 export function CanonicalOpportunitiesScreen() {
   const theme = useTheme();
   const navigation = useNavigation<any>();
   const cc = useCommandCenter();
+  const store = useStore();
+  const [inlExplanation, setInlExplanation] = useState<InlOpportunityExplanation | null>(null);
+  const [inlLoadingId, setInlLoadingId] = useState<string | null>(null);
+  const [inlError, setInlError] = useState<{ opportunityId: string; message: string } | null>(null);
+  const inlRequestToken = useRef(0);
+  useEffect(() => () => { inlRequestToken.current += 1; }, []);
   const feed = {
     snapshot: cc.canonicalSnapshot,
     freshness: cc.canonicalFreshness,
@@ -29,6 +37,35 @@ export function CanonicalOpportunitiesScreen() {
       : marketplace?.enabled === false
         ? 'Marketplace intake is disabled by backend policy.'
         : 'Marketplace state unavailable.';
+
+  async function loadInlExplanation(opportunityId: string) {
+    const identity = String(opportunityId ?? '').trim();
+    if (!identity) return;
+    const token = ++inlRequestToken.current;
+    setInlLoadingId(identity);
+    setInlError(null);
+    setInlExplanation(null);
+    if (!store.state.baseUrl) {
+      setInlError({ opportunityId: identity, message: 'backend_url_not_configured' });
+      setInlLoadingId(null);
+      return;
+    }
+    try {
+      const result = await getInlOpportunityExplanation(
+        store.state.baseUrl,
+        identity,
+        store.state.adminKey || undefined,
+      );
+      if (token === inlRequestToken.current) setInlExplanation(result);
+    } catch (error) {
+      if (token === inlRequestToken.current) {
+        const message = error instanceof Error ? error.message : 'inl_explanation_unavailable';
+        setInlError({ opportunityId: identity, message: message.slice(0, 120) });
+      }
+    } finally {
+      if (token === inlRequestToken.current) setInlLoadingId(null);
+    }
+  }
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
@@ -88,10 +125,51 @@ export function CanonicalOpportunitiesScreen() {
                 <Text style={{ color: theme.colors.textFaint, marginTop: 3, ...theme.typography.mono }}>{opp.decisionId}</Text>
               </TouchableOpacity>
             ) : <Text style={{ color: theme.colors.textFaint, marginTop: 12 }}>Canonical decision identity not supplied for this opportunity.</Text>}
-          </SurfaceCard>
+          
+            {opp.id ? (
+              <TouchableOpacity
+                onPress={() => void loadInlExplanation(String(opp.id))}
+                accessibilityRole="button"
+                accessibilityLabel={`Explain opportunity ${opp.id} with INL`}
+                style={{ marginTop: 10, padding: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface2, borderWidth: 1, borderColor: theme.colors.border }}
+              >
+                <Text style={{ color: theme.colors.violet, fontWeight: '900' }}>{inlLoadingId === opp.id ? 'Loading INL explanation…' : 'Explain opportunity with INL'}</Text>
+                <Text style={{ color: theme.colors.textFaint, marginTop: 3 }}>Advisory evidence only · no admission or execution authority</Text>
+              </TouchableOpacity>
+            ) : null}
+            {inlError?.opportunityId === opp.id ? (
+              <Text style={{ color: theme.colors.warn, marginTop: 8 }}>
+                {inlError.message === 'inl_opportunity_not_found' ? 'No current INL explanation is available for this opportunity.' : `INL explanation unavailable · ${inlError.message}`}
+              </Text>
+            ) : null}
+            {inlExplanation?.opportunity_id === opp.id ? <InlExplanationPanel explanation={inlExplanation} theme={theme} /> : null}
+</SurfaceCard>
         </View>
       ))}
     </ScrollView>
+  );
+}
+
+function InlExplanationPanel({ explanation, theme }: { explanation: InlOpportunityExplanation; theme: ReturnType<typeof useTheme> }) {
+  const strategy = explanation.why_this_strategy;
+  const confidence = explanation.show_regime_confidence;
+  const risk = explanation.explain_risk_path;
+  return (
+    <View style={{ marginTop: 12, padding: 12, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.violet, backgroundColor: theme.colors.surface1 }}>
+      <SectionHeading title="INL opportunity explanation" detail="ADVISORY ONLY" />
+      <Field label="Strategy" value={explanation.strategy} theme={theme} />
+      <Field label="Regime" value={strategy?.regime} theme={theme} />
+      <Field label="Regime confidence · raw" value={confidence?.confidence == null ? undefined : String(confidence.confidence)} theme={theme} />
+      <Field label="Margin ratio · raw" value={strategy?.margin_ratio == null ? undefined : String(strategy.margin_ratio)} theme={theme} />
+      <Field label="Success probability · raw" value={strategy?.p_success == null ? undefined : String(strategy.p_success)} theme={theme} />
+      <Field label="Expected value · wei" value={strategy?.ev_wei} theme={theme} />
+      <Field label="Consensus score · raw" value={strategy?.consensus_score == null ? undefined : String(strategy.consensus_score)} theme={theme} />
+      <Field label="Route legs" value={strategy?.legs == null ? undefined : String(strategy.legs)} theme={theme} />
+      <Field label="MEV risk · raw" value={risk?.mev_risk == null ? undefined : String(risk.mev_risk)} theme={theme} />
+      <Field label="Gas mode" value={risk?.gas_mode} theme={theme} />
+      <Field label="Intent ID" value={explanation.intent_id} theme={theme} />
+      <Text style={{ color: theme.colors.textFaint, marginTop: 8 }}>INL is recommendation and explanation only. This response does not admit, size, authorize, execute, settle, or promote the opportunity.</Text>
+    </View>
   );
 }
 
