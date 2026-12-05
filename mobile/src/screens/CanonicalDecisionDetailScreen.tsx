@@ -89,7 +89,7 @@ export function CanonicalDecisionDetailScreen() {
           <SurfaceCard glow="none">
             <SectionHeading title="Read-source reconciliation" detail="EXISTING BACKEND CONTRACTS ONLY" />
             <Line label="XAI decision audit" value={detail.sourceStatus.decisionAudit.replace(/_/g, ' ').toUpperCase()} theme={theme} />
-            <Line label="Fund settlement ledger" value={detail.sourceStatus.fundLedger.replace(/_/g, ' ').toUpperCase()} theme={theme} />
+            <Line label="Canonical settlement projection" value={detail.sourceStatus.canonicalSettlement.replace(/_/g, ' ').toUpperCase()} theme={theme} />
             {detail.sourceErrors.map((sourceError, index) => <Text key={index} style={{ color: theme.colors.warn, marginTop: 7 }}>{sourceError}</Text>)}
             <Text style={{ color: theme.colors.textFaint, marginTop: 10 }}>A missing ledger match is not treated as a failed trade or a successful settlement. Correlation IDs and transaction hashes are not used as fallback decision identities.</Text>
           </SurfaceCard>
