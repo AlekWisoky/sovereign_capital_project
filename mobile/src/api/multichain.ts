@@ -45,6 +45,7 @@ export async function getMultichainSummary(
   }
   if (typeof payload.active !== "string") throw new Error("multichain_active_chain_missing");
   const chains = requireChainMap(payload.chains);
+  if (!chains[payload.active]) throw new Error("multichain_active_chain_missing_from_summary");
   return {
     ...payload,
     active: payload.active,
@@ -60,9 +61,11 @@ export async function getMultichainState(
   const payload = await fetchMultichainState(baseUrl, adminKey);
   if (!isRecord(payload)) throw new Error("multichain_state_unavailable");
   if (typeof payload.active !== "string") throw new Error("multichain_active_chain_missing");
+  const chains = requireChainMap(payload.chains);
+  if (!chains[payload.active]) throw new Error("multichain_active_chain_missing_from_state");
   return {
     ...payload,
     active: payload.active,
-    chains: requireChainMap(payload.chains),
+    chains,
   } as MultichainStateResponse;
 }
