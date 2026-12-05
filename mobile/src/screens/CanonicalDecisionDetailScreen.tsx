@@ -38,7 +38,7 @@ export function CanonicalDecisionDetailScreen() {
     return () => { active = false; };
   }, [route.params.decisionId, state.adminKey, state.baseUrl, state.role]);
 
-  const freshness = error ? 'unavailable' : loading ? 'loading' : detail?.sourceStatus.decisionAudit === 'available' ? 'fresh' : 'degraded';
+  const freshness = error ? 'unavailable' : detail?.sourceStatus.decisionAudit === 'available' ? 'fresh' : 'degraded';
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
@@ -46,7 +46,7 @@ export function CanonicalDecisionDetailScreen() {
         title="Canonical lifecycle"
         subtitle="Exact decision identity joined to the canonical settlement ledger. Missing stages remain unavailable."
         sourceTag="XAI AUDIT + FUND LEDGER"
-        freshness={freshness as any}
+        freshness={freshness}
         loading={loading}
         error={error}
         countLabel={detail?.settlementVerified ? 'Settlement verified' : 'Read-only evidence'}
