@@ -106,7 +106,9 @@ export function CanonicalOmarScreen() {
         {digest ? (
           <>
             <DigestField label="P&L sample window" value={displayValue(pnl.window)} theme={theme} />
+            <DigestField label="Behavior-agent enabled" value={displayValue(behavior.enabled)} theme={theme} />
             <DigestField label="Behavior-agent confidence · raw" value={displayValue(behavior.confidence)} theme={theme} />
+            <DigestField label="Blockspace status" value={displayValue(blockspace.status)} theme={theme} />
             <DigestField label="Blockspace lane" value={displayValue(blockspace.lane)} theme={theme} />
             <DigestField label="Competition pressure · raw" value={displayValue(blockspaceSummary.competition_pressure)} theme={theme} />
             <Text style={{ color: theme.colors.textFaint, marginTop: 10, ...theme.typography.mono }}>
