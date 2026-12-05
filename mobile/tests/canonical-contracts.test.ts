@@ -1096,7 +1096,7 @@ test("legacy Home analytics and Tracker consume the shared advisory websocket in
 
   const topStatusBar = readFileSync("src/components/cc/TopStatusBar.tsx", "utf8");
   const offRamp = readFileSync("src/screens/cc/OffRampScreen.tsx", "utf8");
-  assert.match(topStatusBar, />BACKEND<\\/Text>/);
-  assert.doesNotMatch(topStatusBar, />LIVE<\\/Text>/);
-  assert.match(offRamp, /live=\\{backendReachable\\}/);
+  assert.match(topStatusBar, />BACKEND<\/Text>/);
+  assert.doesNotMatch(topStatusBar, />LIVE<\/Text>/);
+  assert.match(offRamp, /live=\{backendReachable\}/);
 });
