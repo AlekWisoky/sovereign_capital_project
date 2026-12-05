@@ -74,8 +74,8 @@ export function CanonicalOpportunitiesScreen() {
               </Text>
             ) : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-              <Metric label="Expected gross" value={opp.expectedGrossProfitUsd == null ? '—' : `${opp.expectedGrossProfitUsd.toFixed(2)}`} theme={theme} />
-              <Metric label="Expected net" value={opp.expectedNetProfitUsd == null ? '—' : `${opp.expectedNetProfitUsd.toFixed(2)}`} theme={theme} />
+              <Metric label="Expected gross" value={opp.expectedGrossProfitUsd == null ? '—' : `$${opp.expectedGrossProfitUsd.toFixed(2)}`} theme={theme} />
+              <Metric label="Expected net" value={opp.expectedNetProfitUsd == null ? '—' : `$${opp.expectedNetProfitUsd.toFixed(2)}`} theme={theme} />
               <Metric label="ROI" value={opp.expectedRoiPct == null ? '—' : `${opp.expectedRoiPct.toFixed(2)}%`} theme={theme} />
               <Metric label="Confidence" value={opp.confidence == null ? '—' : `${(opp.confidence * 100).toFixed(0)}%`} theme={theme} />
               <Metric label="Required capital" value={opp.requiredCapitalUsd == null ? '—' : `$${opp.requiredCapitalUsd.toLocaleString()}`} theme={theme} />
