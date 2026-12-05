@@ -1050,3 +1050,11 @@ test("MEV and blockspace adapters validate their existing backend read contracts
 });
 
 
+
+
+test("canonical mobile risk projection never infers live authority from runtime health flags", () => {
+  const canonicalSource = readFileSync("src/api/canonical.ts", "utf8");
+  const domainSource = readFileSync("src/domain/canonical.ts", "utf8");
+  assert.doesNotMatch(canonicalSource, /liveAuthority:\s*Boolean\(health\.autoTrading\s*&&\s*!health\.dryRun\)/);
+  assert.doesNotMatch(domainSource, /liveAuthority\?:\s*boolean/);
+});

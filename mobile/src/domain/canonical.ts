@@ -372,7 +372,6 @@ export type RiskState = {
   capitalLimitUsd?: number;
   activeFamilies?: string[];
   blockedFamilies?: string[];
-  liveAuthority?: boolean;
 };
 
 export type ActivityFeed = {
