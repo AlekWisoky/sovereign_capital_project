@@ -7,7 +7,7 @@ import { useTheme } from "../../utils/useTheme";
 import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
 import { BrandHeader } from "../../components/v2/BrandHeader";
 import { SurfaceCard } from "../../components/v2/SurfaceCard";
-import { CompactTable } from "../../components/v2/CompactTable";
+import { CompactTable, type CompactRow } from "../../components/v2/CompactTable";
 import { ConfirmDialog } from "../../components/v2/ConfirmDialog";
 import { TicketStepper } from "../../components/v2/TicketStepper";
 import { RouteGraph } from "../../components/v2/RouteGraph";
@@ -18,7 +18,7 @@ import type { JsonValue } from "../../utils/types";
 import { fetchState, simulateOpportunity, txReceipt } from "../../api/client";
 import { guardedTradeOpportunity } from "../../api/guardedMutations";
 import type { MutationGuardContext } from "../../api/mutationGuard";
-import { VictorSummaryWS, type WsMessage } from "../../api/wsSummary";
+import { useCommandCenter } from "../../commandCenter/useCommandCenter";
 
 function asRecord(v: unknown): Record<string, unknown> | null {
   return typeof v === "object" && v !== null ? (v as Record<string, unknown>) : null;
@@ -31,6 +31,7 @@ function num(v: unknown, fallback: number = 0): number {
 
 export function TrackerScreen() {
   const theme = useTheme();
+  const cc = useCommandCenter();
   const { state, session, setSession, multichain } = useStore();
   const { tickets, upsert, patch } = useTickets();
   const [opps, setOpps] = useState<Opportunity[]>([]);
@@ -44,6 +45,10 @@ export function TrackerScreen() {
   const [backendReachable, setBackendReachable] = useState(false);
 
   const selectedOpp = useMemo(() => opps.find((o) => o.id === selectedOppId) ?? null, [opps, selectedOppId]);
+  const selectedRouteLegs = selectedOpp?.route?.legs ?? [];
+  const selectedRoutePath = selectedRouteLegs.length > 0
+    ? [selectedRouteLegs[0].token_in, ...selectedRouteLegs.map((leg) => leg.token_out)]
+    : [];
 
   const operator = state.role === "operator" && !session.locked;
 
@@ -69,17 +74,12 @@ export function TrackerScreen() {
     };
   }, [state.baseUrl, state.role, state.adminKey]);
 
+  const scanMs = cc.realtimeSummary.value?.scan_ms;
+
   useEffect(() => {
-    const ws = new VictorSummaryWS();
-    const onMsg = (msg: WsMessage) => {
-      const scanMs = typeof msg.data?.scan_ms === "number" ? msg.data.scan_ms : undefined;
-      if (scanMs === undefined) return;
-      setScanHist((h) => [...h, scanMs].slice(-42));
-    };
-    ws.on(onMsg);
-    ws.open(state.baseUrl);
-    return () => ws.close();
-  }, [state.baseUrl]);
+    if (typeof scanMs !== "number" || !Number.isFinite(scanMs)) return;
+    setScanHist((history) => [...history, scanMs].slice(-42));
+  }, [scanMs]);
 
   async function selectOpp(id: string) {
     setSelectedOppId(id);
@@ -121,11 +121,11 @@ export function TrackerScreen() {
   async function runExecute() {
     if (!selectedOpp || !activeTicket) return;
     if (!operator) {
-      setStatus("Locked/Read-only: unlock + ARM to execute.");
+      setStatus("Locked/Read-only: unlock to review the local confirmation control.");
       return;
     }
     if (!session.armed) {
-      setStatus("Not ARMED.");
+      setStatus("Local session confirmation is off.");
       return;
     }
     setConfirmExec(false);
@@ -181,19 +181,16 @@ export function TrackerScreen() {
     }
   }
 
-  const topRows = useMemo(() => {
+  const topRows = useMemo<CompactRow[]>(() => {
     const rows = [...opps]
-      .sort((a, b) => Number(b.expected_profit_wei) - Number(a.expected_profit_wei))
+      .sort((a, b) => Number(b.expected_profit_raw) - Number(a.expected_profit_raw))
       .slice(0, 8)
       .map((o) => {
-        const ev = num(o.expected_profit_wei, 0) / 1e18;
-        const diff = num(o.profit_after_gas_estimate_wei, 0) / 1e18;
-        const tone = diff > 0 ? "good" : o.can_execute ? "warn" : "neutral";
-        return {
-          key: o.id,
-          cols: [String(o.strategy), fmtCompact(diff), fmtCompact(ev), o.can_execute ? "READY" : "LOCK"],
-          tone,
-        };
+        const ev = num(o.expected_profit_raw, 0) / 1e18;
+        const diff = num(o.meta?.profit_after_gas_estimate_wei, 0) / 1e18;
+        const tone: CompactRow["tone"] = diff > 0 ? "good" : o.can_execute ? "warn" : "neutral";
+        const cols: CompactRow["cols"] = [String(o.strategy), fmtCompact(diff), fmtCompact(ev), o.can_execute ? "READY" : "LOCK"];
+        return { key: o.id, cols, tone };
       });
     return rows;
   }, [opps]);
@@ -212,7 +209,7 @@ export function TrackerScreen() {
     return out.reverse();
   }, [tickets]);
 
-  const rightTag = `${state.role === "operator" ? (session.locked ? "LOCKED" : session.armed ? "ARMED" : "SAFE") : "READ"} · ${(multichain.active || state.chain).toUpperCase()}`;
+  const rightTag = `${state.role === "operator" ? (session.locked ? "LOCKED" : session.armed ? "LOCAL CONFIRMATION ON" : "LOCAL CONFIRMATION OFF") : "READ"} · ${(multichain.active || state.chain).toUpperCase()}`;
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 24)}>
@@ -277,7 +274,7 @@ export function TrackerScreen() {
               opacity: state.role === "operator" && !session.locked ? 1 : 0.5,
             }}
           >
-            <Text style={{ color: session.armed ? theme.colors.good : theme.colors.textMuted, fontWeight: "900" }}>{session.armed ? "ARMED" : "ARM"}</Text>
+            <Text style={{ color: session.armed ? theme.colors.good : theme.colors.textMuted, fontWeight: "900" }}>{session.armed ? "LOCAL ON" : "LOCAL OFF"}</Text>
           </Pressable>
 
           <Pressable
@@ -295,6 +292,9 @@ export function TrackerScreen() {
             <Text style={{ color: theme.colors.bg0, fontWeight: "900" }}>Simulate</Text>
           </Pressable>
         </View>
+        <Text style={{ color: theme.colors.textFaint, marginTop: 8, ...theme.typography.mono }}>
+          Local session confirmation only; it does not grant backend trading or execution authority.
+        </Text>
 
         <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
           <Pressable
@@ -333,7 +333,7 @@ export function TrackerScreen() {
         {routeOpen && selectedOpp ? (
           <View style={{ marginTop: theme.spacing.md }}>
             <Text style={{ color: theme.colors.textMuted, ...theme.typography.mono }}>Route Inspector</Text>
-            <RouteGraph width={330} height={90} path={selectedOpp.path} legs={selectedOpp.legs} />
+            <RouteGraph width={330} height={90} path={selectedRoutePath} legs={selectedRouteLegs} />
           </View>
         ) : null}
 

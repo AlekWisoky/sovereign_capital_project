@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Alert, View, Text, ScrollView, Pressable } from "react-native";
 import { useStore } from "../../state/store";
 import { useTheme } from "../../utils/useTheme";
@@ -10,10 +10,10 @@ import { SegmentedTabs } from "../../components/v2/SegmentedTabs";
 import { AreaChart } from "../../components/v2/charts/AreaChart";
 import { Histogram } from "../../components/v2/charts/Histogram";
 import { fmtCompact, fmtMs, fmtPct } from "../../utils/format";
-import { VictorSummaryWS, type SummaryData, type WsMessage } from "../../api/wsSummary";
 import { adminState, pnlSummary, pnlIncome } from "../../api/client";
 import { guardedSelectChain, guardedSetSettings } from "../../api/guardedMutations";
 import { guardMutation, mutationKindForSettingsPatch, type MutationGuardContext } from "../../api/mutationGuard";
+import { useCommandCenter } from "../../commandCenter/useCommandCenter";
 
 type RangeKey = "1H" | "24H" | "7D" | "30D" | "ALL";
 
@@ -54,81 +54,76 @@ function num(v: unknown, fallback: number = 0): number {
 
 export function DashScreen() {
   const theme = useTheme();
+  const cc = useCommandCenter();
   const { state, session, multichain, refreshMultichain } = useStore();
+  const summary = cc.realtimeSummary.value ?? {};
   const [range, setRange] = useState<RangeKey>("24H");
-  const [summary, setSummary] = useState<SummaryData>({});
   const [adminSnap, setAdminSnap] = useState<Record<string, unknown>>({});
   const [pnlCurve, setPnlCurve] = useState<number[]>([]);
   const [evBins, setEvBins] = useState<number[]>([]);
   const [income, setIncome] = useState<Record<string, unknown>>({});
-  const [backendReachable, setBackendReachable] = useState(false);
-
-  const wsRef = useRef<VictorSummaryWS | null>(null);
-
+  // Derive reachability from the shared provider's latest refresh outcome; do not retain a one-shot success forever.
+  const backendReachable = cc.source === "backend" && cc.snapshot !== null && !cc.error;
   const operatorControlsEnabled = state.role === "operator" && !session.locked;
 
   useEffect(() => {
-    const ws = new VictorSummaryWS();
-    wsRef.current = ws;
-    const onMsg = (msg: WsMessage) => {
-      if (msg.type === "summary") setSummary(msg.data);
-      if (msg.type === "delta") setSummary((s) => ({ ...s, ...(msg.data || {}) }));
-    };
-    ws.on(onMsg);
-    ws.open(state.baseUrl);
+    let stop = false;
+    (async () => {
+      try {
+        const a = await adminState(state.baseUrl, state.role === "operator" ? state.adminKey : undefined);
+        if (!stop) {
+          setAdminSnap(a as Record<string, unknown>);
+        }
+      } catch {
+        // Keep the last known operator analytics snapshot; the shared provider owns backend reachability.
+      }
+      try {
+        const inc = await pnlIncome(state.baseUrl, state.role === "operator" ? state.adminKey : undefined);
+        if (!stop) setIncome(inc as Record<string, unknown>);
+      } catch {
+        // Income is a specialized read and does not affect canonical provider freshness.
+      }
+    })();
     return () => {
-      ws.close();
-      wsRef.current = null;
+      stop = true;
     };
-  }, [state.baseUrl]);
+  }, [state.baseUrl, state.role, state.adminKey]);
 
   useEffect(() => {
     let stop = false;
-    const loop = async () => {
-      while (!stop) {
-        try {
-          const a = await adminState(state.baseUrl, state.role === "operator" ? state.adminKey : undefined);
+    (async () => {
+      try {
+        const p = await pnlSummary(state.baseUrl, rangeToWindow(range), state.role === "operator" ? state.adminKey : undefined);
+        if (stop) return;
+        const rows = (asRecord(p)?.["recent_trades"] as unknown) ?? null;
+        if (Array.isArray(rows)) {
+          const points: number[] = [];
+          let acc = 0;
+          const evVals: number[] = [];
+          for (const r of rows) {
+            const obj = (typeof r === "object" && r !== null ? (r as Record<string, unknown>) : null);
+            if (!obj) continue;
+            const rp = num(obj["realized_profit_after_gas_wei"], 0);
+            acc += rp / 1e18;
+            points.push(acc);
+            const ev = num(obj["expected_profit_after_costs_wei"], 0);
+            evVals.push(ev / 1e18);
+          }
           if (!stop) {
-            setAdminSnap(a as Record<string, unknown>);
-            setBackendReachable(true);
+            setPnlCurve(points.reverse());
+            setEvBins(buildHistogram(evVals));
           }
-        } catch {
-          if (!stop) setBackendReachable(false);
+        } else {
+          setPnlCurve([]);
+          setEvBins([]);
         }
-        try {
-          const p = await pnlSummary(state.baseUrl, rangeToWindow(range), state.role === "operator" ? state.adminKey : undefined);
-          const rows = (asRecord(p)?.["recent_trades"] as unknown) ?? null;
-          if (Array.isArray(rows)) {
-            const points: number[] = [];
-            let acc = 0;
-            const evVals: number[] = [];
-            for (const r of rows) {
-              const obj = (typeof r === "object" && r !== null ? (r as Record<string, unknown>) : null);
-              if (!obj) continue;
-              const rp = num(obj["realized_profit_after_gas_wei"], 0);
-              acc += rp / 1e18;
-              points.push(acc);
-              const ev = num(obj["expected_profit_after_costs_wei"], 0);
-              evVals.push(ev / 1e18);
-            }
-            if (!stop) {
-              setPnlCurve(points.reverse());
-              setEvBins(buildHistogram(evVals));
-            }
-          }
-        } catch {
-          // read-only analytics failure does not affect mutation reachability
+      } catch {
+        if (!stop) {
+          setPnlCurve([]);
+          setEvBins([]);
         }
-        try {
-          const inc = await pnlIncome(state.baseUrl, state.role === "operator" ? state.adminKey : undefined);
-          if (!stop) setIncome(inc as Record<string, unknown>);
-        } catch {
-          // ignore
-        }
-        await new Promise((r) => setTimeout(r, 3500));
       }
-    };
-    void loop();
+    })();
     return () => {
       stop = true;
     };
@@ -144,7 +139,7 @@ export function DashScreen() {
   const cb = (adminSnap["circuit_breaker"] as Record<string, unknown> | undefined) ?? {};
   const rpc = (adminSnap["rpc"] as Record<string, unknown> | undefined) ?? {};
 
-  const scanMs = Number(summary.scan_ms ?? 0);
+  const scanMs = typeof summary.scan_ms === "number" && Number.isFinite(summary.scan_ms) ? summary.scan_ms : undefined;
   const successRate = num(summary.metrics?.success_rate_pct, num(asRecord(asRecord(bankroll)?.["state"])?.["success_rate_pct"], 0));
   const efficiency = num(summary.metrics?.efficiency_pct, num(asRecord(adminSnap["efficiency"])?.["efficiency_pct"], 0));
   const oppCount = Number(summary.opp_count ?? 0);
@@ -245,7 +240,7 @@ export function DashScreen() {
         <StatTile label="Opportunities" value={String(oppCount)} hint="live" tone={oppCount > 0 ? "good" : "neutral"} />
         <StatTile label="Efficiency" value={fmtPct(efficiency, 1)} hint="risk-adj" tone={efficiency > 0 ? "good" : "neutral"} />
         <StatTile label="Success" value={fmtPct(successRate, 1)} hint="bankroll" tone={successRate > 55 ? "good" : successRate > 35 ? "warn" : "danger"} />
-        <StatTile label="Scan" value={fmtMs(scanMs)} hint="latency" tone={scanMs > 0 && scanMs < 650 ? "good" : scanMs > 1200 ? "warn" : "neutral"} />
+        <StatTile label="Scan" value={scanMs === undefined ? "—" : fmtMs(scanMs)} hint="advisory websocket" tone={scanMs !== undefined && scanMs < 650 ? "good" : scanMs !== undefined && scanMs > 1200 ? "warn" : "neutral"} />
         <StatTile label="RPC health" value={fmtPct(rpcOkPct, 0)} hint="read+send" tone={rpcOkPct > 90 ? "good" : rpcOkPct > 70 ? "warn" : "danger"} />
         <StatTile label="Circuit" value={circuitOpen ? "OPEN" : "CLOSED"} hint={circuitOpen ? "blocked" : "ok"} tone={circuitOpen ? "danger" : "good"} />
       </View>

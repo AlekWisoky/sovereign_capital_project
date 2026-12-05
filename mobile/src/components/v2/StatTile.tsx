@@ -12,7 +12,7 @@ export function StatTile(props: {
   const theme = useTheme();
   const tone = props.tone ?? "neutral";
   const color =
-    tone === "good" ? theme.colors.good : tone === "warn" ? theme.colors.warn : tone === "danger" ? theme.colors.danger : theme.colors.cyan;
+    tone === "good" ? theme.colors.good : tone === "warn" ? theme.colors.warn : tone === "danger" ? theme.colors.danger : theme.colors.neutral;
 
   return (
     <SurfaceCard glow="none" style={{ flex: 1, minWidth: 155 }}>

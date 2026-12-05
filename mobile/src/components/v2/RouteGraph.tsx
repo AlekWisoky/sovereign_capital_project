@@ -1,10 +1,10 @@
 import React, { useMemo } from "react";
 import Svg, { Circle, Line, Text as SvgText } from "react-native-svg";
-import type { Leg } from "../../utils/types";
+import type { RouteLeg } from "../../utils/types";
 import { useTheme } from "../../utils/useTheme";
 import { fmtShortHash } from "../../utils/format";
 
-export function RouteGraph(props: { width: number; height: number; path: readonly string[]; legs: readonly Leg[] }) {
+export function RouteGraph(props: { width: number; height: number; path: readonly string[]; legs: readonly RouteLeg[] }) {
   const theme = useTheme();
   const { width, height, path, legs } = props;
 

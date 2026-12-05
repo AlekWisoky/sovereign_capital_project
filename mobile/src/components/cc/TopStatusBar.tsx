@@ -39,7 +39,7 @@ export function TopStatusBar(props: {
             backgroundColor: theme.glow.cyan,
             marginBottom: 6,
           }}>
-            <Text style={{ color: theme.colors.cyan, fontWeight: "900" }}>LIVE</Text>
+            <Text style={{ color: theme.colors.cyan, fontWeight: "900" }}>BACKEND</Text>
           </View>
         ) : null}
         {props.rightTag ? (

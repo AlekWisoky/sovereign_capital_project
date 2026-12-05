@@ -583,7 +583,6 @@ export async function getCanonicalSystemSnapshot(
       capitalLimitUsd: num(summary.risk?.capital_limit_usd ?? summary.risk?.capitalLimitUsd),
       activeFamilies: Array.isArray(summary.active_families) ? summary.active_families.map(String) : undefined,
       blockedFamilies: Array.isArray(summary.blocked_families) ? summary.blocked_families.map(String) : undefined,
-      liveAuthority: Boolean(health.autoTrading && !health.dryRun),
     },
     opportunities,
     activity: { ...activity, decisions },

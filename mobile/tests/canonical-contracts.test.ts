@@ -1050,3 +1050,55 @@ test("MEV and blockspace adapters validate their existing backend read contracts
 });
 
 
+
+
+test("canonical mobile risk projection never infers live authority from runtime health flags", () => {
+  const canonicalSource = readFileSync("src/api/canonical.ts", "utf8");
+  const domainSource = readFileSync("src/domain/canonical.ts", "utf8");
+  assert.doesNotMatch(canonicalSource, /liveAuthority:\s*Boolean\(health\.autoTrading\s*&&\s*!health\.dryRun\)/);
+  assert.doesNotMatch(domainSource, /liveAuthority\?:\s*boolean/);
+});
+
+
+test("Gate 4 shared UI semantics and primary navigation match the approved design contract", () => {
+  const tabs = readFileSync("src/navigation/MainTabs.tsx", "utf8");
+  const surface = readFileSync("src/components/v2/SurfaceCard.tsx", "utf8");
+  const statTile = readFileSync("src/components/v2/StatTile.tsx", "utf8");
+  const tracker = readFileSync("src/screens/v2/TrackerScreen.tsx", "utf8");
+  const wallet = readFileSync("src/screens/v2/WalletScreen.tsx", "utf8");
+  const offRamp = readFileSync("src/screens/cc/OffRampScreen.tsx", "utf8");
+  const login = readFileSync("src/screens/v2/LoginScreen.tsx", "utf8");
+
+  const order = Array.from(tabs.matchAll(/<Tab\.Screen name="([^"]+)"/g), (match) => match[1]);
+  assert.deepEqual(order, ["Home", "Opportunities", "Capital", "OMAR", "Risk", "Activity"]);
+  assert.match(surface, /glow === "none" \?/);
+  assert.match(statTile, /theme\.colors\.neutral/);
+  assert.match(tracker, /Local session confirmation only; it does not grant backend trading or execution authority/);
+  for (const source of [tracker, wallet, offRamp]) {
+    assert.doesNotMatch(source, /session\.armed\s*\?\s*"ARMED"/);
+    assert.doesNotMatch(source, /Not ARMED/);
+  }
+  assert.match(login, /local session flag is not backend authorization/i);
+});
+
+// Gate 4 regression checks intentionally validate presentation semantics, not authority grants.
+
+
+test("legacy Home analytics and Tracker consume the shared advisory websocket instead of opening duplicate sockets", () => {
+  const dash = readFileSync("src/screens/v2/DashScreen.tsx", "utf8");
+  const tracker = readFileSync("src/screens/v2/TrackerScreen.tsx", "utf8");
+  assert.match(dash, /useCommandCenter/);
+  assert.match(tracker, /useCommandCenter/);
+  assert.match(dash, /cc\.realtimeSummary\.value/);
+  assert.match(tracker, /cc\.realtimeSummary\.value/);
+  assert.doesNotMatch(dash, /VictorSummaryWS|setTimeout/);
+  assert.doesNotMatch(tracker, /VictorSummaryWS|WsMessage/);
+  assert.match(dash, /cc\.source === "backend" && cc\.snapshot !== null && !cc\.error/);
+  assert.doesNotMatch(dash, /setBackendReachable/);
+
+  const topStatusBar = readFileSync("src/components/cc/TopStatusBar.tsx", "utf8");
+  const offRamp = readFileSync("src/screens/cc/OffRampScreen.tsx", "utf8");
+  assert.match(topStatusBar, />BACKEND<\/Text>/);
+  assert.doesNotMatch(topStatusBar, />LIVE<\/Text>/);
+  assert.match(offRamp, /live=\{backendReachable\}/);
+});
