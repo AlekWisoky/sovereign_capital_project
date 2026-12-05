@@ -310,7 +310,7 @@ export function WalletScreen() {
               opacity: state.role === "operator" && !session.locked ? 1 : 0.5,
             }}
           >
-            <Text style={{ color: session.armed ? theme.colors.good : theme.colors.textMuted, fontWeight: "900" }}>{session.armed ? "ARMED" : "ARM"}</Text>
+            <Text style={{ color: session.armed ? theme.colors.good : theme.colors.textMuted, fontWeight: "900" }}>{session.armed ? "LOCAL ON" : "LOCAL OFF"}</Text>
           </Pressable>
 
           <Pressable
