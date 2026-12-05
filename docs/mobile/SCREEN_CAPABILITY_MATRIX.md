@@ -143,7 +143,7 @@ Source references:
 4. `LedgerScreen` remains a legacy nested surface; the Activity tab is the canonical fund-summary ledger projection.
 5. The current canonical Activity snapshot is a fund-summary projection and does not itself fetch every receipt by transaction ID. Tracker is the existing surface that calls the receipt endpoint.
 6. Reliability and KDS read contracts are declared and contract-tested, but `canonicalReliabilityState()` and `canonicalKdsState()` currently have no application consumer. Wire them into Risk only after defining their screen model and independent freshness/error presentation.
-7. `typecheck:full` remains a non-blocking diagnostic baseline in CI; blocking mobile validation is `typecheck:ci` plus `ci:test`.
+7. `typecheck:full` is now a blocking CI step and passed with zero diagnostics on PR #376 exact head `40bb88e2a89a129d7b1ced81ad026e940635482e`.
 
 These are bounded Gate 2/Gate 4 follow-up items. They are not addressed by adding separate fetch loops to the new screens. The new Alpha and MEV views intentionally reuse the shared canonical snapshot.
 
@@ -153,4 +153,6 @@ These are bounded Gate 2/Gate 4 follow-up items. They are not addressed by addin
 - **Flash-arbitrage visualization:** the Opportunities card now renders backend-supplied route topology, continuity, leg venue, token in/out, pool, raw amount/quote/minimum output, fee, slippage reserve, and simulation evidence. Missing route fields remain unavailable; no route or profitability is synthesized.
 - **Canonical lifecycle:** the decision-detail route is registered in the root navigator. It resolves the exact `decision_id` through XAI and the canonical settlement ledger, preserves lifecycle identifiers separately, and gates realized economics on canonical settlement verification.
 - **INL:** OMAR reads the canonical daily digest on screen focus; Opportunities loads the explanation endpoint only on operator request. Both surfaces are advisory/read-only and reset their local projection when the selected backend origin changes.
-- **Remaining endpoint consumers:** reliability/KDS, multichain state/summary, RFT sample/replay/verify, capital explanation, and some launch-family detail adapters still need explicit screen consumers. See the endpoint coverage ledger for exact route/method/adapter status and the next bounded implementation gates.
+- **Multichain:** Setup reads the canonical multichain summary on focus and exposes full per-chain snapshots only on explicit inspection. Both views are backend-origin scoped; chain selection remains separate from execution authority.
+- **RFT:** Governance Rules loads a bounded deterministic episode sample on focus, retrieves a replay bundle only for the exact backend-provided `replay_event_id`, and verifies the retrieved bundle on explicit request. A failed integrity check is displayed as a mismatch, not as a successful replay.
+- **Remaining endpoint consumers:** reliability/KDS still need Risk screen consumers; the capital-explanation route should be consolidated from the raw provider fallback onto its typed adapter; Activity still needs the complete per-transaction receipt terminal. See the endpoint coverage ledger for exact route/method/adapter status and the next bounded implementation gates.
