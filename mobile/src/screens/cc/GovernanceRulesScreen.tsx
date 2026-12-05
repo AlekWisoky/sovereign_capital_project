@@ -50,6 +50,7 @@ export function GovernanceRulesScreen() {
 
   const refreshRftSample = useCallback(async () => {
     const token = ++rftSampleRequest.current;
+    rftReplayRequest.current += 1;
     if (cc.source !== "backend" || !state.baseUrl) {
       setRftLoading(false);
       setRftError(cc.source !== "backend" ? "backend_source_required" : "backend_url_not_configured");
@@ -391,13 +392,16 @@ export function GovernanceRulesScreen() {
       <SurfaceCard glow="none">
         <SectionHeading title="RFT replay inspector" detail="READ-ONLY · DETERMINISTIC EVIDENCE" />
         <View style={{ marginTop: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <StatusBadge tone={cc.source === "backend" ? (rftLoading ? "pending" : "confirmed") : "unavailable"} label={cc.source === "backend" ? (rftLoading ? "LOADING SAMPLE" : "BACKEND SAMPLE") : "BACKEND REQUIRED"} />
+          <StatusBadge
+            tone={cc.source !== "backend" ? "unavailable" : rftLoading ? "pending" : rftError ? "unavailable" : visibleRftEpisodes.length ? "confirmed" : "neutral"}
+            label={cc.source !== "backend" ? "BACKEND REQUIRED" : rftLoading ? "LOADING SAMPLE" : rftError ? "SAMPLE UNAVAILABLE" : visibleRftEpisodes.length ? "SAMPLE READY" : "NO EPISODES"}
+          />
           <Pressable onPress={() => void refreshRftSample()} disabled={rftLoading} accessibilityRole="button">
             <Text style={{ color: theme.colors.cyan, fontWeight: '900' }}>{rftLoading ? 'Loading…' : 'Refresh sample'}</Text>
           </Pressable>
         </View>
         {rftError ? <Text style={{ color: theme.colors.warn, marginTop: 8 }}>Sample unavailable · {rftError}</Text> : null}
-        {rftEpisodes.length === 0 && !rftLoading && !rftError ? (
+        {visibleRftEpisodes.length === 0 && !rftLoading && !rftError ? (
           <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>No deterministic replay episodes were returned by the backend.</Text>
         ) : null}
         {visibleRftEpisodes.map((episode) => {
