@@ -4,7 +4,7 @@ import { fetchChains } from '../api/client';
 import { guardedSelectChain } from '../api/guardedMutations';
 import { guardMutation, type MutationGuardContext } from '../api/mutationGuard';
 import { ENV } from '../config/env';
-import { deleteSecureString, getSecureString, setSecureString } from '../utils/secureStore';
+import { getSecureString } from '../utils/secureStore';
 import type { ThemeName } from '../utils/theme';
 
 export type Role = 'operator' | 'read_only';
