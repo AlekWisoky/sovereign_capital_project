@@ -54,23 +54,22 @@ def _family_status_diffs(existing: dict, live: dict) -> list[dict]:
         for row in live.get("families", [])
         if isinstance(row, dict)
     }
-    changed = []
-    for family in sorted(set(written_families) | set(live_families)):
-        difference = _family_status_diff(
-            family,
-            written_families.get(family),
-            live_families.get(family),
-        )
-        if difference is not None:
-            changed.append(difference)
-    return changed[:20]
+    return [
+        difference
+        for family in sorted(set(written_families) | set(live_families))
+        if (
+            difference := _family_status_diff(
+                family,
+                written_families.get(family),
+                live_families.get(family),
+            )
+        ) is not None
+    ][:20]
 
 
 def _status_diff(existing: dict, live: dict) -> dict:
     differences = _top_level_status_diff(existing, live)
-    changed_families = _family_status_diffs(existing, live)
-    if changed_families:
-        differences["families"] = changed_families
+    differences["families"] = _family_status_diffs(existing, live)
     return differences
 
 def main() -> int:
