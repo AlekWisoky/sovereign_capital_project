@@ -11,6 +11,7 @@ import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
 import { health, deployInfo, rpcPreferences, launchState, listPresets } from '../../api/client';
 import { guardedApplyPreset, guardedSaveRpcPreferences, guardedSelectChain, guardedSetLaunchMode } from '../../api/guardedMutations';
 import { guardMutation, type MutationGuardContext } from '../../api/mutationGuard';
+import { deleteSecureString, setSecureString } from '../../utils/secureStore';
 
 const LAUNCH_MODES = ['V1_ONLY', 'V1_PLUS_STABLE_ALPHA', 'STAGED_MULTI_STRATEGY', 'FULL_MULTI_STRATEGY'] as const;
 const ROLES = ['read_only', 'operator'] as const;
@@ -236,6 +237,24 @@ export function SetupScreen() {
     const privateUrls = parseList(premiumPrivate).slice(0, 8);
     const walletAddresses = parseList(walletAddressesText).slice(0, 12);
 
+    if (isOperator && !key) {
+      setStatus('Operator setup requires an admin key. Select read-only mode if no operator credential is available.');
+      return;
+    }
+
+    try {
+      if (isOperator) {
+        await setSecureString('victor.adminKey', key, biometricsEnabled
+          ? { requireAuthentication: true, authenticationPrompt: 'Unlock x∆v operator key' }
+          : undefined);
+      } else {
+        await deleteSecureString('victor.adminKey');
+      }
+    } catch (e: unknown) {
+      setStatus(e instanceof Error ? `Secure operator-key storage failed · ${e.message}` : 'Secure operator-key storage failed.');
+      return;
+    }
+
     set({
       onboarded: true,
       baseUrl: url,
@@ -245,7 +264,7 @@ export function SetupScreen() {
       premiumRpcPrivateUrls: privateUrls,
       preferredLaunchMode: launchModeLocal,
       adminKey: isOperator ? key : '',
-      hasAdminKeySecure: isOperator ? Boolean(key) : false,
+      hasAdminKeySecure: isOperator,
       role,
       themeName,
       biometricsEnabled,
@@ -358,7 +377,7 @@ export function SetupScreen() {
 
         {isOperator ? (
           <View style={{ marginTop: theme.spacing.md }}>
-            <FieldLabel title="Admin key" subtitle="Stored securely. Never persisted in AsyncStorage." />
+            <FieldLabel title="Admin key" subtitle="Saved to native device secure storage, never AsyncStorage. Operator-key persistence is disabled in web preview." />
             <Input value={adminKey} onChangeText={setAdminKey} placeholder="operator admin key" secureTextEntry />
           </View>
         ) : null}
