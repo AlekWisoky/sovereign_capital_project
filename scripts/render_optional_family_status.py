@@ -18,6 +18,22 @@ from victor_ai_bot.optional_family_status import (
 )
 
 
+def _changed_family_fields(written: dict, live: dict) -> dict:
+    return {
+        key: {"written": written.get(key), "live": live.get(key)}
+        for key in sorted(set(written) | set(live))
+        if written.get(key) != live.get(key)
+    }
+
+
+def _family_status_diff(family: str, written: dict | None, live: dict | None) -> dict | None:
+    if written == live:
+        return None
+    if written is None or live is None:
+        return {"family": family, "written": written, "live": live}
+    return {"family": family, "fields": _changed_family_fields(written, live)}
+
+
 def _status_diff(existing: dict, live: dict) -> dict:
     differences = {}
     for key in ("contractVersion", "classificationEngine", "statusDerivation", "evidencePolicy", "summary"):
@@ -36,23 +52,16 @@ def _status_diff(existing: dict, live: dict) -> dict:
     }
     changed_families = []
     for family in sorted(set(written_families) | set(live_families)):
-        written = written_families.get(family)
-        current = live_families.get(family)
-        if written == current:
-            continue
-        if written is None or current is None:
-            changed_families.append({"family": family, "written": written, "live": current})
-            continue
-        fields = {
-            key: {"written": written.get(key), "live": current.get(key)}
-            for key in sorted(set(written) | set(current))
-            if written.get(key) != current.get(key)
-        }
-        changed_families.append({"family": family, "fields": fields})
+        difference = _family_status_diff(
+            family,
+            written_families.get(family),
+            live_families.get(family),
+        )
+        if difference is not None:
+            changed_families.append(difference)
     if changed_families:
         differences["families"] = changed_families[:20]
     return differences
-
 
 def main() -> int:
     parser = argparse.ArgumentParser()
