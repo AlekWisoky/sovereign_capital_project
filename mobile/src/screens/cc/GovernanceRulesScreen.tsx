@@ -413,7 +413,7 @@ export function GovernanceRulesScreen() {
               <Text style={{ color: theme.colors.text, fontWeight: '900' }}>Episode {context.episode_id}</Text>
               <Text style={{ color: theme.colors.textFaint, marginTop: 4, ...theme.typography.mono }}>Decision: {context.decision_id}</Text>
               <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>Opportunity: {context.opportunity_id} · Route: {context.route_id || '—'}</Text>
-              <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{context.chain} · chain ID {context.chain_id} · block {context.block_number} · reference {typeof episode.reference.quality === 'string' ? episode.reference.quality : '—'}</Text>
+              <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{context.chain} · chain ID {context.chain_id > 0 ? context.chain_id : '—'} · block {context.block_number > 0 ? context.block_number : '—'} · reference {typeof episode.reference.quality === 'string' ? episode.reference.quality : '—'}</Text>
               <Text style={{ color: theme.colors.textFaint, marginTop: 4, ...theme.typography.mono }}>Replay event: {eventId || 'NOT AVAILABLE'}</Text>
               <Pressable
                 onPress={() => eventId ? void inspectReplay(eventId) : undefined}
@@ -431,8 +431,8 @@ export function GovernanceRulesScreen() {
           <View style={{ marginTop: 12, padding: 12, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.cyan, backgroundColor: theme.colors.surface1 }}>
             <Text style={{ color: theme.colors.text, fontWeight: '900' }}>Replay bundle · {visibleReplayBundle.event_id}</Text>
             <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Decision: {visibleReplayBundle.decision_id}</Text>
-            <Text style={{ color: theme.colors.textFaint, marginTop: 5 }}>{visibleReplayBundle.chain} · chain ID {visibleReplayBundle.chain_id} · block {visibleReplayBundle.block_number}</Text>
-            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Stored event hash: {visibleReplayBundle.event_hash}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5 }}>{visibleReplayBundle.chain} · chain ID {visibleReplayBundle.chain_id > 0 ? visibleReplayBundle.chain_id : '—'} · block {visibleReplayBundle.block_number > 0 ? visibleReplayBundle.block_number : '—'}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Stored event hash: {visibleReplayBundle.event_hash || '—'}</Text>
             <Pressable onPress={() => void verifySelectedReplay()} disabled={verificationLoading} accessibilityRole="button" style={{ marginTop: 10, paddingVertical: 10, borderRadius: theme.radii.md, backgroundColor: theme.colors.cyan, alignItems: 'center' }}>
               <Text style={{ color: theme.colors.bg0, fontWeight: '900' }}>{verificationLoading ? 'Verifying…' : 'Verify replay integrity'}</Text>
             </Pressable>
