@@ -11,6 +11,16 @@ from .capital_event_repository import CapitalEventRepository
 from ...treasury.ledger import TreasuryLedger
 
 
+_DECISION_ID_SQL = (
+    "CASE WHEN json_valid(payload_json) THEN COALESCE("
+    "json_extract(payload_json, '$.metadata.canonical_lineage.decision_id'), "
+    "json_extract(payload_json, '$.metadata.execution_lineage.decision_id'), "
+    "json_extract(payload_json, '$.metadata.canonical_decision_id'), "
+    "json_extract(payload_json, '$.metadata.decision_id'), "
+    "json_extract(payload_json, '$.canonical_lineage.decision_id')) END"
+)
+
+
 class LedgerRepository:
     def __init__(self, db: PersistenceDB, *, capital_event_repo: CapitalEventRepository | None = None, chain: str = ""):
         self.db = db
@@ -32,6 +42,14 @@ class LedgerRepository:
             conn.execute("""CREATE TABLE IF NOT EXISTS treasury_ledger_transactions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, chain TEXT NOT NULL, transaction_id TEXT NOT NULL,
                 ts_ms INTEGER NOT NULL, tx_type TEXT NOT NULL, receipt_id TEXT, payload_json TEXT NOT NULL)""")
+            try:
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_treasury_ledger_transactions_chain_type_decision "
+                    "ON treasury_ledger_transactions(chain, tx_type, " + _DECISION_ID_SQL + ")"
+                )
+                self._decision_lookup_indexed = True
+            except sqlite3.OperationalError:
+                self._decision_lookup_indexed = False
 
     @staticmethod
     def _aggregate_transaction_balances(rows: Iterable[Dict[str, Any]]) -> Dict[str, float]:
@@ -67,6 +85,34 @@ class LedgerRepository:
 
     def prime_transactions(self, *, chain: str) -> List[Dict[str, Any]]:
         return self._filter_prime_transactions(self._all_transactions(chain=chain))
+
+    def transactions_by_decision_id(
+        self,
+        *,
+        chain: str,
+        decision_id: str,
+        tx_type: str = "receipt_settlement",
+    ) -> List[Dict[str, Any]] | None:
+        """Use the indexed canonical identity to read only one decision's ledger rows."""
+        identity = str(decision_id or "").strip()
+        if not identity or not self._decision_lookup_indexed:
+            return None
+        query = (
+            "SELECT payload_json FROM treasury_ledger_transactions "
+            "WHERE chain=? AND tx_type=? AND " + _DECISION_ID_SQL + "=? "
+            "ORDER BY ts_ms DESC, id DESC LIMIT 100"
+        )
+        with self.db.connect() as conn:
+            rows = conn.execute(query, (str(chain), str(tx_type), identity)).fetchall()
+        out: List[Dict[str, Any]] = []
+        for row in rows:
+            try:
+                payload = json.loads(row["payload_json"])
+            except (ValueError, TypeError):
+                continue
+            if isinstance(payload, dict):
+                out.append(payload)
+        return out
 
     def has_receipt_transaction(self, *, chain: str, receipt_id: str, tx_type: str = "receipt_settlement") -> bool:
         receipt = str(receipt_id or "")
