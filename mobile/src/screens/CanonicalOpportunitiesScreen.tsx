@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../utils/layout';
 import { SurfaceCard } from '../components/v2/SurfaceCard';
-import { OperatorScreenHeader, StatusBadge } from '../components/v2/OperatorPrimitives';
+import { OperatorScreenHeader, SectionHeading, StatusBadge } from '../components/v2/OperatorPrimitives';
 import { useCommandCenter } from '../commandCenter/useCommandCenter';
 
 export function CanonicalOpportunitiesScreen() {
@@ -34,7 +34,7 @@ export function CanonicalOpportunitiesScreen() {
       <View style={{ height: theme.spacing.md }} />
 
       <SurfaceCard glow="none">
-        <Text style={{ color: theme.colors.text, fontWeight: '900', fontSize: 17 }}>Alpha marketplace</Text>
+        <SectionHeading title="Alpha marketplace" detail="PREVIEW · READ ONLY" />
         <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>
           {marketplaceStatus}
         </Text>
