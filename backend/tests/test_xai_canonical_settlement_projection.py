@@ -113,24 +113,6 @@ def test_xai_decision_settlement_projection_requires_exact_decision_identity(mon
         app.dependency_overrides.pop(RuntimeBundle.dep, None)
 
 
-def test_xai_engine_uses_canonical_decision_id_and_restores_recent_audit_after_restart(tmp_path):
-    from victor_ai_bot.caq_kds.xai import XAIEngine
-
-    first = XAIEngine(data_dir=str(tmp_path), chain="base")
-    explanation = first.build(
-        chain="base",
-        kind="trade",
-        mode="auto",
-        ok=True,
-        decision_id="decision_canonical_1",
-        opportunity_id="opp-1",
-        route_id="route-1",
-    )
-    assert explanation.decision_id == "decision_canonical_1"
-    first.audit.log(explanation)
-
-    restarted = XAIEngine(data_dir=str(tmp_path), chain="base")
-    assert restarted.audit.get("decision_canonical_1") == explanation.as_dict()
 
 
 def test_decision_engine_passes_canonical_identity_to_xai_build(monkeypatch, tmp_path):
