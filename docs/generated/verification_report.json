@@ -1,7 +1,7 @@
 {
   "backend": {
     "pytest_command": "cd backend && pytest -q",
-    "test_file_count": 381,
+    "test_file_count": 382,
     "test_files": [
       "backend/tests/test_95plus_realism.py",
       "backend/tests/test_adaptation_maintenance.py",
@@ -383,7 +383,8 @@
       "backend/tests/test_withdraw_all_route_ownership_maintenance.py",
       "backend/tests/test_withdraw_capital_truth_coordination_maintenance.py",
       "backend/tests/test_withdraw_ledger_coordination_maintenance.py",
-      "backend/tests/test_withdraw_route_failure_semantics_maintenance.py"
+      "backend/tests/test_withdraw_route_failure_semantics_maintenance.py",
+      "backend/tests/test_xai_canonical_settlement_projection.py"
     ],
     "runtime_legacy_lines": 203
   },
