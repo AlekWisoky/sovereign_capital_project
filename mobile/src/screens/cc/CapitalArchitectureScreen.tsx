@@ -6,7 +6,7 @@ import { useTheme } from '../../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
 import { SurfaceCard } from '../../components/v2/SurfaceCard';
 import { CompactTable, type CompactRow } from '../../components/v2/CompactTable';
-import { TopStatusBar } from '../../components/cc/TopStatusBar';
+import { OperatorScreenHeader } from '../../components/v2/OperatorPrimitives';
 import { ConfirmDialog } from '../../components/v2/ConfirmDialog';
 import { useCommandCenter } from '../../commandCenter/useCommandCenter';
 import type { CapitalStackParamList } from '../../navigation/CapitalStack';
@@ -50,7 +50,7 @@ export function CapitalArchitectureScreen() {
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
-      <TopStatusBar title="Capital Architecture" subtitle="Where every dollar lives, and why" rightTag={cc.source === 'backend' ? 'BACKEND' : 'DEMO'} live={cc.source === 'backend'} />
+      <OperatorScreenHeader title="Capital Architecture" subtitle="Where every dollar lives, and why" sourceTag={cc.source === "backend" ? "BACKEND SNAPSHOT" : "DEMO SNAPSHOT"} loading={cc.loading} error={cc.error} />
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: theme.spacing.md }}>
         {[
@@ -87,7 +87,7 @@ export function CapitalArchitectureScreen() {
             <CompactTable header={['Strategy', 'Capital', 'ROI', 'Status']} rows={rows} />
           </View>
         </SurfaceCard>
-        <SurfaceCard glow="violet" style={{ flex: 1 }}>
+        <SurfaceCard glow="none" style={{ flex: 1 }}>
           <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Capital Mix</Text>
           <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>Top family allocation share.</Text>
           <View style={{ marginTop: theme.spacing.md, alignItems: 'center' }}>
@@ -112,7 +112,7 @@ export function CapitalArchitectureScreen() {
 
       <View style={{ height: theme.spacing.md }} />
       {snap ? (
-        <SurfaceCard glow="violet">
+        <SurfaceCard glow="none">
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Capital Flow Timeline</Text>
             <Pressable onPress={() => void cc.refresh()} style={{ paddingVertical: 6, paddingHorizontal: 10, borderRadius: theme.radii.pill, backgroundColor: theme.colors.surface2 }}>
