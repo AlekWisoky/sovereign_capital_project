@@ -121,3 +121,22 @@ def test_intelligence_routes_expose_additive_storage_state(monkeypatch):
         assert reliability.json()["state"]["storage"]["bus_publish"]["last_error_code"] == "reliability_publish_failed"
     finally:
         app.dependency_overrides.pop(RuntimeBundle.dep, None)
+
+def test_xai_engine_uses_canonical_decision_id_and_restores_recent_audit_after_restart(tmp_path):
+    from victor_ai_bot.caq_kds.xai import XAIEngine
+
+    first = XAIEngine(data_dir=str(tmp_path), chain="base")
+    explanation = first.build(
+        chain="base",
+        kind="trade",
+        mode="auto",
+        ok=True,
+        decision_id="decision_canonical_1",
+        opportunity_id="opp-1",
+        route_id="route-1",
+    )
+    assert explanation.decision_id == "decision_canonical_1"
+    first.audit.log(explanation)
+
+    restarted = XAIEngine(data_dir=str(tmp_path), chain="base")
+    assert restarted.audit.get("decision_canonical_1") == explanation.as_dict()
