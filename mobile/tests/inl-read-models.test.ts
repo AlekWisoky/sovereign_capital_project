@@ -21,6 +21,15 @@ async function withFetch<T>(mockFetch: typeof fetch, action: () => Promise<T>): 
   }
 }
 
+async function assertExplanationError(payload: unknown, opportunityId: string, expectedCode: string): Promise<void> {
+  await withFetch(async () => response(payload), async () => {
+    await assert.rejects(
+      getInlOpportunityExplanation("https://api.example.test", opportunityId),
+      new RegExp(expectedCode),
+    );
+  });
+}
+
 test("INL daily digest validates its canonical truth family and read model", async () => {
   let requestUrl = "";
   let requestHeaders: HeadersInit | undefined;
@@ -83,21 +92,19 @@ test("INL opportunity explanation URL-encodes and verifies the exact opportunity
 });
 
 test("INL opportunity explanation rejects a response for a different opportunity", async () => {
-  await withFetch(async () => response({ ok: true, opportunity_id: "other-opp" }), async () => {
-    await assert.rejects(
-      getInlOpportunityExplanation("https://api.example.test", "expected-opp"),
-      /inl_opportunity_identity_mismatch/,
-    );
-  });
+  await assertExplanationError(
+    { ok: true, opportunity_id: "other-opp" },
+    "expected-opp",
+    "inl_opportunity_identity_mismatch",
+  );
 });
 
 test("INL opportunity explanation maps backend absence to an explicit unavailable code", async () => {
-  await withFetch(async () => response({ ok: false, error: "opportunity_not_found" }), async () => {
-    await assert.rejects(
-      getInlOpportunityExplanation("https://api.example.test", "missing-opp"),
-      /inl_opportunity_not_found/,
-    );
-  });
+  await assertExplanationError(
+    { ok: false, error: "opportunity_not_found" },
+    "missing-opp",
+    "inl_opportunity_not_found",
+  );
 });
 
 test("INL opportunity explanation refuses an empty identity before making a request", async () => {
