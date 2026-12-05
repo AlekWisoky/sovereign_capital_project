@@ -71,3 +71,39 @@ def test_learning_is_suppressed_until_canonical_settlement_exists(monkeypatch):
     )
 
     assert calls == []
+
+
+def test_receipt_service_propagates_decision_identity_from_execution_lineage():
+    from victor_ai_bot.runtime_services.receipt_service import ReceiptService
+
+    captured = {}
+
+    class _Decision:
+        def on_trade_result(self, **kwargs):
+            captured.update(kwargs)
+
+    runtime = SimpleNamespace(_decision=_Decision())
+    service = object.__new__(ReceiptService)
+    service.update_decision_learning(
+        runtime,
+        route_id="route-1",
+        pending={
+            "opportunity_id": "opp-1",
+            "pending_context": {
+                "execution_lineage": {
+                    "decision_id": "decision_canonical_3",
+                    "correlation_id": "corr-3",
+                    "execution_id": "execution-3",
+                }
+            },
+        },
+        status=1,
+        capture_lane_pending="private",
+        capture_relay_pending="relay",
+        expected_after=10,
+        realized_after=9,
+        submit_to_receipt_ms=20,
+    )
+
+    assert captured["extra"]["canonical_decision_id"] == "decision_canonical_3"
+
