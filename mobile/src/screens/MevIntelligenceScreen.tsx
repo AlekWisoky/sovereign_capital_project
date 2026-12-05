@@ -1,6 +1,8 @@
 import React from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SurfaceCard } from "../components/v2/SurfaceCard";
+import { BlockspaceConditions } from "../components/mev/BlockspaceConditions";
+import { SettlementActivity } from "../components/mev/SettlementActivity";
 import { TopStatusBar } from "../components/cc/TopStatusBar";
 import { useCommandCenter } from "../commandCenter/useCommandCenter";
 import { pageContentContainerStyle, pageShellStyle } from "../utils/layout";
@@ -20,20 +22,6 @@ function shortHash(hash?: string): string {
 function isMevFamily(family?: string): boolean {
   return /mev/i.test(family ?? "");
 }
-function blockspaceStatus(blockspace: any): string {
-  if (!blockspace || blockspace.ok !== true) {
-    return "DATA UNAVAILABLE · " + display(blockspace?.reasonCode, "blockspace_state_unavailable");
-  }
-  return display(blockspace.status, "STATUS UNKNOWN");
-}
-
-function formatObservedAt(timestamp?: number): string {
-  if (typeof timestamp !== "number") return "Unavailable";
-  if (!Number.isFinite(timestamp)) return "Unavailable";
-  if (timestamp === 0) return "Unavailable";
-  return new Date(timestamp).toLocaleString();
-}
-
 function selectMevData(snapshot: any) {
   const mev = snapshot?.mev;
   return {
@@ -73,18 +61,6 @@ function RiskIndicators({ mev }: { mev: any }) {
   </SurfaceCard>;
 }
 
-function BlockspaceConditions({ blockspace }: { blockspace: any }) {
-  const theme = useTheme();
-  return <SurfaceCard glow="none">
-    <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Blockspace conditions</Text>
-    <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>{blockspaceStatus(blockspace)}</Text>
-    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: theme.spacing.md }}>
-      <Metric label="Enabled" value={display(blockspace?.enabled)} /><Metric label="Mode" value={display(blockspace?.mode)} /><Metric label="Lane" value={display(blockspace?.lane)} /><Metric label="Competition pressure" value={display(blockspace?.summary?.competitionPressure)} />
-    </View>
-    <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.mono }}>Observed at · {formatObservedAt(blockspace?.observedTsMs)}</Text>
-  </SurfaceCard>;
-}
-
 function PendingSampleRow({ item }: { item: any }) {
   const theme = useTheme();
   return <View style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 8 }}>
@@ -119,27 +95,6 @@ function SimulationEvidence({ opportunities }: { opportunities: any[] }) {
     <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>MEV-family opportunities returned: {opportunities.length} · carrying simulation IDs: {simulated.length}</Text>
     {simulated.slice(0, 5).map((item, index) => <SimulationRow key={item.simulationEvidence?.simulationId ?? String(index)} item={item} />)}
     {!simulated.length ? <Text style={{ color: theme.colors.textFaint, marginTop: 10 }}>No MEV-family simulation evidence with a simulation ID was present in the current canonical snapshot.</Text> : null}
-  </SurfaceCard>;
-}
-
-function SettlementRow({ item }: { item: any }) {
-  const theme = useTheme();
-  return <View style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 8 }}>
-    <Text style={{ color: theme.colors.text, fontWeight: "900" }}>{shortHash(item.txHash)}</Text>
-    <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{display(item.status)} · {item.settlementVerified === true ? "SETTLEMENT VERIFIED" : "NOT SETTLEMENT VERIFIED"}</Text>
-    {item.settlementVerified === true && item.realizedNetProfitUsd !== undefined ? <Text style={{ color: theme.colors.text, marginTop: 4 }}>{"Realized net · $" + item.realizedNetProfitUsd.toFixed(2)}</Text> : null}
-  </View>;
-}
-
-function SettlementActivity({ activity }: { activity: any[] }) {
-  const theme = useTheme();
-  const settled = activity.filter((item) => item.settlementVerified === true);
-  return <SurfaceCard glow="none">
-    <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Canonical execution and settlement</Text>
-    <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>MEV-attributed activity records: {activity.length} · settlement-verified records: {settled.length}</Text>
-    {activity.slice(0, 8).map((item, index) => <SettlementRow key={item.txHash ?? item.executionId ?? String(index)} item={item} />)}
-    {!activity.length ? <Text style={{ color: theme.colors.textFaint, marginTop: 10 }}>No MEV-attributed transaction records were returned by the canonical activity projection.</Text> : null}
-    <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.body }}>Submitted and pending records are not settled profit. Realized economics are shown only when the canonical activity record explicitly marks settlement verified.</Text>
   </SurfaceCard>;
 }
 
