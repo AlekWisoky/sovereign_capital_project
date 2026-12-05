@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from typing import Any, Mapping
 
 _SETTLEMENT_TX_TYPE = "receipt_settlement"
@@ -28,7 +29,7 @@ def _transactions(runtime: Any) -> list[dict[str, Any]]:
             rows = repo.transactions_tail(chain=_chain_name(runtime), limit=5000)
         else:
             return []
-    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
+    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError, sqlite3.Error):
         return []
     return [dict(row) for row in list(rows or []) if isinstance(row, Mapping)]
 
