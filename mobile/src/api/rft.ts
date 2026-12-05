@@ -80,7 +80,9 @@ export async function getRftEpisodeSample(
   limit = 5,
   adminKey?: string,
 ): Promise<RftEpisode[]> {
-  const payload = await sampleRftEpisodes(baseUrl, Math.max(1, Math.min(100, Math.trunc(limit))), adminKey);
+  const requestedLimit = Number.isFinite(limit) ? Math.trunc(limit) : 5;
+  const safeLimit = Math.max(1, Math.min(100, requestedLimit));
+  const payload = await sampleRftEpisodes(baseUrl, safeLimit, adminKey);
   if (!isRecord(payload) || payload.ok !== true || !Array.isArray(payload.items)) {
     throw new Error("rft_episode_sample_unavailable");
   }
