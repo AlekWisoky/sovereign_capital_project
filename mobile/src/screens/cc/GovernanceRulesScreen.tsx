@@ -436,9 +436,11 @@ export function GovernanceRulesScreen() {
         {verificationError ? <Text style={{ color: theme.colors.warn, marginTop: 8 }}>Verification unavailable · {verificationError}</Text> : null}
         {visibleVerification ? (
           <View style={{ marginTop: 10, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border }}>
-            <StatusBadge tone={visibleVerification.ok ? "confirmed" : "danger"} label={visibleVerification.ok ? "REPLAY INTEGRITY VERIFIED" : "REPLAY INTEGRITY MISMATCH"} />
+            <StatusBadge tone={visibleVerification.ok ? "confirmed" : "degraded"} label={visibleVerification.ok ? "REPLAY INTEGRITY VERIFIED" : "REPLAY INTEGRITY MISMATCH"} />
             <Text style={{ color: theme.colors.textFaint, marginTop: 8, ...theme.typography.mono }}>Event ID: {visibleVerification.event_id}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Decision ID: {visibleVerification.decision_id}</Text>
             <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Computed event ID: {visibleVerification.computed_event_id}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Computed decision ID: {visibleVerification.computed_decision_id}</Text>
             <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Stored hash: {visibleVerification.stored_hash}</Text>
             <Text style={{ color: theme.colors.textFaint, marginTop: 5, ...theme.typography.mono }}>Computed hash: {visibleVerification.computed_hash}</Text>
           </View>
