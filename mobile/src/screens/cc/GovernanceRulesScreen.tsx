@@ -82,7 +82,7 @@ export function GovernanceRulesScreen() {
   useFocusEffect(
     useCallback(() => {
       void refreshRftSample();
-      return () => { rftSampleRequest.current += 1; };
+      return () => { rftSampleRequest.current += 1; rftReplayRequest.current += 1; };
     }, [refreshRftSample]),
   );
 
@@ -412,7 +412,7 @@ export function GovernanceRulesScreen() {
               <Text style={{ color: theme.colors.text, fontWeight: '900' }}>Episode {context.episode_id}</Text>
               <Text style={{ color: theme.colors.textFaint, marginTop: 4, ...theme.typography.mono }}>Decision: {context.decision_id}</Text>
               <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>Opportunity: {context.opportunity_id} · Route: {context.route_id || '—'}</Text>
-              <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{context.chain} · chain ID {context.chain_id} · block {context.block_number} · reference {String(episode.reference.quality ?? '—')}</Text>
+              <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{context.chain} · chain ID {context.chain_id} · block {context.block_number} · reference {typeof episode.reference.quality === 'string' ? episode.reference.quality : '—'}</Text>
               <Text style={{ color: theme.colors.textFaint, marginTop: 4, ...theme.typography.mono }}>Replay event: {eventId || 'NOT AVAILABLE'}</Text>
               <Pressable
                 onPress={() => eventId ? void inspectReplay(eventId) : undefined}
