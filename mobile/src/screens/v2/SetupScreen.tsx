@@ -1,14 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, View, Text, TextInput, Pressable, ScrollView, Switch } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useStore } from '../../state/store';
 import { BrandHeader } from '../../components/v2/BrandHeader';
 import { SurfaceCard } from '../../components/v2/SurfaceCard';
+import { StatusBadge } from '../../components/v2/OperatorPrimitives';
 import { LiveModeBanner } from '../../components/cc/LiveModeBanner';
 import { SegmentedTabs } from '../../components/v2/SegmentedTabs';
 import { getTheme, type ThemeName } from '../../utils/theme';
 import { useTheme } from '../../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
 import { health, deployInfo, rpcPreferences, launchState, listPresets } from '../../api/client';
+import { getMultichainSummary, getMultichainState, type MultichainSummaryResponse, type MultichainStateResponse } from '../../api/multichain';
 import { guardedApplyPreset, guardedSaveRpcPreferences, guardedSelectChain, guardedSetLaunchMode } from '../../api/guardedMutations';
 import { guardMutation, type MutationGuardContext } from '../../api/mutationGuard';
 
@@ -33,6 +36,24 @@ function boolLabel(value: boolean, enabled: string, disabled: string): string {
 
 function parseList(text: string): string[] {
   return text.split(/\n|,/).map((x) => x.trim()).filter(Boolean);
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function displayBackendValue(value: unknown): string {
+  if (typeof value === 'string' && value.trim()) return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'boolean') return value ? 'YES' : 'NO';
+  return '—';
+}
+
+function safeBackendError(error: unknown): string {
+  const message = error instanceof Error ? error.message : 'backend_read_unavailable';
+  return message.replace(/https?:\/\/\S+/g, '[endpoint]').replace(/[\r\n]/g, ' ').slice(0, 120);
 }
 
 function FieldLabel({ title, subtitle }: { title: string; subtitle?: string }) {
@@ -126,9 +147,90 @@ export function SetupScreen() {
   const [ccRefreshMs, setCcRefreshMs] = useState(String(state.ccRefreshMs ?? 4500));
   const [biometricsEnabled, setBiometricsEnabled] = useState(state.biometricsEnabled);
   const [riskTolerance, setRiskTolerance] = useState<typeof RISK[number]>('moderate');
+  const [multiSummary, setMultiSummary] = useState<MultichainSummaryResponse | null>(null);
+  const [multiSummaryOrigin, setMultiSummaryOrigin] = useState<string | null>(null);
+  const [multiSummaryLoading, setMultiSummaryLoading] = useState(false);
+  const [multiSummaryError, setMultiSummaryError] = useState<string | null>(null);
+  const [multiState, setMultiState] = useState<MultichainStateResponse | null>(null);
+  const [multiStateOrigin, setMultiStateOrigin] = useState<string | null>(null);
+  const [multiStateLoading, setMultiStateLoading] = useState(false);
+  const [multiStateError, setMultiStateError] = useState<string | null>(null);
 
   const safeBaseUrl = useMemo(() => sanitizeUrl(baseUrl), [baseUrl]);
   const isOperator = role === 'operator';
+  const visibleMultiSummary = multiSummaryOrigin === safeBaseUrl ? multiSummary : null;
+  const visibleMultiState = multiStateOrigin === safeBaseUrl ? multiState : null;
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      if (!safeBaseUrl) {
+        setMultiSummaryLoading(false);
+        setMultiSummaryError('backend_url_not_configured');
+        return () => { active = false; };
+      }
+      setMultiSummaryLoading(true);
+      setMultiSummaryError(null);
+      void getMultichainSummary(safeBaseUrl, isOperator ? adminKey.trim() || undefined : undefined)
+        .then((summary) => {
+          if (!active) return;
+          setMultiSummary(summary);
+          setMultiSummaryOrigin(safeBaseUrl);
+        })
+        .catch((error: unknown) => {
+          if (active) setMultiSummaryError(safeBackendError(error));
+        })
+        .finally(() => {
+          if (active) setMultiSummaryLoading(false);
+        });
+      return () => { active = false; };
+    }, [safeBaseUrl, isOperator, adminKey]),
+  );
+
+  useEffect(() => {
+    setMultiState(null);
+    setMultiStateOrigin(null);
+    setMultiStateError(null);
+    setMultiStateLoading(false);
+  }, [safeBaseUrl]);
+
+  async function refreshMultiSummary() {
+    if (!safeBaseUrl) {
+      setMultiSummaryError('backend_url_not_configured');
+      return;
+    }
+    setMultiSummaryLoading(true);
+    setMultiSummaryError(null);
+    try {
+      const summary = await getMultichainSummary(safeBaseUrl, isOperator ? adminKey.trim() || undefined : undefined);
+      setMultiSummary(summary);
+      setMultiSummaryOrigin(safeBaseUrl);
+    } catch (error) {
+      setMultiSummaryError(safeBackendError(error));
+    } finally {
+      setMultiSummaryLoading(false);
+    }
+  }
+
+  async function inspectMultiState() {
+    if (!safeBaseUrl) {
+      setMultiStateError('backend_url_not_configured');
+      return;
+    }
+    setMultiStateLoading(true);
+    setMultiStateError(null);
+    setMultiState(null);
+    try {
+      const snapshot = await getMultichainState(safeBaseUrl, isOperator ? adminKey.trim() || undefined : undefined);
+      setMultiState(snapshot);
+      setMultiStateOrigin(safeBaseUrl);
+    } catch (error) {
+      setMultiStateError(safeBackendError(error));
+    } finally {
+      setMultiStateLoading(false);
+    }
+  }
+
   const recentUrls = useMemo(() => {
     const seen = new Set<string>();
     return [safeBaseUrl, ...(state.backendUrls ?? [])].filter((x) => {
@@ -398,6 +500,55 @@ export function SetupScreen() {
         <View style={{ marginTop: theme.spacing.md }}>
           <FieldLabel title="Active chain" subtitle="Matches the backend multichain controller when available." />
           <SegmentedTabs options={((multichain.chains?.length ? multichain.chains : [chain]) as readonly string[])} value={chain} onChange={(next) => setChainLocal(next)} />
+        </View>
+
+        <View style={{ marginTop: theme.spacing.md, padding: 12, borderRadius: theme.radii.lg, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <Text style={{ color: theme.colors.text, fontWeight: '900' }}>Multichain runtime summary</Text>
+            <Pressable onPress={() => void refreshMultiSummary()} disabled={multiSummaryLoading} accessibilityRole="button" accessibilityLabel="Refresh multichain summary">
+              <Text style={{ color: theme.colors.cyan, fontWeight: '900' }}>{multiSummaryLoading ? 'Refreshing…' : 'Refresh'}</Text>
+            </Pressable>
+          </View>
+          {multiSummaryError ? <Text style={{ color: theme.colors.warn, marginTop: 8 }}>Summary unavailable · {multiSummaryError}</Text> : null}
+          {visibleMultiSummary ? (
+            <>
+              <Text style={{ color: theme.colors.textFaint, marginTop: 8, ...theme.typography.mono }}>
+                Active backend chain: {visibleMultiSummary.active} · {visibleMultiSummary.summaryContract.readModel}
+              </Text>
+              {Object.entries(visibleMultiSummary.chains).map(([name, summary]) => {
+                const status = summary.ok === true ? 'AVAILABLE' : summary.ok === false ? 'UNAVAILABLE' : 'STATUS NOT REPORTED';
+                const tone = summary.ok === true ? 'confirmed' : summary.ok === false ? 'unavailable' : 'pending';
+                const metrics = asRecord(summary.metrics);
+                const counters = ['opportunities', 'attempted', 'succeeded', 'failed']
+                  .filter((key) => metrics[key] !== undefined)
+                  .map((key) => `${key}: ${displayBackendValue(metrics[key])}`)
+                  .join(' · ');
+                return (
+                  <View key={name} style={{ marginTop: 10, paddingTop: 9, borderTopWidth: 1, borderTopColor: theme.colors.border }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <Text style={{ color: theme.colors.text, fontWeight: '800' }}>{name}{name === visibleMultiSummary.active ? ' · ACTIVE' : ''}</Text>
+                      <StatusBadge tone={tone} label={status} />
+                    </View>
+                    {counters ? <Text style={{ color: theme.colors.textFaint, marginTop: 5 }}>{counters}</Text> : null}
+                    {typeof summary.error === 'string' ? <Text style={{ color: theme.colors.warn, marginTop: 5 }}>{summary.error}</Text> : null}
+                  </View>
+                );
+              })}
+            </>
+          ) : !multiSummaryLoading && !multiSummaryError ? (
+            <Text style={{ color: theme.colors.textFaint, marginTop: 8 }}>No multichain summary has been returned by this backend.</Text>
+          ) : null}
+          <Pressable onPress={() => void inspectMultiState()} disabled={multiStateLoading} accessibilityRole="button" accessibilityLabel="Inspect multichain snapshots" style={{ marginTop: 12, paddingVertical: 10, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface2, alignItems: 'center' }}>
+            <Text style={{ color: theme.colors.text, fontWeight: '900' }}>{multiStateLoading ? 'Inspecting snapshots…' : 'Inspect per-chain snapshots'}</Text>
+          </Pressable>
+          {multiStateError ? <Text style={{ color: theme.colors.warn, marginTop: 8 }}>Snapshot inspection unavailable · {multiStateError}</Text> : null}
+          {visibleMultiState ? Object.entries(visibleMultiState.chains).map(([name, snapshot]) => (
+            <View key={name} style={{ marginTop: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <Text style={{ color: theme.colors.textMuted, flex: 1 }}>{name}</Text>
+              <StatusBadge tone={snapshot.ok === false ? 'unavailable' : 'pending'} label={snapshot.ok === false ? 'SNAPSHOT FAILED' : 'SNAPSHOT RECEIVED'} />
+            </View>
+          )) : null}
+          <Text style={{ color: theme.colors.textFaint, marginTop: 8 }}>Summary is a read-only backend observation. Snapshot inspection is on demand because it returns full per-chain snapshots. Chain selection does not grant execution or live authority.</Text>
         </View>
 
         <View style={{ marginTop: theme.spacing.md }}>
