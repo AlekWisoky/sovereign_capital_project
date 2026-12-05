@@ -140,13 +140,13 @@ From `mobile/src/navigation/MainTabs.tsx`:
 | # | Route | Component | Glyph |
 |---|---|---|---|
 | 1 | Home | `HomeStack` → `HomeCommandScreen` | HM |
-| 2 | Capital | `CapitalStack` | CP |
-| 3 | Opportunities | `CanonicalOpportunitiesScreen` | OP |
+| 2 | Opportunities | `CanonicalOpportunitiesScreen` | OP |
+| 3 | Capital | `CapitalStack` | CP |
 | 4 | OMAR | `CanonicalOmarScreen` | AI |
 | 5 | Risk | `DefensiveLayerScreen` | RK |
 | 6 | Activity | `CanonicalActivityScreen` | AC |
 
-> **Note on ordering:** the brief lists Home, Opportunities, Capital, OMAR, Risk, Activity. The shipped order is Home, **Capital, Opportunities**, OMAR, Risk, Activity. This design **preserves the shipped order** and does not reorder navigation without explicit approval (reordering is an IA change, not a visual one). If a reorder is desired, it is a one-line `MainTabs` change to be approved separately.
+> **Navigation order:** apply the Master Prompt order exactly: Home, Opportunities, Capital, OMAR, Risk, Activity. Keep the same six route names, screen ownership, providers and bottom-tab model; only the visible order changes.
 
 ### 3.2 Secondary surfaces (unchanged ownership)
 Within **Capital** (`CapitalStack`): Alpha Marketplace, MEV Intelligence, Off-Ramp, Wallet, Ledger, Launch Setup/Dashboard, Family Readiness, Capital Architecture. Marketplace and MEV remain **secondary**, not tabs.
