@@ -26,7 +26,7 @@ function toneColor(tone: StatusTone, theme: ReturnType<typeof useTheme>) {
 
 export function StatusBadge({ tone, label }: { tone: StatusTone; label: string }) {
   const theme = useTheme();
-  const glyph = tone === "fresh" ? "●" : tone === "degraded" ? "◐" : tone === "stale" ? "○" : tone === "blocked" ? "■" : tone === "pending" ? "…" : tone === "confirmed" ? "✓" : tone === "settled" ? "✓✓" : "⊘";
+  const glyph = tone === "fresh" ? "●" : tone === "degraded" ? "◐" : tone === "stale" ? "○" : tone === "blocked" ? "■" : tone === "pending" ? "⏳" : tone === "confirmed" ? "✓" : tone === "settled" ? "✓✓" : tone === "unavailable" ? "⊘" : "•";
   const color = toneColor(tone, theme);
   return (
     <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, paddingVertical: 5, borderRadius: theme.radii.pill, borderWidth: 1, borderColor: color, backgroundColor: theme.colors.surface1 }}>
