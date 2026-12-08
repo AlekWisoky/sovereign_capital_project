@@ -395,7 +395,6 @@ export function SetupScreen() {
       chain,
       activeChain: chain,
       preset,
-      autoTrading,
       gasMode,
       sendMode,
       autoReinvestEnabled,
