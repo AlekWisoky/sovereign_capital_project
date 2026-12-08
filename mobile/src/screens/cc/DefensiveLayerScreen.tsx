@@ -3,7 +3,7 @@ import { View, Text, ScrollView, Pressable } from "react-native";
 import { useTheme } from "../../utils/useTheme";
 import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
 import { SurfaceCard } from "../../components/v2/SurfaceCard";
-import { TopStatusBar } from "../../components/cc/TopStatusBar";
+import { OperatorScreenHeader, SectionHeading } from "../../components/v2/OperatorPrimitives";
 import { ConfirmReasonDialog } from "../../components/cc/ConfirmReasonDialog";
 import { useCommandCenter } from "../../commandCenter/useCommandCenter";
 import type { ControlPatch } from "../../commandCenter/types";
@@ -87,11 +87,11 @@ export function DefensiveLayerScreen() {
 
   return (
     <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
-      <TopStatusBar title="Defensive Layer" subtitle="Kill switches · circuit breakers · tail-risk" rightTag={cc.source === "backend" ? "BACKEND" : "DEMO"} live={cc.source === "backend"} />
+      <OperatorScreenHeader title="Defensive Layer" subtitle="Kill switches · circuit breakers · tail-risk" sourceTag={cc.source === "backend" ? "BACKEND SNAPSHOT" : "DEMO SNAPSHOT"} loading={cc.loading} error={cc.error} />
 
       <View style={{ height: theme.spacing.md }} />
       <SurfaceCard glow="cyan">
-        <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Real-time Risk Meter</Text>
+        <SectionHeading title="Real-time Risk Meter" detail="COMMAND CENTER RISK" />
         <Text style={{ color: theme.colors.textMuted, marginTop: 6, ...theme.typography.body }}>
           Composite risk score: <Text style={{ color: theme.colors.cyan, fontWeight: "900" }}>{meter.toFixed(0)}</Text> / 100
         </Text>
@@ -113,8 +113,8 @@ export function DefensiveLayerScreen() {
       </SurfaceCard>
 
       <View style={{ height: theme.spacing.md }} />
-      <SurfaceCard glow="violet">
-        <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Tail Risk Simulator</Text>
+      <SurfaceCard glow="none">
+        <SectionHeading title="Tail Risk Simulator" detail="EVALUATION ONLY" />
         <Text style={{ color: theme.colors.textMuted, marginTop: 6, ...theme.typography.body }}>
           Deterministic stress engine with exposure clamp projections and breaker hints.
         </Text>
@@ -138,7 +138,7 @@ export function DefensiveLayerScreen() {
 
       <View style={{ height: theme.spacing.md }} />
       <SurfaceCard glow={hardStop?.active ? 'cyan' : 'none'}>
-        <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Live Hard Stop + Suppression State</Text>
+        <SectionHeading title="Live Hard Stop + Suppression State" detail="BACKEND CONTROL STATE" />
         <Text style={{ color: theme.colors.textMuted, marginTop: 6, ...theme.typography.body }}>Operator-facing drawdown stop, kill-switch reasons, and adversarial fragility summary.</Text>
         <Text style={{ color: hardStop?.active ? theme.colors.danger : theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.mono }}>
           Hard stop: {hardStop?.active ? 'ACTIVE' : 'clear'} · drawdown {(Number(drawdown?.drawdownPct ?? 0)).toFixed(2)}% · intraday loss ${Number(drawdown?.intradayLossUsd ?? 0).toFixed(2)}
@@ -172,7 +172,7 @@ export function DefensiveLayerScreen() {
 
       <View style={{ height: theme.spacing.md }} />
       <SurfaceCard glow="none">
-        <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Kill Switch Panel</Text>
+        <SectionHeading title="Kill Switch Panel" detail="REASON-REQUIRED CONTROLS" />
         <Text style={{ color: theme.colors.textMuted, marginTop: 6, ...theme.typography.body }}>
           Dangerous actions require a reason and are audit-logged. Auto-trading still functions in “freeze allocations” mode.
         </Text>

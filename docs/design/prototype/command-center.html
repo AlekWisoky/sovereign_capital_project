@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>x∆v · VicX — Sovereign Capital Command Center (Design Prototype)</title>
+<style>
+  :root{
+    --bg0:#060910; --bg1:#0A0F1A;
+    --surface0:#0D1526; --surface1:#0B1220; --surface2:#111C33;
+    --border:#1C2740; --hairline:#162034;
+    --text:#EAF2FF; --textMuted:#A2B1CC; --textFaint:#6F7F9F;
+    --cyan:#22D3EE; --electric:#3B82F6; --violet:#A78BFA;
+    --good:#34D399; --warn:#FBBF24; --danger:#FB7185; --neutral:#64748B;
+    --glow-cyan:rgba(34,211,238,.18); --glow-violet:rgba(167,139,250,.16);
+    --r-sm:10px; --r-md:14px; --r-lg:18px; --r-pill:999px;
+    --sp-xs:6px; --sp-sm:10px; --sp-md:14px; --sp-lg:18px; --sp-xl:24px;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --ease:cubic-bezier(.2,.7,.2,1);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:radial-gradient(1200px 600px at 50% -10%, #0b1424 0%, var(--bg0) 55%) no-repeat, var(--bg0);
+    color:var(--text); font-family:var(--sans);
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  .phone{
+    max-width:440px; margin:0 auto; min-height:100vh; position:relative;
+    display:flex; flex-direction:column;
+    background:linear-gradient(180deg,#070b14 0%,var(--bg0) 100%);
+    box-shadow:0 0 0 1px #0d1524, 0 30px 80px rgba(0,0,0,.6);
+  }
+  @media (min-width:760px){ .phone{max-width:480px; min-height:auto; height:calc(100vh - 32px); margin:16px auto; border-radius:26px; overflow:hidden} }
+
+  /* ---------- header ---------- */
+  header{position:sticky;top:0;z-index:30;background:rgba(10,15,26,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--hairline);padding:12px 16px 10px}
+  .brandrow{display:flex;align-items:center;gap:10px}
+  .mark{
+    display:inline-flex;align-items:center;justify-content:center;min-width:48px;height:34px;padding:0 9px;border-radius:12px;
+    background:linear-gradient(135deg,var(--cyan),var(--violet));color:#04101a;font-weight:900;letter-spacing:.4px;
+  }
+  .brandtext{display:flex;flex-direction:column;line-height:1.1}
+  .brandtext .t{font-weight:900;font-size:16px}
+  .brandtext .s{font-family:var(--mono);font-size:10px;color:var(--textFaint);letter-spacing:2px;text-transform:uppercase}
+  .hspacer{flex:1}
+  .hbtn{background:var(--surface1);border:1px solid var(--border);color:var(--textMuted);border-radius:var(--r-pill);font-family:var(--mono);font-size:10px;padding:6px 9px;cursor:pointer}
+  .hbtn.on{color:var(--cyan);border-color:rgba(34,211,238,.4)}
+  .subrow{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .scr-title{font-size:15px;font-weight:800;color:var(--textMuted)}
+
+  /* ---------- status chips ---------- */
+  .chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10.5px;font-weight:700;letter-spacing:.4px;padding:4px 9px;border-radius:var(--r-pill);border:1px solid var(--border);white-space:nowrap}
+  .chip .g{font-size:11px;line-height:1}
+  .c-fresh{color:var(--cyan);border-color:rgba(34,211,238,.35);background:rgba(34,211,238,.08)}
+  .c-degraded{color:var(--warn);border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.08)}
+  .c-stale{color:var(--warn);border-color:rgba(251,191,36,.25);background:rgba(251,191,36,.05)}
+  .c-unavail{color:var(--textFaint);border-color:var(--border);background:var(--surface1)}
+  .c-error{color:var(--danger);border-color:rgba(251,113,133,.35);background:rgba(251,113,133,.08)}
+  .c-blocked{color:var(--danger);border-color:rgba(251,113,133,.4);background:rgba(251,113,133,.1)}
+  .c-pending{color:var(--warn);border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.07)}
+  .c-confirmed{color:var(--cyan);border-color:rgba(34,211,238,.35);background:rgba(34,211,238,.07)}
+  .c-settled{color:var(--good);border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.1)}
+  .c-violet{color:var(--violet);border-color:rgba(167,139,250,.35);background:rgba(167,139,250,.08)}
+  .c-good{color:var(--good);border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.08)}
+  .c-neutral{color:var(--neutral);border-color:var(--border);background:var(--surface1)}
+  .c-electric{color:#7fb0ff;border-color:rgba(59,130,246,.35);background:rgba(59,130,246,.08)}
+
+  /* ---------- layout ---------- */
+  main{flex:1;overflow-y:auto;padding:16px 16px 120px;scrollbar-width:thin}
+  .screen{display:none;animation:fade .18s var(--ease)}
+  .screen.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .sec{margin-bottom:16px}
+  .sechead{display:flex;align-items:center;justify-content:space-between;margin:0 2px 9px}
+  .sechead h2{font-size:13px;font-weight:800;letter-spacing:.3px;color:var(--textMuted);margin:0;text-transform:uppercase}
+  .sechead .meta{font-family:var(--mono);font-size:10px;color:var(--textFaint)}
+  .card{background:var(--surface0);border:1px solid var(--border);border-radius:var(--r-md);padding:14px;box-shadow:0 1px 0 rgba(255,255,255,.02) inset}
+  .card.quiet{background:var(--surface1)}
+  .card.hero{border-radius:var(--r-lg);position:relative;overflow:hidden}
+  .card.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(135deg,var(--glow-cyan),transparent 55%);pointer-events:none}
+  .card.violet::before{background:linear-gradient(135deg,var(--glow-violet),transparent 55%)}
+  .card.glow{box-shadow:0 0 0 1px rgba(34,211,238,.18),0 0 30px -12px rgba(34,211,238,.35)}
+  .row{display:flex;gap:10px}
+  .row.wrap{flex-wrap:wrap}
+  .grow{flex:1}
+  .grid{display:grid;gap:10px}
+  .grid.g2{grid-template-columns:1fr 1fr}
+  .grid.g3{grid-template-columns:repeat(3,1fr)}
+  @media (max-width:360px){.grid.g3{grid-template-columns:1fr 1fr}}
+  .muted{color:var(--textMuted)}
+  .faint{color:var(--textFaint)}
+  .mono{font-family:var(--mono)}
+  .small{font-size:11px}
+  .xs{font-size:10px}
+  .h1{font-size:17px;font-weight:900;margin:0}
+  .h2{font-size:14px;font-weight:800;margin:0}
+  .body{font-size:12.5px;line-height:1.5}
+  .label{font-family:var(--mono);font-size:10px;letter-spacing:.4px;text-transform:uppercase;color:var(--textFaint)}
+  .divider{height:1px;background:var(--hairline);margin:12px 0}
+  .big{font-size:30px;font-weight:900;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+  .num{font-variant-numeric:tabular-nums;font-family:var(--mono)}
+  .tile{background:var(--surface1);border:1px solid var(--border);border-radius:var(--r-md);padding:11px 12px}
+  .tile .label{margin-bottom:5px}
+  .tile .v{font-size:17px;font-weight:900;font-variant-numeric:tabular-nums}
+  .tile .v.good{color:var(--good)} .tile .v.danger{color:var(--danger)} .tile .v.warn{color:var(--warn)} .tile .v.cyan{color:var(--cyan)} .tile .v.violet{color:var(--violet)}
+  .tile .hint{font-family:var(--mono);font-size:9.5px;margin-top:4px;color:var(--textFaint)}
+  .bar{height:8px;border-radius:var(--r-pill);background:var(--surface2);overflow:hidden;border:1px solid var(--border)}
+  .bar > i{display:block;height:100%;border-radius:var(--r-pill)}
+  .meter{height:12px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:11px 13px;border-radius:var(--r-md);border:1px solid var(--border);background:var(--surface2);color:var(--text);font-weight:800;font-size:12.5px;cursor:pointer;width:100%}
+  .btn.primary{background:var(--cyan);color:#04101a;border-color:transparent}
+  .btn.ghost{background:var(--surface1)}
+  .btn.danger{background:rgba(251,113,133,.1);border-color:rgba(251,113,133,.5);color:var(--danger)}
+  .btn[disabled]{opacity:.5;cursor:not-allowed}
+  .note{display:flex;gap:8px;padding:10px 12px;border-radius:var(--r-md);background:var(--surface1);border:1px solid var(--border);font-size:11.5px;line-height:1.5;color:var(--textMuted)}
+  .note.warn{border-color:rgba(251,191,36,.3);background:rgba(251,191,36,.06)}
+  .note.danger{border-color:rgba(251,113,133,.3);background:rgba(251,113,133,.06)}
+  .note.cyan{border-color:rgba(34,211,238,.25);background:rgba(34,211,238,.05)}
+  .note .ic{font-size:13px;line-height:1.2}
+  .pill{font-family:var(--mono);font-size:9.5px;padding:3px 8px;border-radius:var(--r-pill);border:1px solid var(--border);color:var(--textFaint);background:var(--surface1)}
+  .fixture{font-family:var(--mono);font-size:9px;letter-spacing:.6px;color:var(--textFaint);border:1px dashed var(--border);padding:3px 7px;border-radius:var(--r-pill)}
+
+  /* opportunity */
+  .opp{display:block;width:100%;text-align:left;background:var(--surface0);border:1px solid var(--border);border-radius:var(--r-md);padding:13px;margin-bottom:10px;cursor:pointer;color:inherit;transition:border-color .15s var(--ease),transform .15s var(--ease)}
+  .opp:hover{border-color:rgba(34,211,238,.35)}
+  .opp:active{transform:scale(.995)}
+  .opp .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+  .opp .net{font-family:var(--mono);font-size:15px;font-weight:800;color:var(--good);white-space:nowrap}
+  .opp .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .kv{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--hairline);font-size:12px}
+  .kv:last-child{border-bottom:0}
+  .kv .k{color:var(--textFaint)} .kv .v{font-family:var(--mono);color:var(--text)}
+
+  /* route */
+  .route{display:flex;flex-direction:column;gap:0;margin-top:6px}
+  .leg{display:flex;gap:10px;align-items:flex-start}
+  .leg .rail{display:flex;flex-direction:column;align-items:center;width:18px}
+  .leg .dot{width:11px;height:11px;border-radius:50%;border:2px solid var(--electric);background:var(--bg0);box-shadow:0 0 10px rgba(59,130,246,.5)}
+  .leg .line{width:2px;flex:1;min-height:26px;background:linear-gradient(var(--electric),rgba(59,130,246,.15))}
+  .leg .body{padding-bottom:14px;flex:1}
+  .leg .venue{font-weight:800;font-size:12.5px}
+  .leg .pair{font-family:var(--mono);font-size:11px;color:var(--textMuted);margin-top:3px}
+  .leg .amt{font-family:var(--mono);font-size:10px;color:var(--textFaint);margin-top:2px}
+
+  /* timeline */
+  .tl{position:relative;padding-left:22px}
+  .tl::before{content:"";position:absolute;left:6px;top:6px;bottom:6px;width:2px;background:var(--hairline)}
+  .node{position:relative;padding:0 0 16px}
+  .node::before{content:"";position:absolute;left:-20px;top:4px;width:10px;height:10px;border-radius:50%;background:var(--surface2);border:2px solid var(--border)}
+  .node.done::before{border-color:var(--cyan);background:var(--bg0);box-shadow:0 0 8px rgba(34,211,238,.5)}
+  .node.settled::before{border-color:var(--good);background:var(--good)}
+  .node.warn::before{border-color:var(--warn);background:var(--bg0)}
+  .node .when{font-family:var(--mono);font-size:9.5px;color:var(--textFaint)}
+  .node .what{font-size:12.5px;font-weight:700;margin-top:2px}
+  .node .detail{font-family:var(--mono);font-size:10px;color:var(--textFaint);margin-top:3px;word-break:break-all}
+
+  /* legend */
+  .legend{display:flex;gap:7px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+  .legend::-webkit-scrollbar{display:none}
+  .legend .step{flex:0 0 auto;display:flex;align-items:center;gap:5px;font-family:var(--mono);font-size:9.5px;color:var(--textFaint);border:1px solid var(--border);border-radius:var(--r-pill);padding:4px 8px;background:var(--surface1)}
+  .legend .step b{color:var(--textMuted);font-weight:700}
+  .legend .arw{color:var(--border);flex:0 0 auto;align-self:center}
+
+  /* nav */
+  nav.tabbar{position:sticky;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(6,1fr);background:rgba(10,15,26,.96);backdrop-filter:blur(12px);border-top:1px solid var(--border);padding:8px 6px calc(10px + env(safe-area-inset-bottom))}
+  nav.tabbar button{background:none;border:0;color:var(--textFaint);display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;cursor:pointer;font-family:var(--sans);min-height:46px}
+  nav.tabbar button .gl{font-family:var(--mono);font-size:13px;font-weight:900;letter-spacing:.3px}
+  nav.tabbar button .lb{font-size:9.5px;font-weight:800;letter-spacing:.1px}
+  nav.tabbar button.active{color:var(--cyan)}
+  nav.tabbar button.active .gl{text-shadow:0 0 12px rgba(34,211,238,.5)}
+
+  /* panel */
+  .panel{position:fixed;inset:0;z-index:60;display:none;background:var(--bg0)}
+  .panel.open{display:flex;flex-direction:column;animation:slide .22s var(--ease)}
+  @keyframes slide{from{transform:translateX(18px);opacity:0}to{transform:none;opacity:1}}
+  .panel .phead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--hairline);background:rgba(10,15,26,.95);backdrop-filter:blur(10px);position:sticky;top:0}
+  .panel .phead .back{background:var(--surface1);border:1px solid var(--border);color:var(--text);border-radius:var(--r-pill);padding:7px 11px;font-weight:800;cursor:pointer;font-size:12px}
+  .panel .phead .pt{font-weight:900;font-size:14px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .panel .pbody{flex:1;overflow-y:auto;padding:16px 16px 40px;max-width:480px;width:100%;margin:0 auto}
+  .panel.open .pbody{animation:fade .2s var(--ease)}
+
+  .srow{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--hairline)}
+  .srow:last-child{border-bottom:0}
+
+  /* reduced motion */
+  body.rm *{animation:none!important;transition:none!important}
+  body.rm .flowdot{display:none!important}
+  @media (prefers-reduced-motion: reduce){
+    *{animation:none!important;transition:none!important}
+    .flowdot{display:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+
+  <!-- ================= HEADER ================= -->
+  <header>
+    <div class="brandrow">
+      <span class="mark">x∆v</span>
+      <div class="brandtext"><span class="t">VicX</span><span class="s">Sovereign Capital</span></div>
+      <span class="hspacer"></span>
+      <button class="hbtn" id="rmBtn" title="Toggle reduced motion" onclick="toggleRM()">◐ MOTION</button>
+      <button class="hbtn" onclick="openPanel('states')" title="State gallery">STATES</button>
+    </div>
+    <div class="subrow">
+      <span class="scr-title" id="scrTitle">Home · Command Center</span>
+      <span class="hspacer"></span>
+      <span class="chip c-fresh"><span class="g">●</span>FRESH · 14:32:08</span>
+      <span class="fixture">FIXTURE</span>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- ================= HOME ================= -->
+    <section class="screen active" id="s-home">
+      <div class="card hero glow" style="margin-bottom:16px">
+        <div class="row" style="align-items:flex-start">
+          <div class="grow">
+            <div class="label">Capital Command</div>
+            <div class="big" style="margin-top:4px">$1,284,930<span class="faint" style="font-size:15px">.42</span></div>
+            <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+              <span class="chip c-good"><span class="g">✓</span>SYSTEM ACTIVE</span>
+              <span class="chip c-electric"><span class="g">↗</span>MODE ASSIST</span>
+            </div>
+          </div>
+          <div style="text-align:right">
+            <div class="label">Canonical</div>
+            <div class="mono small" style="margin-top:4px;color:var(--cyan)">FRESH</div>
+            <div class="xs faint mono">obs 14:32:08</div>
+          </div>
+        </div>
+        <div class="note cyan" style="margin-top:12px">
+          <span class="ic">◍</span>
+          <span><b>LIVE DATA</b> = canonical polling is current. This is <b>not</b> live execution authority. The backend remains the sole execution authority.</span>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Executive</h2><span class="meta">portfolio</span></div>
+        <div class="grid g3">
+          <div class="tile"><div class="label">NAV</div><div class="v">$1.28M</div><div class="hint">+0.00%</div></div>
+          <div class="tile"><div class="label">24h</div><div class="v good">+1.24%</div><div class="hint">session</div></div>
+          <div class="tile"><div class="label">7d</div><div class="v good">+4.81%</div><div class="hint">trailing</div></div>
+          <div class="tile"><div class="label">Drawdown</div><div class="v warn">-0.62%</div><div class="hint">of peak</div></div>
+          <div class="tile"><div class="label">Exposure</div><div class="v cyan">38%</div><div class="hint">active</div></div>
+          <div class="tile"><div class="label">Risk</div><div class="v good">24</div><div class="hint">/100 composite</div></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Capital overview</h2><span class="meta">canonical.capital</span></div>
+        <div class="card">
+          <div class="grid g2">
+            <div class="tile"><div class="label">Available</div><div class="v cyan">$412,500</div><div class="hint">capital.availableCapitalUsd</div></div>
+            <div class="tile"><div class="label">Settled</div><div class="v">$1,102,400</div><div class="hint">settledCapitalUsd</div></div>
+            <div class="tile"><div class="label">Realized P&amp;L</div><div class="v good">+$38,910</div><div class="hint">realizedPnlUsd</div></div>
+            <div class="tile"><div class="label">Reinvestable</div><div class="v good">$27,640</div><div class="hint">reinvestableProfitUsd</div></div>
+          </div>
+          <div class="divider"></div>
+          <div class="row" style="justify-content:space-between">
+            <span class="label">Prime · allocated / reserved / deployed</span>
+            <span class="mono small">$900k / $120k / $640k</span>
+          </div>
+          <div class="bar" style="margin-top:8px"><i style="width:71%;background:linear-gradient(90deg,var(--cyan),var(--electric))"></i></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Discovery &amp; execution</h2><span class="meta">opportunities · activity</span></div>
+        <div class="card">
+          <div class="srow"><span class="muted small">Opportunities discovered</span><span class="mono">14</span></div>
+          <div class="srow"><span class="muted small">Admitted by canonical</span><span class="mono" style="color:var(--cyan)">6</span></div>
+          <div class="srow"><span class="muted small">Blocked</span><span class="mono" style="color:var(--danger)">3</span></div>
+          <div class="srow"><span class="muted small">Pending / submitted</span><span class="mono" style="color:var(--warn)">2</span></div>
+          <div class="srow"><span class="muted small">Settlement verified</span><span class="mono" style="color:var(--good)">41</span></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Wealth goal</h2><span class="meta">wealthGoal</span></div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between;align-items:baseline">
+            <span class="muted small">Progress to +8.00% / 14d</span>
+            <span class="mono" style="color:var(--violet);font-weight:800">62.4%</span>
+          </div>
+          <div class="bar" style="margin-top:8px"><i style="width:62.4%;background:linear-gradient(90deg,var(--violet),var(--cyan))"></i></div>
+          <div class="xs faint mono" style="margin-top:6px">pacing steady · aggressiveness cap 1.00</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Recent system events</h2><span class="meta">alerts</span></div>
+        <div class="card">
+          <div class="srow"><span><span class="chip c-pending" style="margin-right:8px"><span class="g">◐</span>WARN</span><span class="small muted">RPC latency elevated on secondary provider</span></span><span class="xs mono faint">14:29</span></div>
+          <div class="srow"><span><span class="chip c-confirmed" style="margin-right:8px"><span class="g">✓</span>INFO</span><span class="small muted">Canonical snapshot reconciled</span></span><span class="xs mono faint">14:31</span></div>
+          <div class="srow"><span><span class="chip c-neutral" style="margin-right:8px"><span class="g">○</span>INFO</span><span class="small muted">Launch family readiness recomputed</span></span><span class="xs mono faint">14:30</span></div>
+        </div>
+      </div>
+
+      <div class="note">
+        <span class="ic">🔒</span>
+        <span><b>LOCAL SESSION</b> — this device session is not backend authority. It cannot arm live trading or authorize withdrawals.</span>
+      </div>
+    </section>
+
+    <!-- ================= CAPITAL ================= -->
+    <section class="screen" id="s-capital">
+      <div class="card hero" style="margin-bottom:16px">
+        <div class="label">Capital operations</div>
+        <div class="big" style="margin-top:4px">$412,500<span class="faint" style="font-size:14px"> available</span></div>
+        <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">
+          <span class="chip c-fresh"><span class="g">●</span>FRESH</span>
+          <span class="chip c-neutral"><span class="g">◌</span>backend: current</span>
+          <span class="chip c-neutral"><span class="g">⏱</span>age 4s</span>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Capital truth</h2><span class="meta">canonical.capital</span></div>
+        <div class="grid g2">
+          <div class="tile"><div class="label">Available</div><div class="v cyan">$412,500</div></div>
+          <div class="tile"><div class="label">Settled</div><div class="v">$1,102,400</div></div>
+          <div class="tile"><div class="label">Realized P&amp;L</div><div class="v good">+$38,910</div></div>
+          <div class="tile"><div class="label">Reinvestable</div><div class="v good">$27,640</div></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Internal Prime</h2><span class="meta">internalPrime</span></div>
+        <div class="card">
+          <div class="srow"><span class="muted small">State</span><span class="chip c-good"><span class="g">✓</span>READY</span></div>
+          <div class="srow"><span class="muted small">Allocated</span><span class="mono">$900,000</span></div>
+          <div class="srow"><span class="muted small">Available</span><span class="mono" style="color:var(--cyan)">$140,000</span></div>
+          <div class="srow"><span class="muted small">Reserved</span><span class="mono" style="color:var(--warn)">$120,000</span></div>
+          <div class="srow"><span class="muted small">Deployed</span><span class="mono">$640,000</span></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Wallet</h2><span class="meta">walletConnect · fail-closed</span></div>
+        <div class="card">
+          <div class="srow"><span class="muted small">WalletConnect</span><span class="chip c-unavail"><span class="g">⊘</span>UNAVAILABLE</span></div>
+          <div class="srow"><span class="muted small">Approved SDK</span><span class="mono small faint">not configured</span></div>
+          <div class="note warn" style="margin-top:10px">
+            <span class="ic">⊘</span>
+            <span>Native wallet is <b>fail-closed</b> in this build. No provider, address, or signing method is exposed. Wallet connection would be a connection fact only — never withdrawal authority.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Off-ramp &amp; withdrawal</h2><span class="meta">guarded</span></div>
+        <div class="card">
+          <div class="row" style="justify-content:space-between;align-items:center">
+            <span class="label">Withdrawal gate</span>
+            <span class="chip c-blocked"><span class="g">■</span>BLOCKED · live_authority_disabled</span>
+          </div>
+          <div class="kv" style="margin-top:8px"><span class="k">Prepared chain</span><span class="v">base</span></div>
+          <div class="kv"><span class="k">Sender (backend-prepared)</span><span class="v">0x7f3c…9a21</span></div>
+          <div class="kv"><span class="k">Destination</span><span class="v">0x41d8…c0fe</span></div>
+          <button class="btn danger" disabled style="margin-top:12px">Withdrawal blocked — backend live authority required</button>
+          <div class="xs faint" style="margin-top:8px">Backend-prepared transaction binding is preserved; execute stays disabled while <span class="mono">backendLiveAuthority=false</span>.</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Secondary surfaces</h2><span class="meta">read-only</span></div>
+        <div class="grid g2">
+          <button class="opp" onclick="openPanel('marketplace')" style="margin:0">
+            <div class="top"><span class="h2">Alpha Marketplace</span><span class="chip c-violet"><span class="g">◈</span>READ</span></div>
+            <div class="xs faint mono" style="margin-top:6px">strategy evidence · governance · sleeves</div>
+          </button>
+          <button class="opp" onclick="openPanel('mev')" style="margin:0">
+            <div class="top"><span class="h2">MEV Intelligence</span><span class="chip c-violet"><span class="g">◈</span>READ</span></div>
+            <div class="xs faint mono" style="margin-top:6px">mempool telemetry · blockspace</div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= OPPORTUNITIES ================= -->
+    <section class="screen" id="s-opps">
+      <div class="card quiet" style="margin-bottom:14px">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <span class="chip c-fresh"><span class="g">●</span>FRESH · 14:32:08</span>
+          <span class="mono small faint">14 opportunities · read-only</span>
+        </div>
+        <div class="xs faint" style="margin-top:8px">Market opportunity → canonical decision → admission. Expected profit is not guaranteed executable profit.</div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Ranked opportunities</h2><span class="meta">by expected net</span></div>
+
+        <button class="opp" onclick="openPanel('oppdetail')">
+          <div class="top">
+            <div>
+              <div class="h1">WETH → USDC cross-venue</div>
+              <div class="xs mono faint" style="margin-top:4px">dex_arbitrage · route r-7f3a</div>
+            </div>
+            <div class="net">+$184.20</div>
+          </div>
+          <div class="meta">
+            <span class="chip c-confirmed"><span class="g">✓</span>ADMITTED</span>
+            <span class="chip c-neutral">ROI 1.42%</span>
+            <span class="chip c-neutral">conf 87%</span>
+            <span class="chip c-neutral">cap $12,900</span>
+          </div>
+        </button>
+
+        <button class="opp" onclick="openPanel('oppdetail')">
+          <div class="top">
+            <div>
+              <div class="h1">ARB → WETH triangular</div>
+              <div class="xs mono faint" style="margin-top:4px">triangular · route r-2b91</div>
+            </div>
+            <div class="net">+$96.75</div>
+          </div>
+          <div class="meta">
+            <span class="chip c-pending"><span class="g">⏳</span>AWAITING ADMISSION</span>
+            <span class="chip c-neutral">ROI 0.88%</span>
+            <span class="chip c-neutral">conf 74%</span>
+            <span class="chip c-neutral">cap $9,400</span>
+          </div>
+        </button>
+
+        <button class="opp" onclick="openPanel('oppdetail')">
+          <div class="top">
+            <div>
+              <div class="h1">OP → USDC mean reversion</div>
+              <div class="xs mono faint" style="margin-top:4px">stat_arb · route r-5c02</div>
+            </div>
+            <div class="net" style="color:var(--danger)">+$41.10</div>
+          </div>
+          <div class="meta">
+            <span class="chip c-blocked"><span class="g">■</span>BLOCKED · min_notional</span>
+            <span class="chip c-neutral">ROI 0.31%</span>
+            <span class="chip c-neutral">conf 61%</span>
+            <span class="chip c-neutral">cap $3,200</span>
+          </div>
+        </button>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Marketplace preview</h2><span class="meta">not the full surface</span></div>
+        <div class="card quiet">
+          <div class="srow"><span class="muted small">2 candidates in the internal evidence queue</span><span class="chip c-violet"><span class="g">◈</span>PREVIEW</span></div>
+          <div class="xs faint" style="margin-top:8px">Open <b>Alpha Marketplace</b> in Capital for full submission identity and governance.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= OMAR ================= -->
+    <section class="screen" id="s-omar">
+      <div class="card hero violet" style="margin-bottom:16px">
+        <div class="row" style="justify-content:space-between;align-items:flex-start">
+          <span class="label">Current recommendation</span>
+          <span class="chip c-violet"><span class="g">◈</span>INTELLIGENCE</span>
+        </div>
+        <div style="font-size:21px;font-weight:900;margin-top:8px;letter-spacing:-.3px">PREFER ROUTE A · REDUCE SIZE</div>
+        <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+          <span class="chip c-neutral">mode assisted</span>
+          <span class="chip c-neutral">size 0.75x</span>
+          <span class="chip c-neutral">gas balanced</span>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Rationale &amp; evidence</h2><span class="meta">decisions[]</span></div>
+        <div class="card">
+          <div class="srow"><span class="muted small">Action</span><span class="mono">open_position</span></div>
+          <div class="srow"><span class="muted small">Strategy family</span><span class="mono">dex_arbitrage</span></div>
+          <div class="srow"><span class="muted small">Expected net</span><span class="mono" style="color:var(--good)">+$184.20</span></div>
+          <div class="srow"><span class="muted small">Confidence</span><span class="mono">87%</span></div>
+          <div class="srow"><span class="muted small">Decision ID</span><span class="mono faint">dec-9f21…</span></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Learning gate</h2><span class="meta">omar</span></div>
+        <div class="card">
+          <div class="srow"><span class="muted small">Eligibility</span><span class="chip c-pending"><span class="g">⏳</span>NOT ELIGIBLE</span></div>
+          <div class="srow"><span class="muted small">Reason</span><span class="mono small">awaiting_settlement_truth</span></div>
+          <div class="srow"><span class="muted small">Last decision</span><span class="mono small faint">dec-9f21…</span></div>
+          <div class="xs faint" style="margin-top:8px">Learning is downstream of verified settlement. OMAR is not the canonical decision or settlement authority.</div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Decision lineage</h2><span class="meta">recent</span></div>
+        <div class="card">
+          <div class="node done" style="padding-left:0"><div class="when">14:28:11 · dec-9f21</div><div class="what">PREFER ROUTE A · dex_arbitrage</div><div class="detail">expected +$184.20 · confidence 0.87</div></div>
+          <div class="node warn" style="padding-left:0"><div class="when">14:11:02 · dec-8c04</div><div class="what">HOLD · stat_arb</div><div class="detail">reason: min_notional</div></div>
+          <div class="node settled" style="padding-left:0"><div class="when">13:52:40 · dec-7a19</div><div class="what">SETTLED · triangular</div><div class="detail">realized +$61.05 · settlement verified</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= RISK ================= -->
+    <section class="screen" id="s-risk">
+      <div class="card hero" style="margin-bottom:16px">
+        <div class="row" style="justify-content:space-between;align-items:baseline">
+          <span class="label">Composite risk</span>
+          <span class="mono" style="font-size:26px;font-weight:900;color:var(--good)">24<span class="faint" style="font-size:12px">/100</span></span>
+        </div>
+        <div class="bar meter" style="margin-top:10px"><i style="width:24%;background:linear-gradient(90deg,var(--good),var(--cyan))"></i></div>
+        <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+          <span class="chip c-good"><span class="g">✓</span>HARD STOP CLEAR</span>
+          <span class="chip c-fresh"><span class="g">●</span>NO ACTIVE SUPPRESSIONS</span>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Caps</h2><span class="meta">risk.caps</span></div>
+        <div class="grid g2">
+          <div class="tile"><div class="label">Daily loss</div><div class="v">4.0%</div></div>
+          <div class="tile"><div class="label">Max exposure</div><div class="v">60%</div></div>
+          <div class="tile"><div class="label">Sandbox cap</div><div class="v">15%</div></div>
+          <div class="tile"><div class="label">Probation cap</div><div class="v">25%</div></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Breakers</h2><span class="meta">risk.breakers</span></div>
+        <div class="card">
+          <div class="srow"><span class="muted small">Drawdown breaker</span><span class="chip c-neutral"><span class="g">○</span>OFF</span></div>
+          <div class="srow"><span class="muted small">Gas anomaly breaker</span><span class="chip c-pending"><span class="g">◐</span>ON</span></div>
+          <div class="srow"><span class="muted small">Drift breaker</span><span class="chip c-neutral"><span class="g">○</span>OFF</span></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Hard stop &amp; suppression</h2><span class="meta">execution.drawdown</span></div>
+        <div class="card">
+          <div class="srow"><span class="muted small">Hard stop</span><span class="mono" style="color:var(--good)">clear</span></div>
+          <div class="srow"><span class="muted small">Drawdown</span><span class="mono">0.62%</span></div>
+          <div class="srow"><span class="muted small">Intraday loss</span><span class="mono">$0.00</span></div>
+          <div class="srow"><span class="muted small">Blocked families</span><span class="mono faint">none</span></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Guarded controls</h2><span class="meta">reason required · audit-logged</span></div>
+        <div class="card">
+          <div class="note warn" style="margin-bottom:10px"><span class="ic">🔒</span><span>These are backend-authority actions. Each requires a reason and is audit-logged. They are not local shortcuts.</span></div>
+          <button class="btn danger" style="margin-bottom:8px">Pause AI</button>
+          <button class="btn ghost" style="margin-bottom:8px">Freeze allocations</button>
+          <button class="btn ghost" style="margin-bottom:8px">Reduce exposure 50%</button>
+          <button class="btn ghost">Enter defensive mode</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= ACTIVITY ================= -->
+    <section class="screen" id="s-activity">
+      <div class="card quiet" style="margin-bottom:14px">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <span class="chip c-fresh"><span class="g">●</span>FRESH</span>
+          <span class="mono small faint">2 live/pending · 41 settled</span>
+        </div>
+        <div class="xs faint" style="margin-top:8px">A transaction hash is not settlement proof. Realized economics appear only when the canonical row marks settlement verified.</div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Lifecycle</h2><span class="meta">distinct stages</span></div>
+        <div class="legend">
+          <span class="step"><b>Detected</b></span><span class="arw">›</span>
+          <span class="step"><b>Decision</b></span><span class="arw">›</span>
+          <span class="step"><b>Simulation</b></span><span class="arw">›</span>
+          <span class="step"><b>Preflight</b></span><span class="arw">›</span>
+          <span class="step"><b>Submitted</b></span><span class="arw">›</span>
+          <span class="step"><b>Pending</b></span><span class="arw">›</span>
+          <span class="step"><b>Mined</b></span><span class="arw">›</span>
+          <span class="step"><b>Ledger</b></span><span class="arw">›</span>
+          <span class="step"><b>Reconciled</b></span><span class="arw">›</span>
+          <span class="step"><b>Settlement ✓</b></span>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Live &amp; pending</h2><span class="meta">liveTrades</span></div>
+        <div class="card">
+          <div class="tl">
+            <div class="node warn">
+              <div class="when">14:31:52</div>
+              <div class="what">SUBMITTED · dex_arbitrage</div>
+              <div class="detail">tx 0x9a1f…7c2e · provider primary · awaiting receipt</div>
+              <div style="margin-top:6px"><span class="chip c-pending"><span class="g">⏳</span>PENDING</span></div>
+            </div>
+            <div class="node warn" style="padding-bottom:0">
+              <div class="when">14:30:18</div>
+              <div class="what">PREFLIGHT PASSED · triangular</div>
+              <div class="detail">executionId ex-33b0 · not yet dispatched</div>
+              <div style="margin-top:6px"><span class="chip c-neutral"><span class="g">◌</span>AWAITING DISPATCH</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sechead"><h2>Transaction timeline</h2><span class="meta">transactions[]</span></div>
+        <div class="card">
+          <div class="tl">
+            <div class="node settled">
+              <div class="when">14:22:03 · settled</div>
+              <div class="what">SETTLEMENT VERIFIED · dex_arbitrage</div>
+              <div class="detail">tx 0x41d8…c0fe · receipt rc-88a1 · realized +$61.05</div>
+              <div style="margin-top:6px"><span class="chip c-settled"><span class="g">✓✓</span>SETTLEMENT VERIFIED</span></div>
+            </div>
+            <div class="node done">
+              <div class="when">14:20:47 · confirmed</div>
+              <div class="what">MINED ✓ · dex_arbitrage</div>
+              <div class="detail">tx 0x41d8…c0fe · receipt rc-88a1 · realized pending settlement</div>
+              <div style="margin-top:6px"><span class="chip c-confirmed"><span class="g">✓</span>CONFIRMED</span></div>
+            </div>
+            <div class="node done">
+              <div class="when">14:20:12 · submitted</div>
+              <div class="what">SUBMITTED · dex_arbitrage</div>
+              <div class="detail">tx 0x41d8…c0fe · execution ex-31aa · decision dec-7a19</div>
+            </div>
+            <div class="node" style="padding-bottom:0">
+              <div class="when">14:19:55 · rejected</div>
+              <div class="what">MINED ✗ · stat_arb</div>
+              <div class="detail">tx 0x77b0…19df · reverted · no realized economics</div>
+              <div style="margin-top:6px"><span class="chip c-error"><span class="g">▲</span>REVERTED</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ================= BOTTOM NAV ================= -->
+  <nav class="tabbar" id="tabbar">
+    <button class="active" data-s="home" onclick="go('home',this)"><span class="gl">HM</span><span class="lb">Home</span></button>
+    <button data-s="capital" onclick="go('capital',this)"><span class="gl">CP</span><span class="lb">Capital</span></button>
+    <button data-s="opps" onclick="go('opps',this)"><span class="gl">OP</span><span class="lb">Opportunities</span></button>
+    <button data-s="omar" onclick="go('omar',this)"><span class="gl">AI</span><span class="lb">OMAR</span></button>
+    <button data-s="risk" onclick="go('risk',this)"><span class="gl">RK</span><span class="lb">Risk</span></button>
+    <button data-s="activity" onclick="go('activity',this)"><span class="gl">AC</span><span class="lb">Activity</span></button>
+  </nav>
+</div>
+
+<!-- ================= PANELS ================= -->
+<div class="panel" id="p-oppdetail">
+  <div class="phead"><button class="back" onclick="closePanel()">‹ Back</button><div class="pt">Opportunity · r-7f3a</div><span class="chip c-confirmed"><span class="g">✓</span>ADMITTED</span></div>
+  <div class="pbody">
+    <div class="h1">WETH → USDC cross-venue</div>
+    <div class="xs mono faint" style="margin-top:4px">dex_arbitrage · decision dec-9f21 · fresh 14:32:08</div>
+
+    <div class="sec" style="margin-top:16px">
+      <div class="sechead"><h2>Route</h2><span class="meta">route.legs[]</span></div>
+      <div class="card">
+        <div class="route">
+          <div class="leg"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><div class="venue">Uniswap v3 · WETH/USDC 0.05%</div><div class="pair">WETH → USDC</div><div class="amt">in 4.20 WETH · out 12,904.11 · min 12,839.60 · fee 0.05%</div></div></div>
+          <div class="leg"><div class="rail"><div class="dot"></div><div class="line"></div></div><div class="body"><div class="venue">Aerodrome · USDC/WETH</div><div class="pair">USDC → WETH</div><div class="amt">in 12,904.11 USDC · out 4.212 WETH · min 4.193 · fee 0.30%</div></div></div>
+          <div class="leg"><div class="rail"><div class="dot"></div></div><div class="body" style="padding-bottom:0"><div class="venue">Settlement</div><div class="pair">net to treasury</div><div class="amt">expected +$184.20 after gas &amp; borrow</div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sechead"><h2>Economics</h2><span class="meta">simulationEvidence</span></div>
+      <div class="card">
+        <div class="kv"><span class="k">Expected gross</span><span class="v" style="color:var(--good)">+$241.80</span></div>
+        <div class="kv"><span class="k">Gas cost</span><span class="v" style="color:var(--warn)">-$31.40</span></div>
+        <div class="kv"><span class="k">Borrow cost</span><span class="v" style="color:var(--warn)">-$26.20</span></div>
+        <div class="kv"><span class="k">Expected net</span><span class="v" style="color:var(--good);font-weight:800">+$184.20</span></div>
+        <div class="kv"><span class="k">Expected ROI</span><span class="v">1.42%</span></div>
+        <div class="kv"><span class="k">Required capital</span><span class="v">$12,900</span></div>
+        <div class="divider"></div>
+        <div class="label" style="margin-bottom:6px">Proportional (real fields only)</div>
+        <div class="bar" style="margin-bottom:6px"><i style="width:100%;background:var(--good)"></i></div>
+        <div class="bar" style="margin-bottom:6px"><i style="width:13%;background:var(--warn)"></i></div>
+        <div class="bar"><i style="width:11%;background:var(--violet)"></i></div>
+        <div class="xs faint mono" style="margin-top:6px">gross · gas · borrow</div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sechead"><h2>Simulation evidence</h2><span class="meta">canonical</span></div>
+      <div class="card">
+        <div class="srow"><span class="muted small">Simulation ID</span><span class="mono small">sim-5e07</span></div>
+        <div class="srow"><span class="muted small">Deterministic</span><span class="chip c-good"><span class="g">✓</span>YES</span></div>
+        <div class="srow"><span class="muted small">Reverted</span><span class="chip c-neutral"><span class="g">○</span>NO</span></div>
+        <div class="srow"><span class="muted small">Fork block</span><span class="mono small">21,884,102</span></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sechead"><h2>Realized</h2><span class="meta">settlement-gated</span></div>
+      <div class="note"><span class="ic">○</span><span>No settlement-verified outcome for this decision yet. Realized economics are hidden until canonical settlement confirms.</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="panel" id="p-marketplace">
+  <div class="phead"><button class="back" onclick="closePanel()">‹ Back</button><div class="pt">Alpha Marketplace</div><span class="chip c-violet"><span class="g">◈</span>READ-ONLY</span></div>
+  <div class="pbody">
+    <div class="note cyan"><span class="ic">◈</span><span>Read-only operator surface. Review, promotion, retirement and capital commitment remain backend-owned.</span></div>
+
+    <div class="sec" style="margin-top:14px">
+      <div class="sechead"><h2>Marketplace authority</h2><span class="meta">alphaMarketplace</span></div>
+      <div class="card">
+        <div class="srow"><span class="muted small">Canonical feed</span><span class="chip c-fresh"><span class="g">●</span>FRESH · 2 submissions</span></div>
+        <div class="srow"><span class="muted small">Promotion authority</span><span class="mono small">backend</span></div>
+        <div class="srow"><span class="muted small">Execution authority</span><span class="mono small">backend</span></div>
+        <div class="xs faint" style="margin-top:8px">Strategy identity is <span class="mono">strategyId</span>; it is not <span class="mono">decisionId</span>.</div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sechead"><h2>Prime &amp; sleeve projection</h2><span class="meta">sleeveProjection</span></div>
+      <div class="card">
+        <div class="srow"><span class="muted small">Projection</span><span class="chip c-good"><span class="g">✓</span>AVAILABLE</span></div>
+        <div class="srow"><span class="muted small">Prime state</span><span class="chip c-good"><span class="g">✓</span>READY</span></div>
+        <div class="srow"><span class="muted small">Capacity / borrowed</span><span class="mono small">$140,000 / $120,000</span></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sechead"><h2>Submission</h2><span class="meta">strategy ≠ decision</span></div>
+      <div class="card">
+        <div class="h2">Delta-neutral basis capture</div>
+        <div class="xs mono faint" style="margin-top:4px">dex_arbitrage · stage sandbox · governance pending</div>
+        <div class="divider"></div>
+        <div class="kv"><span class="k">Strategy ID</span><span class="v">str-7f3a</span></div>
+        <div class="kv"><span class="k">Submission ID</span><span class="v">sub-2b91</span></div>
+        <div class="kv"><span class="k">Contributor</span><span class="v">research_alpha</span></div>
+        <div class="kv"><span class="k">Sleeve status</span><span class="v">unfunded</span></div>
+        <div class="kv"><span class="k">Verified settlements</span><span class="v">0</span></div>
+        <div class="kv"><span class="k">Expected / realized net</span><span class="v">$— / $—</span></div>
+        <div class="xs faint" style="margin-top:8px">Missing economics stay unavailable. No client-side promotion or capital calculation.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="panel" id="p-mev">
+  <div class="phead"><button class="back" onclick="closePanel()">‹ Back</button><div class="pt">MEV Intelligence</div><span class="chip c-violet"><span class="g">◈</span>DEFENSIVE</span></div>
+  <div class="pbody">
+    <div class="note cyan"><span class="ic">◈</span><span>Defensive telemetry only. Pending mempool observations are not opportunities, submissions, executions or settlements.</span></div>
+
+    <div class="sec" style="margin-top:14px">
+      <div class="sechead"><h2>MEV monitor</h2><span class="meta">canonical.mev</span></div>
+      <div class="card">
+        <div class="srow"><span class="muted small">Status</span><span class="chip c-fresh"><span class="g">●</span>RUNNING</span></div>
+        <div class="srow"><span class="muted small">Mode / websocket</span><span class="mono small">observe / connected</span></div>
+        <div class="srow"><span class="muted small">Pending sample count</span><span class="mono">37</span></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sechead"><h2>Defensive risk indicators</h2><span class="meta">mev</span></div>
+      <div class="grid g2">
+        <div class="tile"><div class="label">Risk P50</div><div class="v">0.12</div></div>
+        <div class="tile"><div class="label">Risk P90</div><div class="v warn">0.48</div></div>
+        <div class="tile"><div class="label">High-risk ratio</div><div class="v">3.1%</div></div>
+        <div class="tile"><div class="label">Observed</div><div class="v" style="font-size:12px">14:32:05</div></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sechead"><h2>Blockspace conditions</h2><span class="meta">canonical.blockspace</span></div>
+      <div class="card">
+        <div class="srow"><span class="muted small">Status</span><span class="chip c-fresh"><span class="g">●</span>ACTIVE</span></div>
+        <div class="srow"><span class="muted small">Lane</span><span class="mono small">private</span></div>
+        <div class="srow"><span class="muted small">Competition pressure</span><span class="mono small">0.36</span></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sechead"><h2>Simulation evidence</h2><span class="meta">simulationId only</span></div>
+      <div class="card">
+        <div class="srow"><span class="muted small">Opportunities with simulation ID</span><span class="mono">1</span></div>
+        <div class="xs faint" style="margin-top:8px">Simulation evidence is not execution evidence.</div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sechead"><h2>Execution &amp; settlement</h2><span class="meta">settlementVerified</span></div>
+      <div class="card">
+        <div class="srow"><span class="muted small">MEV-attributed activity</span><span class="mono">6</span></div>
+        <div class="srow"><span class="muted small">Settlement verified</span><span class="mono" style="color:var(--good)">2</span></div>
+        <div class="xs faint" style="margin-top:8px">Submitted and pending records are not settled profit.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="panel" id="p-states">
+  <div class="phead"><button class="back" onclick="closePanel()">‹ Back</button><div class="pt">State gallery</div><span class="fixture">FIXTURE</span></div>
+  <div class="pbody">
+    <div class="note"><span class="ic">◍</span><span>Data freshness and request/loading state are separate axes. Every state pairs color with a label and glyph.</span></div>
+    <div class="sec" style="margin-top:14px">
+      <div class="sechead"><h2>Data freshness</h2></div>
+      <div class="card">
+        <div class="srow"><span class="chip c-fresh"><span class="g">●</span>FRESH · 14:32:08</span><span class="xs faint">authoritative observation time</span></div>
+        <div class="srow"><span class="chip c-degraded"><span class="g">◐</span>DEGRADED · rpc_latency</span><span class="xs faint">last authoritative value kept</span></div>
+        <div class="srow"><span class="chip c-stale"><span class="g">○</span>STALE · 14:18:40</span><span class="xs faint">never shown as live</span></div>
+        <div class="srow"><span class="chip c-unavail"><span class="g">⊘</span>UNAVAILABLE · read_failed</span><span class="xs faint">never zero-filled</span></div>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="sechead"><h2>Request / lifecycle</h2></div>
+      <div class="card">
+        <div class="srow"><span class="chip c-neutral"><span class="g">⋯</span>SYNCING…</span><span class="xs faint">skeleton, not data</span></div>
+        <div class="srow"><span class="chip c-error"><span class="g">▲</span>READ FAILED · 502</span><span class="xs faint">last-known-good retained</span></div>
+        <div class="srow"><span class="chip c-electric"><span class="g">↻</span>RECOVERING · step 2/4</span><span class="xs faint">recovery path shown</span></div>
+        <div class="srow"><span class="chip c-blocked"><span class="g">■</span>BLOCKED · live_authority_disabled</span><span class="xs faint">action disabled</span></div>
+        <div class="srow"><span class="chip c-pending"><span class="g">⏳</span>PENDING</span><span class="xs faint">not settled</span></div>
+        <div class="srow"><span class="chip c-confirmed"><span class="g">✓</span>CONFIRMED</span><span class="xs faint">on-chain, not settlement</span></div>
+        <div class="srow"><span class="chip c-settled"><span class="g">✓✓</span>SETTLEMENT VERIFIED</span><span class="xs faint">canonical only</span></div>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="sechead"><h2>Empty &amp; error surfaces</h2></div>
+      <div class="card quiet" style="text-align:center;padding:22px 14px">
+        <div class="mono faint" style="font-size:11px">NO SUBMISSIONS RETURNED</div>
+        <div class="xs faint" style="margin-top:6px">The read succeeded but returned no items.</div>
+      </div>
+      <div class="card quiet" style="text-align:center;padding:22px 14px;margin-top:10px;border-color:rgba(251,113,133,.3)">
+        <div class="mono" style="font-size:11px;color:var(--danger)">DATA UNAVAILABLE · marketplace_read_failed</div>
+        <div class="xs faint" style="margin-top:6px">No candidate or sleeve values are inferred.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  var titles={home:'Home · Command Center',capital:'Capital · Capital Operations',opps:'Opportunities · Arbitrage Discovery',omar:'OMAR · Intelligence & Learning',risk:'Risk · Defensive Control Center',activity:'Activity · Audit & Settlement'};
+  function go(s,btn){
+    document.querySelectorAll('.screen').forEach(function(el){el.classList.remove('active');});
+    var t=document.getElementById('s-'+s); if(t) t.classList.add('active');
+    document.querySelectorAll('#tabbar button').forEach(function(b){b.classList.remove('active');});
+    if(btn) btn.classList.add('active');
+    var ttl=document.getElementById('scrTitle'); if(ttl) ttl.textContent=titles[s]||s;
+    var m=document.getElementById('main'); if(m) m.scrollTop=0;
+  }
+  function openPanel(id){
+    var p=document.getElementById('p-'+id); if(p){p.classList.add('open'); p.querySelector('.pbody').scrollTop=0;}
+  }
+  function closePanel(){
+    document.querySelectorAll('.panel').forEach(function(p){p.classList.remove('open');});
+  }
+  function toggleRM(){
+    document.body.classList.toggle('rm');
+    var b=document.getElementById('rmBtn');
+    if(b){ b.classList.toggle('on',document.body.classList.contains('rm')); }
+  }
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') closePanel(); });
+</script>
+</body>
+</html>
