@@ -71,8 +71,8 @@ Status meanings:
 |---|---|---|---|---|
 | `/api/multichain/chains` | GET `/api/multichain/chains` | `fetchChains()` | Setup/chain selector through StoreProvider | Integrated |
 | `/api/multichain/select` | POST `/api/multichain/select` | `selectChain()`, guarded chain selection | Setup/chain selector | Guarded command |
-| `/api/multichain/state` | GET `/api/multichain/state` | `multichainState()` | No current screen consumer | Adapter only |
-| `/api/multichain/summary` | GET `/api/multichain/summary` | `multichainSummary()` | No current screen consumer | Adapter only |
+| `/api/multichain/state` | GET `/api/multichain/state` | `getMultichainState()` typed adapter over `multichainState()` | Setup · on-demand per-chain snapshot inspection | Integrated read; full snapshots are deliberately not fetched on every focus |
+| `/api/multichain/summary` | GET `/api/multichain/summary` | `getMultichainSummary()` validates the canonical multichain summary contract | Setup · one-shot summary on screen focus with manual refresh | Integrated read-only summary |
 | `/api/withdraw/config` | GET `/api/withdraw/config` | `withdrawConfig()` | Off-Ramp | Integrated |
 | `/api/withdraw/prepare` | POST `/api/withdraw/prepare` | `withdrawPrepare()` | Off-Ramp | Guarded command |
 | `/api/withdraw/execute` | POST `/api/withdraw/execute` | `withdrawExecute()` | Off-Ramp | Guarded command |
@@ -93,16 +93,15 @@ Status meanings:
 | `/api/meta/candidates` | GET `/api/meta/candidates` | `metaCandidates()` | Sandbox Lab | Integrated |
 | `/api/meta/apply` | POST `/api/meta/apply` | `metaApply()` | Sandbox Lab | Guarded command |
 | `/api/stress/evaluate` | POST `/api/stress/evaluate` | `stressEvaluate()` | Defensive Layer/Risk | Integrated evaluation |
-| `/api/rft/episodes/sample` | GET `/api/rft/episodes/sample` | `sampleRftEpisodes()` | No current screen consumer | Adapter only |
+| `/api/rft/episodes/sample` | GET `/api/rft/episodes/sample` | `getRftEpisodeSample()` validates episode/decision/opportunity identity and bounds limit | Governance Rules · RFT Replay Inspector on focus | Integrated read-only sample |
 | `/api/rft/episodes/export` | POST `/api/rft/episodes/export` | `exportRftEpisodes()` | Governance Rules export | Integrated export |
-| `/api/rft/replay/bundle/{event_id}` | GET `/api/rft/replay/bundle/{event_id}` | `replayBundle()` | No current screen consumer | Adapter only |
-| `/api/rft/replay/verify` | POST `/api/rft/replay/verify` | `verifyReplay()` | No current screen consumer | Adapter only |
+| `/api/rft/replay/bundle/{event_id}` | GET `/api/rft/replay/bundle/{event_id}` | `getRftReplayBundle()` URL-encodes and validates exact event identity | Governance Rules · on-demand episode inspection | Integrated on-demand read |
+| `/api/rft/replay/verify` | POST `/api/rft/replay/verify` | `verifyRftReplayBundle()` posts the retrieved bundle and preserves failed hash/identity evidence | Governance Rules · explicit Verify Replay action | Integrated read-only verification; POST does not mutate strategy state |
 
 ## Explicit gaps and next implementation gates
 
-1. **RFT/research and multichain detail:** add a read-only research/replay surface for sample, bundle, and verify; expose multichain state/summary without changing chain authority.
-2. **Reliability/KDS and launch family detail:** connect the existing typed read adapters to Risk/Launch screens; no client-side policy or recovery authority.
-3. **Capital explanation and receipt terminal:** connect the existing capital explanation read model and expand Activity with backend receipt fields, transaction hash, block/gas data when the backend actually supplies them, and settlement/learning distinctions.
+1. **Reliability/KDS and launch family detail:** connect the existing typed read adapters to Risk/Launch screens; no client-side policy or recovery authority.
+2. **Capital explanation and receipt terminal:** consolidate the existing raw `apiGet` explanation fallback onto the typed adapter and expand Activity with backend receipt fields, transaction hash, block/gas data when the backend actually supplies them, and settlement/learning distinctions.
 4. **WalletConnect:** native signing remains deliberately unavailable. It is not a missing HTTP endpoint and must not be replaced with a client-side signer or arbitrary transaction builder. SDK licensing and native device validation are separate gates.
 5. **Backend URL hardening:** the existing Setup URL is wired into the shared API/provider layer; URL validation, centralized request timeouts, and real-VPS verification remain separate production-hardening work.
 
