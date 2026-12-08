@@ -4,6 +4,7 @@ import { useTheme } from "../../utils/useTheme";
 import { useCommandCenter } from "../../commandCenter/useCommandCenter";
 import type { ControlMode, ControlPatch } from "../../commandCenter/types";
 import { SystemStateBadge } from "./SystemStateBadge";
+import { commandCenterVicXAutoTradingStatus } from "../../utils/command";
 
 function formatMode(mode: ControlMode | undefined): string {
   if (mode === "auto") return "Auto";
@@ -28,8 +29,16 @@ export function ControlCenterSheet() {
   const [status, setStatus] = useState("");
 
   const mode = useMemo<ControlMode>(() => {
-    return (snap?.controlMode ?? snap?.governance.controlMode ?? (snap?.governance.paused ? "view_only" : "assist")) as ControlMode;
+    return (snap?.controlMode ?? snap?.governance.controlMode ?? "view_only") as ControlMode;
   }, [snap]);
+  const vicXStatus = useMemo(() => commandCenterVicXAutoTradingStatus(snap), [snap]);
+  const vicXStatusColor = vicXStatus.tone === "danger"
+    ? theme.colors.danger
+    : vicXStatus.tone === "warning"
+      ? theme.colors.warn
+      : vicXStatus.tone === "success"
+        ? theme.colors.cyan
+        : theme.colors.textMuted;
 
   async function applyQuick(patch: ControlPatch, reason: string) {
     setStatus("Applying…");
@@ -47,17 +56,16 @@ export function ControlCenterSheet() {
   }
 
   async function setMode(modeNext: ControlMode) {
+    // The backend normalizes pause posture from controlMode. Keep the request
+    // explicit and let the guard distinguish Assist from Auto.
     const patch: ControlPatch = { controlMode: modeNext };
-    if (modeNext === "view_only") patch.paused = true;
-    if (modeNext === "assist") patch.paused = false;
-    if (modeNext === "auto") patch.paused = false;
     await applyQuick(patch, `Control Center mode → ${modeNext}`);
   }
 
   const quickToggles = [
     {
-      label: mode === "auto" ? "Auto Mode ON" : "Auto Mode OFF",
-      body: "Master autonomy switch.",
+      label: mode === "auto" ? "VicX Auto Requested" : "VicX Auto Not Requested",
+      body: "Requested backend posture; runtime state and admission gate are shown separately.",
       active: mode === "auto",
       onPress: () => void setMode(mode === "auto" ? "assist" : "auto"),
     },
@@ -134,7 +142,7 @@ export function ControlCenterSheet() {
 
               <View style={{ marginTop: theme.spacing.md, flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
                 <View style={{ flexGrow: 1, minWidth: 120, padding: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border }}>
-                  <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>Mode</Text>
+                  <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>Requested Mode</Text>
                   <Text style={{ color: theme.colors.text, marginTop: 6, fontWeight: "900" }}>{formatMode(mode)}</Text>
                 </View>
                 <View style={{ flexGrow: 1, minWidth: 120, padding: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border }}>
@@ -149,6 +157,12 @@ export function ControlCenterSheet() {
                   <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>Drawdown</Text>
                   <Text style={{ color: theme.colors.text, marginTop: 6, fontWeight: "900" }}>{snap ? `${snap.portfolio.drawdownPct.toFixed(2)}%` : "—"}</Text>
                 </View>
+              </View>
+
+              <View style={{ marginTop: theme.spacing.md, padding: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: vicXStatusColor }}>
+                <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>VicX · Backend Runtime Truth</Text>
+                <Text accessibilityRole="header" style={{ color: vicXStatusColor, marginTop: 6, fontWeight: "900" }}>{vicXStatus.label}</Text>
+                <Text style={{ color: theme.colors.textMuted, marginTop: 4, ...theme.typography.body }}>{vicXStatus.detail}</Text>
               </View>
 
               <View style={{ marginTop: theme.spacing.md, padding: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border }}>
@@ -171,7 +185,7 @@ export function ControlCenterSheet() {
                     alignItems: "center",
                   }}
                 >
-                  <Text style={{ color: theme.colors.bg0, fontWeight: "900" }}>Start AI</Text>
+                  <Text style={{ color: theme.colors.bg0, fontWeight: "900" }}>Request Auto Mode</Text>
                 </Pressable>
                 <Pressable
                   onPress={() => void setMode("view_only")}
@@ -185,7 +199,7 @@ export function ControlCenterSheet() {
                     alignItems: "center",
                   }}
                 >
-                  <Text style={{ color: theme.colors.danger, fontWeight: "900" }}>Stop AI</Text>
+                  <Text style={{ color: theme.colors.danger, fontWeight: "900" }}>Set View Only</Text>
                 </Pressable>
               </View>
 
