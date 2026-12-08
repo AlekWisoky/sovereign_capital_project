@@ -633,7 +633,7 @@ export function SetupScreen() {
         </View>
 
         <View style={{ marginTop: theme.spacing.md }}>
-          <FieldLabel title="Gas mode" />
+          <FieldLabel title="Backend gas preset" subtitle={"Current backend value: " + (backendGasMode ?? "not checked") + " · Save Setup writes and verifies this setting."} />
           <SegmentedTabs options={GAS} value={gasMode} onChange={setGasMode} />
         </View>
 
