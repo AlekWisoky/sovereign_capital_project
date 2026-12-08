@@ -125,8 +125,8 @@ export function SetupScreen() {
   const [presetList, setPresetList] = useState<string[]>([]);
   const [chain, setChainLocal] = useState(state.activeChain ?? state.chain ?? 'ethereum');
   const [preset, setPresetLocal] = useState(state.preset || 'default');
-  const [autoTrading, setAutoTrading] = useState(state.autoTrading);
   const [gasMode, setGasMode] = useState<typeof GAS[number]>(state.gasMode);
+  const [backendGasMode, setBackendGasMode] = useState<string | null>(null);
   const [sendMode, setSendMode] = useState<typeof SEND[number]>(state.sendMode);
   const [autoReinvestEnabled, setAutoReinvestEnabled] = useState(state.autoReinvestEnabled);
   const [reinvestRate, setReinvestRate] = useState(String(state.reinvestRate));
