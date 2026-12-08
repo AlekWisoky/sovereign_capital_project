@@ -32,10 +32,6 @@ function sanitizeUrl(value: string): string {
   return value.trim().replace(/\/$/, '');
 }
 
-function boolLabel(value: boolean, enabled: string, disabled: string): string {
-  return value ? enabled : disabled;
-}
-
 function parseList(text: string): string[] {
   return text.split(/\n|,/).map((x) => x.trim()).filter(Boolean);
 }
