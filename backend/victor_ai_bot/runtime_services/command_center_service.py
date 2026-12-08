@@ -310,5 +310,12 @@ class CommandCenterService:
             return CommandCenterResult(ok=False, payload=result, error=error)
         controls = getattr(cc, "controls", None)
         if "paused" in built.patch:
-            runtime.set_settings(auto_trading=not bool(getattr(controls, "paused", False)))
+            # Assist resumes scanning but must never enable autonomous trading.
+            # Auto is the only mode that may set the runtime auto_trading flag,
+            # and an operator pause always wins over the requested mode.
+            auto_trading_enabled = (
+                str(getattr(controls, "control_mode", "") or "").strip().lower() == "auto"
+                and not bool(getattr(controls, "paused", False))
+            )
+            runtime.set_settings(auto_trading=auto_trading_enabled)
         return CommandCenterResult(ok=True, payload=result)
