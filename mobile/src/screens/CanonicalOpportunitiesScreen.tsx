@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTheme } from '../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../utils/layout';
@@ -74,30 +74,46 @@ export function CanonicalOpportunitiesScreen() {
   }
 
   return (
-    <ScrollView style={pageShellStyle(theme)} contentContainerStyle={pageContentContainerStyle(theme, 40)}>
-      <OperatorScreenHeader title="Opportunities" subtitle="Market opportunity → canonical decision → admission. Read-only canonical projection." sourceTag="CANONICAL READ MODEL" freshness={feed.freshness} loading={feed.loading} error={feed.error} countLabel={opportunities.length + " opportunities returned"} />
-      <View style={{ height: theme.spacing.md }} />
-
-      <SurfaceCard glow="none">
-        <SectionHeading title="Alpha marketplace" detail="PREVIEW · READ ONLY" />
-        <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>{marketplaceStatus}</Text>
-        {marketplaceItems.slice(0, 5).map((item, index) => (
-          <View key={String(item.strategyId ?? item.submissionId ?? index)} style={{ marginTop: 10, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
-            <Text style={{ color: theme.colors.text, fontWeight: '900' }}>{String(item.title ?? item.strategyId ?? 'Strategy candidate')}</Text>
-            <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{String(item.family ?? 'unknown family')} · {String(item.stage ?? 'sandbox')} · {String(item.governanceStatus ?? 'pending')}</Text>
-            <Text style={{ color: theme.colors.textFaint, marginTop: 3 }}>Strategy {String(item.strategyId ?? '—')} · capital {String(item.capitalSleeveStatus ?? 'unfunded')}</Text>
-          </View>
-        ))}
-      </SurfaceCard>
-
-      <View style={{ height: theme.spacing.md }} />
-      {opportunities.length === 0 ? (
+    <FlatList
+      style={pageShellStyle(theme)}
+      contentContainerStyle={pageContentContainerStyle(theme, 40)}
+      data={opportunities}
+      keyExtractor={(opp, index) => String(opp.id ?? opp.routeId ?? index)}
+      initialNumToRender={8}
+      maxToRenderPerBatch={8}
+      windowSize={7}
+      removeClippedSubviews
+      refreshing={feed.loading}
+      onRefresh={() => void cc.refresh()}
+      ListHeaderComponent={
+        <>
+          <OperatorScreenHeader title="Opportunities" subtitle="Market opportunity → canonical decision → admission. Backend-owned read model; refresh is polling, not execution authority." sourceTag="CANONICAL READ MODEL" freshness={feed.freshness} loading={feed.loading} error={feed.error} countLabel={opportunities.length + " opportunities returned"} />
+          <View style={{ height: theme.spacing.md }} />
+          <SurfaceCard glow="none">
+            <SectionHeading title="Alpha marketplace" detail="PREVIEW · READ ONLY" />
+            <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>{marketplaceStatus}</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 6 }}>Auto trading does not execute marketplace submissions directly. Only strategies advanced through the backend canonical promotion lifecycle and independently admitted by backend policy can enter execution.</Text>
+            {marketplaceItems.slice(0, 5).map((item, index) => (
+              <View key={String(item.strategyId ?? item.submissionId ?? index)} style={{ marginTop: 10, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
+                <Text style={{ color: theme.colors.text, fontWeight: '900' }}>{String(item.title ?? item.strategyId ?? 'Strategy candidate')}</Text>
+                <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{String(item.family ?? 'unknown family')} · {String(item.stage ?? 'sandbox')} · {String(item.governanceStatus ?? 'pending')}</Text>
+                <Text style={{ color: theme.colors.textFaint, marginTop: 3 }}>Strategy {String(item.strategyId ?? '—')} · capital {String(item.capitalSleeveStatus ?? 'unfunded')}</Text>
+              </View>
+            ))}
+          </SurfaceCard>
+          <View style={{ height: theme.spacing.md }} />
+          <SectionHeading title="Virtualized opportunity feed" detail="CANONICAL SNAPSHOT · NOT A BUNDLE/RELAY EVENT STREAM" />
+          <Text style={{ color: theme.colors.textFaint, marginTop: 5, marginBottom: 10 }}>Rows use backend-supplied opportunity, route, simulation and admission evidence. Per-event dispatch time, builder bids, bundle hashes, raw transaction traces and outbid outcomes are not exposed by this read contract and are not fabricated.</Text>
+        </>
+      }
+      ListEmptyComponent={
         <SurfaceCard glow="none">
           <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>No current opportunities</Text>
           <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>The backend may be unavailable, the spread surface may be empty, or all candidates may currently be blocked. An empty result is not proof that discovery is healthy.</Text>
         </SurfaceCard>
-      ) : opportunities.map((opp, index) => (
-        <View key={opp.id ?? opp.routeId ?? String(index)} style={{ marginBottom: theme.spacing.md }}>
+      }
+      renderItem={({ item: opp, index }) => (
+        <View style={{ marginBottom: theme.spacing.md }}>
           <SurfaceCard glow="none">
             <Text style={{ color: theme.colors.text, fontWeight: '900', fontSize: 17 }}>{opp.title ?? opp.family ?? 'Opportunity'}</Text>
             <Text style={{ color: theme.colors.textFaint, marginTop: 4 }}>{opp.strategyFamily ?? opp.family ?? 'unknown family'} · {opp.id ?? 'opportunity identity unavailable'}</Text>
@@ -131,7 +147,7 @@ export function CanonicalOpportunitiesScreen() {
                 <Text style={{ color: theme.colors.textFaint, marginTop: 3, ...theme.typography.mono }}>{opp.decisionId}</Text>
               </TouchableOpacity>
             ) : <Text style={{ color: theme.colors.textFaint, marginTop: 12 }}>Canonical decision identity not supplied for this opportunity.</Text>}
-          
+
             {opp.id ? (
               <TouchableOpacity
                 onPress={() => void loadInlExplanation(String(opp.id))}
@@ -151,8 +167,8 @@ export function CanonicalOpportunitiesScreen() {
             {inlExplanation && inlExplanation.opportunity_id === opp.id ? <InlExplanationPanel explanation={inlExplanation} theme={theme} /> : null}
           </SurfaceCard>
         </View>
-      ))}
-    </ScrollView>
+      )}
+    />
   );
 }
 
