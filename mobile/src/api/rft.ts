@@ -66,11 +66,17 @@ function optionalString(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
-function requireEpisodeContext(value: unknown): Record<string, unknown> {
+function requireEpisode(value: unknown): {
+  context: Record<string, unknown>;
+  reference: JsonObject;
+} {
   if (!isRecord(value) || !isRecord(value.context)) {
     throw new Error("rft_episode_contract_invalid");
   }
-  return value.context;
+  return {
+    context: value.context,
+    reference: isRecord(value.reference) ? value.reference as JsonObject : {},
+  };
 }
 
 function parseEpisodeLocation(context: Record<string, unknown>): {
@@ -84,10 +90,7 @@ function parseEpisodeLocation(context: Record<string, unknown>): {
 }
 
 function parseEpisode(value: unknown): RftEpisode {
-  const context = requireEpisodeContext(value);
-  const reference = isRecord(value && isRecord(value) ? value.reference : undefined)
-    ? (value as Record<string, unknown>).reference as JsonObject
-    : {};
+  const { context, reference } = requireEpisode(value);
   return {
     context: {
       episode_id: requiredString(context.episode_id, "rft_episode_id_missing"),
