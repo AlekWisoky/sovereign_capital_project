@@ -150,3 +150,18 @@ def test_emergency_pause_disables_runtime_auto_trading_without_erasing_requested
     assert rt._cc.controls.control_mode == "auto"
     assert rt._cc.controls.paused is True
     assert rt.calls == [{"auto_trading": False}]
+
+
+def test_auto_mode_enables_runtime_auto_trading_only_after_backend_policy_allows(monkeypatch):
+    monkeypatch.setattr(
+        "victor_ai_bot.runtime_services.command_center_service.AuxiliaryStateService.capital_policy",
+        lambda self, runtime: {"commandCenter": {"autoAllowed": True}},
+    )
+    rt = _RT(paused=False, control_mode="assist")
+    result = CommandCenterService().apply_controls(
+        rt, {"patch": {"controlMode": "auto"}, "reason": "operator requested auto"}
+    )
+    assert result.ok is True
+    assert rt._cc.controls.control_mode == "auto"
+    assert rt._cc.controls.paused is False
+    assert rt.calls == [{"auto_trading": True}]
