@@ -627,9 +627,9 @@ export function SetupScreen() {
         <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Execution Profile</Text>
         <Text style={{ color: theme.colors.textMuted, marginTop: 6, ...theme.typography.body }}>Gas preset changes are sent through the guarded backend settings route and read back before synchronization is reported. Auto execution authority is controlled separately by the Command Center and backend admission policy.</Text>
 
-        <View style={{ marginTop: theme.spacing.md }}>
-          <FieldLabel title="Trading posture" />
-          <ToggleLine title="Auto trading" subtitle={boolLabel(autoTrading, 'Mobile profile favors active autonomy.', 'Mobile profile favors supervised / disabled autonomy.')} value={autoTrading} onValueChange={setAutoTrading} />
+        <View style={{ marginTop: theme.spacing.md, padding: 12, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
+          <FieldLabel title="Autonomous execution authority" />
+          <Text style={{ color: theme.colors.textMuted, ...theme.typography.body }}>Controlled in Home / Command Center from backend-reported state. This setup profile cannot enable Auto trading; backend live-authority and admission gates remain mandatory.</Text>
         </View>
 
         <View style={{ marginTop: theme.spacing.md }}>
