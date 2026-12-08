@@ -346,8 +346,8 @@ test('mounted VicX status panel renders backend gate blockers accessibly', () =>
       mutedColor: '#aab3c2',
       surfaceColor: '#101722',
       borderColor: '#334155',
-      ViewComponent: 'View',
-      TextComponent: 'Text',
+      ViewComponent: 'View' as React.ElementType,
+      TextComponent: 'Text' as React.ElementType,
     }),
   );
   try {
