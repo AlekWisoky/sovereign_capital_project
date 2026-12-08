@@ -625,7 +625,7 @@ export function SetupScreen() {
       <View style={{ height: theme.spacing.lg }} />
       <SurfaceCard glow="none">
         <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Execution Profile</Text>
-        <Text style={{ color: theme.colors.textMuted, marginTop: 6, ...theme.typography.body }}>Set the mobile-side operator profile that mirrors backend trading posture, gas behavior, routing preference, and simulation policy.</Text>
+        <Text style={{ color: theme.colors.textMuted, marginTop: 6, ...theme.typography.body }}>Gas preset changes are sent through the guarded backend settings route and read back before synchronization is reported. Auto execution authority is controlled separately by the Command Center and backend admission policy.</Text>
 
         <View style={{ marginTop: theme.spacing.md }}>
           <FieldLabel title="Trading posture" />
