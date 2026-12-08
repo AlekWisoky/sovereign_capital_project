@@ -168,6 +168,8 @@ export function ControlCenterSheet() {
                 mutedColor={theme.colors.textMuted}
                 surfaceColor={theme.colors.surface1}
                 borderColor={theme.colors.border}
+                ViewComponent={View}
+                TextComponent={Text}
               />
 
               <View style={{ marginTop: theme.spacing.md, padding: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border }}>
