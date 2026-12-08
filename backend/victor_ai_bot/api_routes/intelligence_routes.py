@@ -12,6 +12,7 @@ from ..caq_kds.xai import engine as xai_engine
 from ..jsonsafe import json_safe
 from ..pathing import canonical_data_dir
 from ..runtime import MultiRuntimeBundle, RuntimeBundle
+from ..runtime_services.canonical_settlement_interface import canonical_settled_outcome
 from ._route_helpers import attach_summary_contract
 
 router = APIRouter(tags=["intelligence"])
@@ -59,13 +60,81 @@ def xai_latest(limit: int = 50, rt: RuntimeBundle = Depends(RuntimeBundle.dep)):
     )
 
 
+def _canonical_settlement_projection(runtime: RuntimeBundle, decision_id: str) -> Dict[str, Any] | None:
+    """Expose an allow-listed exact-decision settlement projection on the existing XAI detail read."""
+    try:
+        outcome = canonical_settled_outcome(runtime, decision_id=str(decision_id))
+    except _SAFE_RUNTIME_EXCEPTIONS:
+        return None
+    if not isinstance(outcome, dict):
+        return None
+
+    metadata = outcome.get("metadata") if isinstance(outcome.get("metadata"), dict) else {}
+    allowed_metadata_keys = (
+        "governance_allowed",
+        "governanceAllowed",
+        "admission_allowed",
+        "admissionAllowed",
+        "admission_reason_codes",
+        "admissionReasonCodes",
+        "learning_recorded",
+        "learningRecorded",
+        "expectation_error",
+        "expectationError",
+    )
+    metadata_projection = {
+        key: metadata[key]
+        for key in allowed_metadata_keys
+        if key in metadata
+    }
+    projection_keys = (
+        "status",
+        "source",
+        "decision_id",
+        "correlation_id",
+        "execution_id",
+        "outcome_id",
+        "sizing_id",
+        "opportunity_id",
+        "route_id",
+        "action",
+        "strategy_id",
+        "strategy_family",
+        "receipt_id",
+        "tx_hash",
+        "ok",
+        "expected_net_usd",
+        "realized_net_usd",
+        "gas_cost_usd",
+        "gas_cost_wei",
+        "slippage_bps",
+        "latency_ms",
+        "borrow_cost_usd",
+        "truth_verified",
+        "settlement_verified",
+        "canonical_lineage",
+    )
+    projection = {key: outcome[key] for key in projection_keys if key in outcome}
+    ledger_transaction = outcome.get("ledger_transaction") if isinstance(outcome.get("ledger_transaction"), dict) else {}
+    if ledger_transaction.get("ts_ms") is not None:
+        projection["settled_ts_ms"] = ledger_transaction["ts_ms"]
+    projection["metadata"] = metadata_projection
+    return projection
+
+
 @router.get("/api/xai/decision/{decision_id}")
 def xai_get(decision_id: str, rt: RuntimeBundle = Depends(RuntimeBundle.dep)):
     eng = xai_engine(data_dir=_data_dir(), chain=str(rt.cfg.chain.name))
     item = eng.audit.get(str(decision_id))
+    canonical_settlement = _canonical_settlement_projection(rt, str(decision_id))
     return json_safe(
         attach_summary_contract(
-            {"ok": bool(item is not None), "item": item, "storage": _xai_storage_state(eng)},
+            {
+                "ok": bool(item is not None),
+                "item": item,
+                "canonical_settlement": canonical_settlement,
+                "storage": _xai_storage_state(eng),
+            },
             family="xai_decision",
             read_model="xai_decision_projection_v1",
             runtime=rt,

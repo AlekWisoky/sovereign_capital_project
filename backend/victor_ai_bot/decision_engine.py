@@ -44,6 +44,28 @@ def _int(x: Any) -> int:
     except (OverflowError, ValueError):
         return 0
 
+def _canonical_decision_id_from_extra(extra: Dict[str, Any]) -> str:
+    lineage = extra.get("canonical_lineage")
+    lineage = lineage if isinstance(lineage, dict) else {}
+    pending_context = extra.get("pending_context")
+    pending_context = pending_context if isinstance(pending_context, dict) else {}
+    execution_lineage = pending_context.get("execution_lineage")
+    execution_lineage = execution_lineage if isinstance(execution_lineage, dict) else {}
+    brain = extra.get("brain")
+    brain = brain if isinstance(brain, dict) else {}
+    candidates = (
+        extra.get("canonical_decision_id"),
+        extra.get("decision_id"),
+        lineage.get("decision_id"),
+        execution_lineage.get("decision_id"),
+        brain.get("canonical_decision_id"),
+    )
+    for candidate in candidates:
+        decision_id = str(candidate or "").strip()
+        if decision_id:
+            return decision_id
+    return ""
+
 
 def _exec_ready(o: Any) -> bool:
     """Whether an opportunity is *execution-ready* (deployment/signing).
@@ -664,6 +686,7 @@ class DecisionEngine:
             brain = extra.get("brain") if isinstance(extra.get("brain"), dict) else {}
             aqe_dbg = extra.get("aqe_debug") if isinstance(extra.get("aqe_debug"), dict) else {}
             mode = str(extra.get("mode") or "auto")
+            canonical_decision_id = _canonical_decision_id_from_extra(extra)
             opp_id = str(extra.get("opportunity_id") or "")
             strategy = str(extra.get("strategy") or "")
             outcome = {
@@ -676,6 +699,7 @@ class DecisionEngine:
                 kind="trade",
                 mode=mode,
                 ok=bool(ok),
+                decision_id=canonical_decision_id,
                 tx_hash=str(tx_hash or ""),
                 route_id=str(route_id or ""),
                 opportunity_id=opp_id,

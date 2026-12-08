@@ -1386,6 +1386,18 @@ class ReceiptService:
         resolved_expected_after = self._contract_expected_after_wei(
             pending, int(expected_after or 0)
         )
+        pending_context = self._safe_dict(pending.get("pending_context"))
+        execution_lineage = self._safe_dict(pending_context.get("execution_lineage"))
+        canonical_lineage = self._safe_dict(pending.get("canonical_lineage"))
+        brain = self._safe_dict(pending.get("brain"))
+        canonical_decision_id = str(
+            pending.get("canonical_decision_id")
+            or pending.get("decision_id")
+            or canonical_lineage.get("decision_id")
+            or execution_lineage.get("decision_id")
+            or brain.get("canonical_decision_id")
+            or ""
+        )
         try:
             decision.on_trade_result(
                 route_id=route_id,
@@ -1401,6 +1413,7 @@ class ReceiptService:
                     "latency_ms": int(latency_ms),
                     "submit_to_receipt_ms": int(submit_to_receipt_ms),
                     "aqe_action": aqe_action,
+                    "canonical_decision_id": canonical_decision_id,
                     "opportunity_id": str(pending.get("opportunity_id") or ""),
                     "brain": (
                         dict(pending.get("brain") or {})

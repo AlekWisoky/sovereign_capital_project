@@ -47,7 +47,7 @@ export type EngineStateResponse = CanonicalProjection<{
 
 export type LaunchFamilyDetailResponse = CanonicalProjection<JsonObject>;
 export type XaiLatestResponse = CanonicalProjection<{ ok?: boolean; items?: JsonObject[]; storage?: JsonObject }>;
-export type XaiDecisionResponse = CanonicalProjection<{ ok?: boolean; item?: JsonObject | null; storage?: JsonObject }>;
+export type XaiDecisionResponse = CanonicalProjection<{ ok?: boolean; item?: JsonObject | null; canonical_settlement?: JsonObject | null; storage?: JsonObject }>;
 export type ReliabilityStateResponse = CanonicalProjection<{ ok?: boolean; state?: JsonObject }>;
 export type KdsStateResponse = CanonicalProjection<{ ok?: boolean; state?: JsonObject }>;
 export type RiskLiveStateResponse = CanonicalProjection<JsonObject>;
