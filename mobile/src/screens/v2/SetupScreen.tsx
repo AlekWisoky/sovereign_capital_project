@@ -336,7 +336,18 @@ export function SetupScreen() {
       const info = await deployInfo(safeBaseUrl, isOperator ? adminKey.trim() : undefined);
       const mode = Boolean((info as Record<string, unknown>)?.public_mode) ? 'public_mode' : 'private_mode';
       setBackendReachable(true);
-      setStatus(`Connected · health=${String((h as any)?.ok ?? true)} · ${mode}`);
+      let observedGasMode: string | null = null;
+      try {
+        const gas = await gasPresets(safeBaseUrl, isOperator ? adminKey.trim() : undefined);
+        const value = String((gas as Record<string, unknown>)?.current_mode ?? '').trim().toLowerCase();
+        if ((GAS as readonly string[]).includes(value)) {
+          observedGasMode = value;
+          setBackendGasMode(value);
+        }
+      } catch {
+        setBackendGasMode(null);
+      }
+      setStatus('Connected · health=' + String((h as any)?.ok ?? true) + ' · ' + mode + ' · backend gas=' + (observedGasMode ?? 'unavailable'));
     } catch (e: unknown) {
       setBackendReachable(false);
       setStatus(e instanceof Error ? `Failed · ${e.message}` : `Failed · ${String(e)}`);
