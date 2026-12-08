@@ -20,6 +20,7 @@
 | `offramp-status.test.ts` | Off-ramp status projection | No native wallet signer |
 | `projection-compatibility.test.ts` | Canonical/legacy projection compatibility | No full screen rendering |
 | `reconciliation.test.ts` | Authoritative-vs-advisory ordering, stale freshness, WebSocket advisory behavior, prepared-wallet transaction validation, chain/sender/hash checks, WalletConnect unavailable state | No actual native wallet session or device signing |
+| `rft-multichain.test.ts` | Multichain summary contract and active-chain checks, state map validation, bounded RFT sample, episode/replay identity, replay-bundle path encoding, and verification mismatch evidence | Adapter behavior; not mounted Setup/Governance screen interactions |
 | `route-lifecycle.test.ts` | Route topology/continuity, exact lifecycle identity, settlement gating, canonical projection behavior | Pure adapter/domain behavior; not UI tap-through |
 | `wealth-goal-summary.test.ts` | Wealth-goal projection | Pure functions only |
 | `ws-summary.test.ts` | Shared realtime summary behavior and subscription cleanup | No live VPS/WebSocket fault-injection run |
@@ -40,9 +41,10 @@ These validate TypeScript, test behavior, JavaScript bundling, and prebuild conf
 
 1. **Mounted screen tests:** Home, Opportunities, Capital, OMAR, Risk, Activity, Setup, Off-Ramp, Launch, and Governance need component-level interaction tests. The current source-text assertions are not a substitute.
 2. **Backend URL workflow:** enter/save URL → test health/deploy identity → switch backend origin → clear old provider/reconciliation state → render only new-origin data. Include timeout, 401/403, 404, 5xx, DNS/TLS, offline, and recovery cases.
+3. **Multichain UI:** summary refresh, active-chain consistency, unavailable per-chain summaries, on-demand full snapshot inspection, and backend-origin isolation.
 3. **Route UI:** tap two-leg, three-leg, and triangular routes; verify leg order, missing-field states, no fabricated values, and navigation to exact decision detail.
 4. **Lifecycle UI:** open a decision, preserve decision/execution/receipt/outcome/sizing/opportunity/route/strategy IDs, show pending vs submitted vs included vs settled, and prove unverified settlement never renders as realized economics.
-5. **INL UI:** focus refresh, same-origin last-known-good retention, backend-origin isolation, on-demand explanation loading, error and not-found states, and no execution affordance.
+5. **INL and RFT UI:** focus refresh, same-origin last-known-good retention, backend-origin isolation, on-demand explanation/replay loading, integrity mismatch states, and no execution affordance.
 6. **Realtime lifecycle:** app background/foreground, WebSocket disconnect/reconnect, provider unmount, stale authoritative polling, duplicate and out-of-order observations.
 7. **Guarded commands:** operator role, unlocked state, admin key, backend reachability, backend capability, explicit confirmation, denial/error, and canonical refresh after command.
 8. **Off-Ramp:** backend-prepared payload only, sender mismatch, chain mismatch, user rejection, invalid hash, reconciliation, and canonical settlement.
