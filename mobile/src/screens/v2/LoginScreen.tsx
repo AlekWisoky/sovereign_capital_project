@@ -92,7 +92,7 @@ export function LoginScreen() {
             value={state.biometricsEnabled}
             onValueChange={(v) => {
               set({ biometricsEnabled: v });
-              setStatus(v ? "Biometric lock enabled. Existing key will be re-saved with authentication the next time you unlock/save." : "Biometric lock disabled.");
+              setStatus(v ? "Biometric lock enabled. Save Setup again after unlocking to apply the selected secure-storage policy." : "Biometric lock disabled. Save Setup again after unlocking to update secure-storage policy.");
             }}
             thumbColor={state.biometricsEnabled ? theme.colors.cyan : theme.colors.border}
           />

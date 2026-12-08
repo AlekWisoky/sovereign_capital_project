@@ -4,7 +4,8 @@ import { fetchChains } from '../api/client';
 import { guardedSelectChain } from '../api/guardedMutations';
 import { guardMutation, type MutationGuardContext } from '../api/mutationGuard';
 import { ENV } from '../config/env';
-import { deleteSecureString, getSecureString, setSecureString } from '../utils/secureStore';
+import { getSecureString } from '../utils/secureStore';
+import { sanitizePersistedSettings } from './settingsPersistence';
 import type { ThemeName } from '../utils/theme';
 
 export type Role = 'operator' | 'read_only';
@@ -91,6 +92,19 @@ function reducer(state: AppSettings, action: Action): AppSettings {
   return state;
 }
 
+function parsePrivateRpcUrls(raw: string | null): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((value): value is string => typeof value === 'string' && Boolean(value.trim()))
+      .slice(0, 8);
+  } catch {
+    return [];
+  }
+}
+
 type MultiChainInfo = { ok: boolean; active: string; chains: string[]; last_refresh_ms: number };
 
 export type SessionState = {
@@ -131,13 +145,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setSessionState((s) => ({ ...s, locked: false }));
       return true;
     }
-    const key = await getSecureString(
-      'victor.adminKey',
-      state.biometricsEnabled
-        ? { requireAuthentication: true, authenticationPrompt: 'Unlock x∆v operator key' }
-        : undefined,
-    );
-    if (!key) return false;
+    let key: string | null = null;
+    try {
+      key = await getSecureString(
+        'victor.adminKey',
+        state.biometricsEnabled
+          ? { requireAuthentication: true, authenticationPrompt: 'Unlock x∆v operator key' }
+          : undefined,
+      );
+    } catch {
+      // A cancelled biometric prompt or unavailable secure store must fail closed.
+      return false;
+    }
+    if (!key) {
+      dispatch({ type: 'set', patch: { adminKey: '', hasAdminKeySecure: false } });
+      return false;
+    }
     dispatch({ type: 'set', patch: { adminKey: key, hasAdminKeySecure: true } });
     setSessionState((s) => ({ ...s, locked: false, armed: false }));
     return true;
@@ -217,20 +240,46 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         const raw = await AsyncStorage.getItem('victor.settings');
         if (raw) {
-          patch = JSON.parse(raw) as Partial<AppSettings>;
+          patch = sanitizePersistedSettings(JSON.parse(raw)) as Partial<AppSettings>;
           dispatch({ type: 'set', patch });
+          try {
+            await AsyncStorage.setItem('victor.settings', JSON.stringify(patch));
+          } catch {
+            // In-memory state is already sanitized; the normal persistence effect retries.
+          }
         }
       } catch {}
-      const boot = { ...DEFAULTS, ...patch };
+      let privateRpcUrls: string[] = [];
+      try {
+        privateRpcUrls = parsePrivateRpcUrls(await getSecureString('victor.premiumRpcPrivateUrls'));
+      } catch {
+        privateRpcUrls = [];
+      }
+      patch = { ...patch, premiumRpcPrivateUrls: privateRpcUrls };
+      dispatch({ type: 'set', patch: { premiumRpcPrivateUrls: privateRpcUrls } });
+      const boot = { ...DEFAULTS, ...patch, adminKey: '' };
       if (boot.role === 'operator') {
         if (boot.biometricsEnabled) {
-          dispatch({ type: 'set', patch: { adminKey: '', hasAdminKeySecure: !!boot.hasAdminKeySecure } });
+          let hasSecureKeyMarker = false;
+          try {
+            hasSecureKeyMarker = (await getSecureString('victor.adminKey.present')) === '1';
+          } catch {
+            hasSecureKeyMarker = false;
+          }
+          dispatch({ type: 'set', patch: { adminKey: '', hasAdminKeySecure: hasSecureKeyMarker } });
         } else {
           try {
-            const k = await getSecureString('victor.adminKey');
-            if (k) dispatch({ type: 'set', patch: { adminKey: k, hasAdminKeySecure: true } });
-          } catch {}
+            const key = await getSecureString('victor.adminKey');
+            dispatch({
+              type: 'set',
+              patch: { adminKey: key ?? '', hasAdminKeySecure: Boolean(key) },
+            });
+          } catch {
+            dispatch({ type: 'set', patch: { adminKey: '', hasAdminKeySecure: false } });
+          }
         }
+      } else {
+        dispatch({ type: 'set', patch: { adminKey: '', hasAdminKeySecure: false } });
       }
       try {
         if (boot.activeChain || boot.chain) {
@@ -249,7 +298,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!hydrated) return;
     (async () => {
       try {
-        const persist: AppSettings = { ...state, adminKey: '' };
+        const persist: AppSettings = { ...state, adminKey: '', premiumRpcPrivateUrls: [] };
         await AsyncStorage.setItem('victor.settings', JSON.stringify(persist));
       } catch {}
     })();
