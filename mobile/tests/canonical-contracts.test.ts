@@ -1163,7 +1163,8 @@ test("capital controls and arb surfaces disclose backend synchronization and aut
   assert.match(opportunities, /<FlatList/);
   assert.match(opportunities, /initialNumToRender=\{8\}/);
   assert.match(opportunities, /NOT A BUNDLE\/RELAY EVENT STREAM/);
-  assert.match(opportunities, /canonical promotion lifecycle/);
+  assert.match(opportunities, /canonical promotion, engine registration/);
+  assert.match(opportunities, /Flash-loan provider/);
   assert.ok(opportunities.indexOf('Expected net · USD') < opportunities.indexOf('Expected gross · USD'));
 
   const marketplace = readFileSync("src/screens/AlphaMarketplaceScreen.tsx", "utf8");
