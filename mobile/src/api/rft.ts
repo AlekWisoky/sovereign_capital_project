@@ -75,6 +75,46 @@ function parseEpisode(value: unknown): RftEpisode {
   };
 }
 
+function requireReplayBundle(value: unknown): Record<string, unknown> {
+  if (!isRecord(value) || value.ok !== true || !isRecord(value.bundle)) {
+    throw new Error("rft_replay_bundle_unavailable");
+  }
+  return value.bundle;
+}
+
+function requireReplayBundleIdentity(bundle: Record<string, unknown>, eventId: string): void {
+  if (bundle.event_id !== eventId) {
+    throw new Error("rft_replay_bundle_identity_mismatch");
+  }
+}
+
+function parseReplayBundleLocation(bundle: Record<string, unknown>): {
+  chain_id: number;
+  block_number: number;
+} {
+  const chainId = Number(bundle.chain_id);
+  const blockNumber = Number(bundle.block_number);
+  if (
+    typeof bundle.event_hash !== "string"
+    || typeof bundle.decision_id !== "string"
+    || typeof bundle.chain !== "string"
+    || !Number.isSafeInteger(chainId)
+    || !Number.isSafeInteger(blockNumber)
+  ) {
+    throw new Error("rft_replay_bundle_contract_invalid");
+  }
+  return { chain_id: chainId, block_number: blockNumber };
+}
+
+function parseReplayBundle(value: unknown, eventId: string): RftReplayBundle {
+  const bundle = requireReplayBundle(value);
+  requireReplayBundleIdentity(bundle, eventId);
+  return {
+    ...bundle,
+    ...parseReplayBundleLocation(bundle),
+  } as RftReplayBundle;
+}
+
 export async function getRftEpisodeSample(
   baseUrl: string,
   limit = 5,
@@ -96,28 +136,7 @@ export async function getRftReplayBundle(
 ): Promise<RftReplayBundle> {
   const identity = requiredString(eventId, "rft_replay_event_id_required");
   const payload = await fetchReplayBundle(baseUrl, identity, adminKey);
-  if (!isRecord(payload) || payload.ok !== true || !isRecord(payload.bundle)) {
-    throw new Error("rft_replay_bundle_unavailable");
-  }
-  if (payload.bundle.event_id !== identity) {
-    throw new Error("rft_replay_bundle_identity_mismatch");
-  }
-  const chainId = Number(payload.bundle.chain_id);
-  const blockNumber = Number(payload.bundle.block_number);
-  if (
-    typeof payload.bundle.event_hash !== "string"
-    || typeof payload.bundle.decision_id !== "string"
-    || typeof payload.bundle.chain !== "string"
-    || !Number.isSafeInteger(chainId)
-    || !Number.isSafeInteger(blockNumber)
-  ) {
-    throw new Error("rft_replay_bundle_contract_invalid");
-  }
-  return {
-    ...payload.bundle,
-    chain_id: chainId,
-    block_number: blockNumber,
-  } as RftReplayBundle;
+  return parseReplayBundle(payload, identity);
 }
 
 export async function verifyRftReplayBundle(
