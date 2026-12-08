@@ -638,7 +638,7 @@ export function SetupScreen() {
         </View>
 
         <View style={{ marginTop: theme.spacing.md }}>
-          <FieldLabel title="Send mode" subtitle="Public, private, or protected RPC preference for human/operator posture." />
+          <FieldLabel title="Send mode" subtitle="Local ticket preference only; backend send overrides remain governed in Command Center." />
           <SegmentedTabs options={SEND} value={sendMode} onChange={setSendMode} />
         </View>
 
