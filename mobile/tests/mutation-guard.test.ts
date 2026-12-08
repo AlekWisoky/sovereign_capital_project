@@ -197,3 +197,10 @@ test('Setup backend synchronization is explicit and keeps live authority disable
   assert.match(source, /if \(!\(await confirmBackendSync\(\)\)\)/);
   assert.match(source, /guardedApplyPreset\(/);
 });
+
+
+test('assist mode is not classified as live-trading activation', () => {
+  assert.equal(mutationKindForSettingsPatch({ controlMode: 'assist' }), 'settings');
+  assert.equal(mutationKindForSettingsPatch({ controlMode: 'auto' }), 'enable_live_trading');
+  assert.equal(mutationKindForSettingsPatch({ paused: false }), 'enable_live_trading');
+});
