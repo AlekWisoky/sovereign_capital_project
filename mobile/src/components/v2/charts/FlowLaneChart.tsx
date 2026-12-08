@@ -21,7 +21,7 @@ export function FlowLaneChart({ title, lanes }: { title?: string; lanes: Lane[] 
                 <Text style={{ color, fontWeight: '900' }}>{lane.value.toFixed(1)}%</Text>
               </View>
               <View style={{ marginTop: 8, height: 10, borderRadius: 999, overflow: 'hidden', backgroundColor: theme.colors.surface2 }}>
-                <View style={{ width: `${(pct * 100).toFixed(1)}%`, height: '100%', backgroundColor: color }} />
+                <View style={{ width: `${(pct * 100).toFixed(1)}%` as `${number}%`, height: '100%', backgroundColor: color }} />
               </View>
               {lane.note ? <Text style={{ color: theme.colors.textFaint, fontSize: 11, marginTop: 6 }}>{lane.note}</Text> : null}
             </View>

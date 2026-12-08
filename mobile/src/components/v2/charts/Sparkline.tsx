@@ -6,11 +6,11 @@ function clamp01(x: number): number {
   return Math.max(0, Math.min(1, x));
 }
 
-export function Sparkline(props: { width: number; height: number; data: readonly number[]; tone?: "neutral" | "good" | "danger" }) {
+export function Sparkline(props: { width: number; height: number; data: readonly number[]; tone?: "neutral" | "good" | "danger" | "warn" }) {
   const theme = useTheme();
   const { width, height, data } = props;
   const tone = props.tone ?? "neutral";
-  const stroke = tone === "good" ? theme.colors.good : tone === "danger" ? theme.colors.danger : theme.colors.cyan;
+  const stroke = tone === "good" ? theme.colors.good : tone === "danger" ? theme.colors.danger : tone === "warn" ? theme.colors.warn : theme.colors.cyan;
 
   const d = useMemo(() => {
     const n = data.length;

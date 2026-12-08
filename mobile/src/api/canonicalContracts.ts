@@ -65,7 +65,7 @@ export type ExecutionQualityResponse = CanonicalProjection<JsonObject>;
 export type ServiceHealthResponse = CanonicalProjection<JsonObject>;
 export type CapitalExplainResponse = CanonicalProjection<JsonObject>;
 export type WealthGoalResponse = CanonicalProjection<JsonObject>;
-export type CommandCenterAuditResponse = CanonicalProjection<JsonObject>;
+export type CommandCenterAuditResponse = CanonicalProjection<{ ok?: boolean; items?: JsonObject[]; limit?: number }>;
 export type SpreadOpportunitiesResponse = CanonicalProjection<{
   ok?: boolean;
   opps?: JsonObject[];

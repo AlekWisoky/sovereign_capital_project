@@ -17,6 +17,7 @@ export function SandboxLabScreen() {
   const theme = useTheme();
   const cc = useCommandCenter();
   const { state } = useStore();
+  const nav = useNavigation<NativeStackNavigationProp<LabStackParamList>>();
   const snap = cc.snapshot;
   const [sel, setSel] = useState<MutationProposal | null>(null);
   const [status, setStatus] = useState<string>("");
