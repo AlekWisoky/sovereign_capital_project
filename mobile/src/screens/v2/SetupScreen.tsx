@@ -10,7 +10,7 @@ import { SegmentedTabs } from '../../components/v2/SegmentedTabs';
 import { getTheme, type ThemeName } from '../../utils/theme';
 import { useTheme } from '../../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
-import { health, deployInfo, rpcPreferences, launchState, listPresets } from '../../api/client';
+import { health, deployInfo, rpcPreferences, launchState, listPresets, gasPresets } from '../../api/client';
 import { getMultichainSummary, getMultichainState, type MultichainSummaryResponse, type MultichainStateResponse } from '../../api/multichain';
 import { guardedApplyPreset, guardedSaveRpcPreferences, guardedSelectChain, guardedSetLaunchMode } from '../../api/guardedMutations';
 import { sanitizeDiagnosticText } from '../../api/diagnosticSanitizer';
