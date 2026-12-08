@@ -4,6 +4,8 @@
 
 The mobile app now:
 - Reads canonical spread opportunities, canonical transaction/activity projections, MEV telemetry and blockspace state through the shared Command Center provider.
+- Backend MEV/flash-arbitrage path is wired through `EngineService.flash_arb_opportunities()`, which accepts only `mev_search` candidates with backend admission allowed and validated simulation evidence; `RuntimeTickScanFacade._merge_admitted_mev_opportunities()` adds those candidates to the canonical opportunity list.
+- Alpha Marketplace is not a direct Auto candidate source. The optional `MetaStrategyRuntime` can reference the marketplace store, but `VICTOR_META_ALLOW_AUTO_APPLY` defaults to `0`, and no direct marketplace-store-to-`EngineService` ingestion path was found in the current runtime.
 - Renders canonical opportunities in a virtualized React Native `FlatList`; route legs and simulation evidence are shown only when supplied by the backend.
 - Includes `flash_arb` candidates in the MEV Intelligence family filter (the previous filter matched only names containing `mev`).
 - Shows MEV/flash-arbitrage candidate, admitted, blocked and simulation-gate counts from the canonical snapshot.
