@@ -47,31 +47,58 @@ function requiredString(value: unknown, code: string): string {
   return value;
 }
 
-function parseEpisode(value: unknown): RftEpisode {
+function stringField(value: unknown, code: string): string {
+  if (typeof value !== "string") throw new Error(code);
+  return value;
+}
+
+function safeInteger(value: unknown, code: string): number {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) throw new Error(code);
+  return parsed;
+}
+
+function optionalNonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function requireEpisodeContext(value: unknown): Record<string, unknown> {
   if (!isRecord(value) || !isRecord(value.context)) {
     throw new Error("rft_episode_contract_invalid");
   }
-  const context = value.context;
-  const reference = isRecord(value.reference) ? value.reference : {};
-  const chainId = Number(context.chain_id);
-  const blockNumber = Number(context.block_number);
-  if (!Number.isSafeInteger(chainId) || !Number.isSafeInteger(blockNumber)) {
-    throw new Error("rft_episode_location_invalid");
-  }
+  return value.context;
+}
+
+function parseEpisodeLocation(context: Record<string, unknown>): {
+  chain_id: number;
+  block_number: number;
+} {
+  return {
+    chain_id: safeInteger(context.chain_id, "rft_episode_location_invalid"),
+    block_number: safeInteger(context.block_number, "rft_episode_location_invalid"),
+  };
+}
+
+function parseEpisode(value: unknown): RftEpisode {
+  const context = requireEpisodeContext(value);
+  const reference = isRecord(value && isRecord(value) ? value.reference : undefined)
+    ? (value as Record<string, unknown>).reference as JsonObject
+    : {};
   return {
     context: {
       episode_id: requiredString(context.episode_id, "rft_episode_id_missing"),
-      replay_event_id: typeof context.replay_event_id === "string" && context.replay_event_id.trim()
-        ? context.replay_event_id
-        : undefined,
+      replay_event_id: optionalNonEmptyString(context.replay_event_id),
       decision_id: requiredString(context.decision_id, "rft_decision_id_missing"),
       chain: requiredString(context.chain, "rft_chain_missing"),
-      chain_id: chainId,
-      block_number: blockNumber,
+      ...parseEpisodeLocation(context),
       opportunity_id: requiredString(context.opportunity_id, "rft_opportunity_id_missing"),
-      route_id: typeof context.route_id === "string" ? context.route_id : undefined,
+      route_id: optionalString(context.route_id),
     },
-    reference: reference as JsonObject,
+    reference,
   };
 }
 
@@ -89,21 +116,19 @@ function requireReplayBundleIdentity(bundle: Record<string, unknown>, eventId: s
 }
 
 function parseReplayBundleLocation(bundle: Record<string, unknown>): {
+  event_hash: string;
+  decision_id: string;
+  chain: string;
   chain_id: number;
   block_number: number;
 } {
-  const chainId = Number(bundle.chain_id);
-  const blockNumber = Number(bundle.block_number);
-  if (
-    typeof bundle.event_hash !== "string"
-    || typeof bundle.decision_id !== "string"
-    || typeof bundle.chain !== "string"
-    || !Number.isSafeInteger(chainId)
-    || !Number.isSafeInteger(blockNumber)
-  ) {
-    throw new Error("rft_replay_bundle_contract_invalid");
-  }
-  return { chain_id: chainId, block_number: blockNumber };
+  return {
+    event_hash: stringField(bundle.event_hash, "rft_replay_bundle_contract_invalid"),
+    decision_id: stringField(bundle.decision_id, "rft_replay_bundle_contract_invalid"),
+    chain: stringField(bundle.chain, "rft_replay_bundle_contract_invalid"),
+    chain_id: safeInteger(bundle.chain_id, "rft_replay_bundle_contract_invalid"),
+    block_number: safeInteger(bundle.block_number, "rft_replay_bundle_contract_invalid"),
+  };
 }
 
 function parseReplayBundle(value: unknown, eventId: string): RftReplayBundle {
