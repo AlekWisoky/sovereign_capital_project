@@ -43,3 +43,16 @@ test("legacy browser secure-storage purge removes every namespaced secret and pr
 
   assert.deepEqual(Array.from(values.entries()), [["theme", "cyan"]]);
 });
+
+
+test("persisted operator secrets and availability hints are always removed", () => {
+  const sanitized = sanitizePersistedSettings({
+    adminKey: "plaintext-admin-secret",
+    hasAdminKeySecure: true,
+    premiumRpcPrivateUrls: ["https://provider.example.test/rpc?key=plaintext-provider-secret"],
+  });
+
+  assert.equal(sanitized.adminKey, "");
+  assert.equal(sanitized.hasAdminKeySecure, false);
+  assert.deepEqual(sanitized.premiumRpcPrivateUrls, []);
+});
