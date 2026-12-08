@@ -13,6 +13,8 @@ import { SystemStateBadge } from "../../components/cc/SystemStateBadge";
 import { ExposureBar } from "../../components/cc/ExposureBar";
 import { LiveModeBanner } from "../../components/cc/LiveModeBanner";
 import { useCommandCenter } from "../../commandCenter/useCommandCenter";
+import { commandCenterVicXAutoTradingStatus } from "../../utils/command";
+import { VicXStatusPanel } from "../../components/cc/VicXStatusPanel";
 import type { AggressionMode, ControlMode } from "../../commandCenter/types";
 import { fetchWealthGoal } from "../../api/client";
 import { guardedEnableNextFamily, guardedPauseLaunchFamily, guardedSetLaunchMode, guardedSetWealthGoal } from "../../api/guardedMutations";
@@ -30,7 +32,8 @@ function pct(n: number): string {
 function formatMode(mode: ControlMode | undefined): string {
   if (mode === "auto") return "Auto";
   if (mode === "assist") return "Assist";
-  return "View Only";
+  if (mode === "view_only") return "View Only";
+  return "Unavailable";
 }
 
 function safeNum(s: string, fallback: number): number {
@@ -101,9 +104,18 @@ export function HomeCommandScreen() {
     return confirmMutation('Confirm wealth goal', 'This changes the backend wealth-goal settings. Confirm only if this update is intentional.');
   }
 
-  const controlMode = useMemo<ControlMode>(() => {
-    return (snap?.controlMode ?? snap?.governance.controlMode ?? (snap?.governance.paused ? "view_only" : "assist")) as ControlMode;
+  const controlMode = useMemo<ControlMode | undefined>(() => {
+    const value = snap?.controlMode ?? snap?.governance.controlMode;
+    return value === "auto" || value === "assist" || value === "view_only" ? value : undefined;
   }, [snap]);
+  const vicXStatus = useMemo(() => commandCenterVicXAutoTradingStatus(snap), [snap]);
+  const vicXStatusColor = vicXStatus.tone === "danger"
+    ? theme.colors.danger
+    : vicXStatus.tone === "warning"
+      ? theme.colors.warn
+      : vicXStatus.tone === "success"
+        ? theme.colors.cyan
+        : theme.colors.textMuted;
 
   const rightTag = useMemo(() => {
     if (!snap) return "Sovereign Capital";
@@ -159,10 +171,9 @@ export function HomeCommandScreen() {
   async function setMode(modeNext: ControlMode) {
     setStatus(`Switching to ${formatMode(modeNext)}…`);
     try {
-      const patch: any = { controlMode: modeNext };
-      if (modeNext === "view_only") patch.paused = true;
-      if (modeNext === "assist") patch.paused = false;
-      if (modeNext === "auto") patch.paused = false;
+      // The backend normalizes pause posture from controlMode. Do not send a
+      // generic paused:false alias that could be confused with live activation.
+      const patch = { controlMode: modeNext };
       const res = await cc.setControls(patch, `Home control mode → ${modeNext}`);
       if (!res.ok) {
         setStatus(res.error ? `Failed · ${res.error}` : "Failed");
@@ -355,7 +366,7 @@ export function HomeCommandScreen() {
             onPress={() => void setMode("auto")}
             style={{ flex: 1, paddingVertical: 14, borderRadius: theme.radii.md, backgroundColor: theme.colors.cyan, alignItems: "center" }}
           >
-            <Text style={{ color: theme.colors.bg0, fontWeight: "900" }}>Start AI</Text>
+            <Text style={{ color: theme.colors.bg0, fontWeight: "900" }}>Request Auto Mode</Text>
           </Pressable>
           <Pressable
             onPress={() => void setMode("view_only")}
@@ -369,7 +380,7 @@ export function HomeCommandScreen() {
               alignItems: "center",
             }}
           >
-            <Text style={{ color: theme.colors.danger, fontWeight: "900" }}>Stop AI</Text>
+            <Text style={{ color: theme.colors.danger, fontWeight: "900" }}>Set View Only</Text>
           </Pressable>
         </View>
 
@@ -425,6 +436,16 @@ export function HomeCommandScreen() {
             })}
           </View>
         </View>
+
+        <VicXStatusPanel
+          status={vicXStatus}
+          accentColor={vicXStatusColor}
+          mutedColor={theme.colors.textMuted}
+          surfaceColor={theme.colors.surface1}
+          borderColor={theme.colors.border}
+          ViewComponent={View}
+          TextComponent={Text}
+        />
 
         <View style={{ marginTop: theme.spacing.md, padding: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border }}>
           <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>System status</Text>
