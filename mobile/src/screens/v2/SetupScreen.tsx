@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, View, Text, TextInput, Pressable, ScrollView, Switch } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useStore } from '../../state/store';
@@ -156,6 +156,8 @@ export function SetupScreen() {
   const [multiStateOrigin, setMultiStateOrigin] = useState<string | null>(null);
   const [multiStateLoading, setMultiStateLoading] = useState(false);
   const [multiStateError, setMultiStateError] = useState<string | null>(null);
+  const multiSummaryRequestId = useRef(0);
+  const multiStateRequestId = useRef(0);
 
   const safeBaseUrl = useMemo(() => sanitizeUrl(baseUrl), [baseUrl]);
   const isOperator = role === 'operator';
@@ -165,30 +167,38 @@ export function SetupScreen() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
+      const requestId = ++multiSummaryRequestId.current;
       if (!safeBaseUrl) {
         setMultiSummaryLoading(false);
         setMultiSummaryError('backend_url_not_configured');
-        return () => { active = false; };
+        return () => {
+        active = false;
+        if (requestId === multiSummaryRequestId.current) multiSummaryRequestId.current += 1;
+      };
       }
       setMultiSummaryLoading(true);
       setMultiSummaryError(null);
       void getMultichainSummary(safeBaseUrl, isOperator ? adminKey.trim() || undefined : undefined)
         .then((summary) => {
-          if (!active) return;
+          if (!active || requestId !== multiSummaryRequestId.current) return;
           setMultiSummary(summary);
           setMultiSummaryOrigin(safeBaseUrl);
         })
         .catch((error: unknown) => {
-          if (active) setMultiSummaryError(safeBackendError(error));
+          if (active && requestId === multiSummaryRequestId.current) setMultiSummaryError(safeBackendError(error));
         })
         .finally(() => {
-          if (active) setMultiSummaryLoading(false);
+          if (active && requestId === multiSummaryRequestId.current) setMultiSummaryLoading(false);
         });
       return () => { active = false; };
     }, [safeBaseUrl, isOperator, adminKey]),
   );
 
   useEffect(() => {
+    multiSummaryRequestId.current += 1;
+    multiStateRequestId.current += 1;
+    setMultiSummaryLoading(false);
+    setMultiSummaryError(null);
     setMultiState(null);
     setMultiStateOrigin(null);
     setMultiStateError(null);
@@ -200,16 +210,19 @@ export function SetupScreen() {
       setMultiSummaryError('backend_url_not_configured');
       return;
     }
+    const requestId = ++multiSummaryRequestId.current;
+    const requestOrigin = safeBaseUrl;
     setMultiSummaryLoading(true);
     setMultiSummaryError(null);
     try {
-      const summary = await getMultichainSummary(safeBaseUrl, isOperator ? adminKey.trim() || undefined : undefined);
+      const summary = await getMultichainSummary(requestOrigin, isOperator ? adminKey.trim() || undefined : undefined);
+      if (requestId !== multiSummaryRequestId.current) return;
       setMultiSummary(summary);
-      setMultiSummaryOrigin(safeBaseUrl);
+      setMultiSummaryOrigin(requestOrigin);
     } catch (error) {
-      setMultiSummaryError(safeBackendError(error));
+      if (requestId === multiSummaryRequestId.current) setMultiSummaryError(safeBackendError(error));
     } finally {
-      setMultiSummaryLoading(false);
+      if (requestId === multiSummaryRequestId.current) setMultiSummaryLoading(false);
     }
   }
 
@@ -218,17 +231,20 @@ export function SetupScreen() {
       setMultiStateError('backend_url_not_configured');
       return;
     }
+    const requestId = ++multiStateRequestId.current;
+    const requestOrigin = safeBaseUrl;
     setMultiStateLoading(true);
     setMultiStateError(null);
     setMultiState(null);
     try {
-      const snapshot = await getMultichainState(safeBaseUrl, isOperator ? adminKey.trim() || undefined : undefined);
+      const snapshot = await getMultichainState(requestOrigin, isOperator ? adminKey.trim() || undefined : undefined);
+      if (requestId !== multiStateRequestId.current) return;
       setMultiState(snapshot);
-      setMultiStateOrigin(safeBaseUrl);
+      setMultiStateOrigin(requestOrigin);
     } catch (error) {
-      setMultiStateError(safeBackendError(error));
+      if (requestId === multiStateRequestId.current) setMultiStateError(safeBackendError(error));
     } finally {
-      setMultiStateLoading(false);
+      if (requestId === multiStateRequestId.current) setMultiStateLoading(false);
     }
   }
 
