@@ -179,8 +179,10 @@ export function HomeCommandScreen() {
         setStatus(res.error ? `Failed · ${res.error}` : "Failed");
         return;
       }
-      await cc.refresh();
-      setStatus(`Now in ${formatMode(modeNext)} mode.`);
+      const refreshed = await cc.refresh();
+      setStatus(refreshed
+        ? `Backend confirmed ${formatMode(modeNext)} mode.`
+        : `Command accepted · waiting for backend confirmation of ${formatMode(modeNext)} mode.`);
     } catch (e: unknown) {
       setStatus(e instanceof Error ? e.message : String(e));
     }
