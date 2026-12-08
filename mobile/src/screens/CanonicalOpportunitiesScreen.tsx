@@ -92,7 +92,7 @@ export function CanonicalOpportunitiesScreen() {
           <SurfaceCard glow="none">
             <SectionHeading title="Alpha marketplace" detail="PREVIEW · READ ONLY" />
             <Text style={{ color: theme.colors.textMuted, marginTop: 6 }}>{marketplaceStatus}</Text>
-            <Text style={{ color: theme.colors.textFaint, marginTop: 6 }}>Auto trading does not execute marketplace submissions directly. Only strategies advanced through the backend canonical promotion lifecycle and independently admitted by backend policy can enter execution.</Text>
+            <Text style={{ color: theme.colors.textFaint, marginTop: 6 }}>The current backend does not expose direct marketplace-to-Auto candidate ingestion. A future strategy must pass canonical promotion, engine registration and separate backend admission; a marketplace submission never executes directly.</Text>
             {marketplaceItems.slice(0, 5).map((item, index) => (
               <View key={String(item.strategyId ?? item.submissionId ?? index)} style={{ marginTop: 10, padding: 10, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
                 <Text style={{ color: theme.colors.text, fontWeight: '900' }}>{String(item.title ?? item.strategyId ?? 'Strategy candidate')}</Text>
@@ -213,6 +213,9 @@ function RouteInspector({ opportunity, theme }: { opportunity: Opportunity; them
       ) : null}
       <View style={{ marginTop: 9, padding: 9, borderRadius: theme.radii.sm, backgroundColor: theme.colors.surface2 }}>
         <Field label="Admission" value={opportunity.blocked ? 'BLOCKED' : opportunity.admitted ? 'ADMITTED' : 'NOT REPORTED'} theme={theme} />
+        <Field label="Flash-loan provider" value="NOT EXPOSED BY CURRENT OPPORTUNITY CONTRACT" theme={theme} />
+        <Field label="Provider premium / fee source" value="NOT EXPOSED BY CURRENT OPPORTUNITY CONTRACT" theme={theme} />
+        <Field label="Gas / builder tip breakdown" value="NOT EXPOSED BY CURRENT OPPORTUNITY CONTRACT" theme={theme} />
         <Field label="Executable status" value="NOT EXPOSED BY CURRENT OPPORTUNITY CONTRACT" theme={theme} />
         <Field label="Private/public/protected routing" value="NOT EXPOSED BY CURRENT OPPORTUNITY CONTRACT" theme={theme} />
         <Text style={{ color: theme.colors.textFaint, marginTop: 6 }}>Admission and simulation do not imply executable authorization. No client-side status is inferred.</Text>
