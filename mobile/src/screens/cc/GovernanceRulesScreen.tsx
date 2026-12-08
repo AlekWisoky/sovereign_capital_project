@@ -199,9 +199,17 @@ export function GovernanceRulesScreen() {
     const aggressionNext = nextCycle((rules.aggressionMode ?? "balanced") as any, ["conservative", "balanced", "aggressive"] as any);
     return [
       {
-        title: rules.paused ? "Resume AI" : "Pause AI",
-        body: rules.paused ? "Resumes autonomous execution." : "Stops autonomous execution. Manual actions remain possible.",
-        patch: { paused: !rules.paused },
+        title: rules.paused
+          ? (rules.controlMode === "auto" ? "Request Auto Resume" : "Resume Assist")
+          : "Pause AI",
+        body: rules.paused
+          ? (rules.controlMode === "auto"
+            ? "Requests Auto mode; backend live authority and admission gates must permit it."
+            : "Resumes scanning and operator-assisted review. Autonomous execution remains off.")
+          : "Stops autonomous execution and applies the operator pause.",
+        patch: rules.paused
+          ? { controlMode: rules.controlMode === "auto" ? "auto" : "assist" }
+          : { paused: true },
         tone: rules.paused ? "neutral" : "danger",
       },
       {
