@@ -112,7 +112,7 @@ export function CanonicalOpportunitiesScreen() {
           <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>The backend may be unavailable, the spread surface may be empty, or all candidates may currently be blocked. An empty result is not proof that discovery is healthy.</Text>
         </SurfaceCard>
       }
-      renderItem={({ item: opp, index }) => (
+      renderItem={({ item: opp }) => (
         <View style={{ marginBottom: theme.spacing.md }}>
           <SurfaceCard glow="none">
             <Text style={{ color: theme.colors.text, fontWeight: '900', fontSize: 17 }}>{opp.title ?? opp.family ?? 'Opportunity'}</Text>
