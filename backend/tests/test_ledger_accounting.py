@@ -1,4 +1,5 @@
 import pytest
+import sqlite3
 
 from victor_ai_bot.domain_errors import LedgerConsistencyError, ReconciliationError
 from victor_ai_bot.persistence.db import PersistenceDB
@@ -498,3 +499,37 @@ def test_canonical_settlement_lookup_uses_indexed_decision_query():
     assert outcome is not None
     assert outcome["decision_id"] == "decision-indexed"
     assert outcome["realized_net_usd"] == 5.0
+
+
+def test_canonical_settlement_lookup_falls_back_when_indexed_query_raises_sqlite_error():
+    from types import SimpleNamespace
+    from victor_ai_bot.runtime_services.canonical_settlement_interface import canonical_settled_outcome
+
+    row = {
+        "transaction_id": "settlement-fallback",
+        "ts_ms": 400,
+        "tx_type": "receipt_settlement",
+        "receipt_id": "receipt-fallback",
+        "metadata": {
+            "canonical_lineage": {"decision_id": "decision-fallback"},
+            "settlement_verified": True,
+            "realized_net_usd": 7.5,
+        },
+    }
+
+    class _UnavailableIndexRepo:
+        def transactions_by_decision_id(self, **kwargs):
+            raise sqlite3.OperationalError("expression index unavailable")
+
+        def all_transactions(self, *, chain):
+            assert chain == "base"
+            return [row]
+
+    runtime = SimpleNamespace(
+        cfg=SimpleNamespace(chain=SimpleNamespace(name="base")),
+        _ledger_repo=_UnavailableIndexRepo(),
+    )
+    outcome = canonical_settled_outcome(runtime, decision_id="decision-fallback")
+    assert outcome is not None
+    assert outcome["decision_id"] == "decision-fallback"
+    assert outcome["realized_net_usd"] == 7.5
