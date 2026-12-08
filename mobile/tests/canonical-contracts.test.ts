@@ -1171,6 +1171,7 @@ test("capital controls and arb surfaces disclose backend synchronization and aut
   assert.match(marketplace, /Read-only operator surface/);
   assert.match(marketplace, /canonicalPromotionAuthority/);
   assert.match(marketplace, /executionAuthority/);
+  assert.match(marketplace, /no direct marketplace-to-Auto candidate ingestion/i);
 
   const mev = readFileSync("src/screens/MevIntelligenceScreen.tsx", "utf8");
   assert.match(mev, /useCommandCenter/);
