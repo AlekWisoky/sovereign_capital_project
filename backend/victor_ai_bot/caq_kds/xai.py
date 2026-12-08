@@ -88,6 +88,40 @@ class DecisionAuditLog:
             "append": {"ok": True, "path": self.path, "last_error_code": "", "last_error": "", "last_write_ts": 0.0},
             "degraded": False,
         }
+        self._load_recent_cache()
+
+    def _load_recent_cache(self) -> None:
+        """Restore a bounded recent audit window after process restart."""
+        limit = max(1, int(self._cache.maxlen or 1))
+        try:
+            with open(self.path, "rb") as stream:
+                position = stream.seek(0, os.SEEK_END)
+                chunks: List[bytes] = []
+                newline_count = 0
+                while position > 0 and newline_count <= limit:
+                    size = min(8192, position)
+                    position -= size
+                    stream.seek(position)
+                    chunk = stream.read(size)
+                    chunks.append(chunk)
+                    newline_count += chunk.count(b"\n")
+            lines = b"".join(reversed(chunks)).splitlines()[-limit:]
+        except FileNotFoundError:
+            return
+        except _SAFE_AUDIT_EXCEPTIONS as exc:
+            self._record_append(ok=False, code="audit_read_failed", detail=repr(exc))
+            return
+
+        for raw_line in lines:
+            try:
+                payload = json.loads(raw_line.decode("utf-8"))
+                if not isinstance(payload, dict):
+                    continue
+                explanation = DecisionExplanation(**payload)
+            except _SAFE_AUDIT_EXCEPTIONS:
+                continue
+            self._cache.append(explanation)
+            self._by_id[explanation.decision_id] = explanation
 
     def _record_append(self, *, ok: bool, code: str = "", detail: str = "") -> None:
         append = self._state["append"]
@@ -152,6 +186,7 @@ class XAIEngine:
         kind: str,
         mode: str,
         ok: bool,
+        decision_id: str = "",
         tx_hash: str = "",
         route_id: str = "",
         opportunity_id: str = "",
@@ -238,7 +273,7 @@ class XAIEngine:
                     break
 
         expl = DecisionExplanation(
-            decision_id=str(uuid.uuid4()),
+            decision_id=str(decision_id or uuid.uuid4()),
             ts=float(time.time()),
             chain=str(chain),
             kind=str(kind),
