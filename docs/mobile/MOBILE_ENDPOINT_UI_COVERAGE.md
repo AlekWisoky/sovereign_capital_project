@@ -39,7 +39,7 @@ Status meanings:
 | `/api/treasury/goal` | GET and POST `/api/treasury/goal` | `fetchTreasuryGoal()`, `setTreasuryGoal()` | Capital goal surface | Partial; mutation path requires guarded-flow audit |
 | `/api/pnl/summary` | GET `/api/pnl/summary` | `pnlSummary()` | Capital/Dash specialized read | Integrated |
 | `/api/pnl/income` | GET `/api/pnl/income` | `pnlIncome()` | Capital | Integrated |
-| `/api/wealth/goal` | GET and POST `/api/wealth/goal` | `fetchWealthGoal()`, `setWealthGoal()`, canonical wealth-goal adapter | Home/Capital | Integrated read; mutation guard audit remains |
+| `/api/wealth/goal` | GET and POST `/api/wealth/goal` | `fetchWealthGoal()`, `guardedSetWealthGoal()`, canonical wealth-goal adapter | Home | Integrated read and guarded mutation; Home refreshes the authoritative snapshot after save |
 | `/api/governance/state` | GET `/api/governance/state` | `governanceState()` | Risk/Governance | Integrated |
 | `/api/system/execution/quality` | GET `/api/system/execution/quality` | `executionQuality()`, `canonicalExecutionQuality()` | Shared provider, Home/Risk | Integrated |
 | `/api/reliability/state` | GET `/api/reliability/state` | `canonicalReliabilityState()` | No current screen consumer | Adapter only |
@@ -83,6 +83,8 @@ Status meanings:
 | `/api/withdraw/convert/quote` | POST `/api/withdraw/convert/quote` | `convertWithdrawQuote()` | Off-Ramp | Guarded quote |
 | `/api/withdraw/convert/prepare` | POST `/api/withdraw/convert/prepare` | `convertWithdrawPrepare()` | Off-Ramp | Guarded command |
 | `/api/withdraw/convert/execute` | POST `/api/withdraw/convert/execute` | `convertWithdrawExecute()` | Off-Ramp | Guarded command |
+| `/api/gas/presets` | GET `/api/gas/presets` | `gasPresets()` | Setup · backend gas preset readback | Integrated; displayed backend value |
+| `/api/settings` | POST `/api/settings` with `gas_mode` | `guardedSetSettings()` | Setup · backend gas preset | Guarded command; read-after-write verifies exact selected mode |
 | `/api/system/rpc/preferences` | GET and POST `/api/system/rpc/preferences` | `rpcPreferences()`, `saveRpcPreferences()` | Setup/RPC preferences | Integrated; mutation guard audit remains |
 | WalletConnect native signing (no HTTP endpoint) | No backend route; signing uses an EIP-1193 wallet provider | `walletConnect/session.ts`; provider mount currently unavailable | Off-Ramp shows unavailable; prepared transaction validation remains in `offRampExternalWallet.ts` | Deliberately fail-closed pending Reown licensing approval and Android/iOS device validation; see `WALLETCONNECT_NATIVE_SIGNING_DECISION.md` |
 
@@ -106,3 +108,12 @@ Status meanings:
 5. **Backend URL hardening:** the existing Setup URL is wired into the shared API/provider layer; URL validation, centralized request timeouts, and real-VPS verification remain separate production-hardening work.
 
 No missing endpoint in this matrix is to be fabricated. If a requested screen field is not present in the actual backend response, it must render as unavailable until a real contract supplies it.
+
+
+## Arbitrage and execution-surface boundaries
+
+- **MEV / flash arbitrage:** `GET /api/mev/state` and `GET /api/blockspace/state` are consumed by the shared canonical provider. The backend tick pipeline only merges MEV flash-arbitrage candidates after engine admission and deterministic simulation validation, then sends them through the existing canonical decision/admission/execution path. Pending mempool samples remain telemetry, not executable candidates.
+- **MEV controls:** backend `POST /api/mev/start` and `POST /api/mev/stop` exist, but the mobile MEV screen intentionally exposes no start/stop/broadcast command. Auto execution is governed by the backend pipeline and live-authority gate, not a mobile MEV toggle.
+- **Alpha Marketplace:** mobile consumes the canonical GET read model only. Backend POST submission/review/promotion/retirement is not exposed as a mobile mutation. The marketplace contract is `internal_only`, requires evidence for promotion, and declares `canonical_lifecycle_only` execution authority. Auto trading must not execute directly from a marketplace card.
+- **Opportunity feed:** the mobile Opportunities surface is a virtualized FlatList over the canonical opportunity snapshot. The current read contract does not expose per-event dispatch timestamps, builder/relay bundle hashes, outbid results, exact full transaction calldata, simulation traces, or bundle inclusion analytics. Those fields and SIM_PASS/SENT/LANDED/OUTBID/REVERTED event states are not fabricated; a dedicated backend event/receipt contract is required before a real live execution stream can be claimed.
+- **Wallet/network:** active-chain selection and backend RPC preferences are available in Setup. Native WalletConnect signing remains unavailable/fail-closed, so the UI must not imply a connected browser wallet, burner balance, or manual signing capability.
