@@ -44,17 +44,17 @@ def _sync_initial_treasury_aggression_mode(runtime: Any) -> None:
     control_mode = str(getattr(controls, "aggression_mode", "balanced") or "balanced").lower()
     configured_mode = str(meta.get("aggression_mode_override") or "").strip().lower()
 
-    if reason_code == "controls_loaded":
-        if control_mode in _VALID_AGGRESSION_MODES:
-            meta["aggression_mode_override"] = control_mode
+    if reason_code == "controls_loaded" and control_mode in _VALID_AGGRESSION_MODES:
+        meta["aggression_mode_override"] = control_mode
+        return
+    if reason_code != "controls_missing_defaults_loaded":
         return
 
-    if reason_code == "controls_missing_defaults_loaded":
-        selected = configured_mode if configured_mode in _VALID_AGGRESSION_MODES else control_mode
-        if selected not in _VALID_AGGRESSION_MODES:
-            selected = "balanced"
-        controls.aggression_mode = selected
-        meta["aggression_mode_override"] = selected
+    selected = configured_mode if configured_mode in _VALID_AGGRESSION_MODES else control_mode
+    if selected not in _VALID_AGGRESSION_MODES:
+        selected = "balanced"
+    controls.aggression_mode = selected
+    meta["aggression_mode_override"] = selected
 
 
 def initialize_execution_support_stack(runtime: Any, cfg: Any, data_dir: str) -> None:
