@@ -129,3 +129,33 @@ def test_execution_support_init_defaults_kelly_disabled_when_config_omits_it(mon
     mod.initialize_execution_support_stack(runtime, cfg, str(tmp_path))
 
     assert created["bankroll"].cfg.kelly_enabled is False
+
+
+def test_execution_support_aggression_mode_prefers_persisted_command_center_control():
+    runtime = SimpleNamespace(
+        _cc=SimpleNamespace(
+            controls=SimpleNamespace(aggression_mode="conservative"),
+            _controls_load_status={"reasonCode": "controls_loaded"},
+        ),
+        _treasury=SimpleNamespace(
+            cfg=SimpleNamespace(meta={"aggression_mode_override": "aggressive"})
+        ),
+    )
+    mod._sync_initial_treasury_aggression_mode(runtime)
+    assert runtime._cc.controls.aggression_mode == "conservative"
+    assert runtime._treasury.cfg.meta["aggression_mode_override"] == "conservative"
+
+
+def test_execution_support_aggression_mode_uses_config_when_control_store_is_missing():
+    runtime = SimpleNamespace(
+        _cc=SimpleNamespace(
+            controls=SimpleNamespace(aggression_mode="balanced"),
+            _controls_load_status={"reasonCode": "controls_missing_defaults_loaded"},
+        ),
+        _treasury=SimpleNamespace(
+            cfg=SimpleNamespace(meta={"aggression_mode_override": "aggressive"})
+        ),
+    )
+    mod._sync_initial_treasury_aggression_mode(runtime)
+    assert runtime._cc.controls.aggression_mode == "aggressive"
+    assert runtime._treasury.cfg.meta["aggression_mode_override"] == "aggressive"
