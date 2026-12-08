@@ -51,8 +51,10 @@ export function ControlCenterSheet() {
         setStatus(res.error ? `Failed · ${res.error}` : "Failed");
         return;
       }
-      await cc.refresh();
-      setStatus("Updated.");
+      const refreshed = await cc.refresh();
+      setStatus(refreshed
+        ? "Updated · backend state refreshed."
+        : "Command accepted · fresh backend state is not yet confirmed; last-known-good state remains displayed.");
     } catch (e: unknown) {
       setStatus(e instanceof Error ? e.message : String(e));
     }
