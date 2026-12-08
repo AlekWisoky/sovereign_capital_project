@@ -142,8 +142,10 @@ export function GovernanceRulesScreen() {
       const r = await cc.setControls(patch, reason);
       if (!r.ok) setStatus(r.error ? `Failed · ${r.error}` : "Failed");
       else {
-        setStatus("Applied.");
-        void cc.refresh();
+        const refreshed = await cc.refresh();
+        setStatus(refreshed
+          ? "Applied · backend state refreshed."
+          : "Command accepted · backend refresh not yet confirmed.");
       }
     } catch (e: unknown) {
       setStatus(e instanceof Error ? e.message : String(e));
