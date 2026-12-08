@@ -1,4 +1,14 @@
 import { commandCenterVicXAutoTradingStatus } from '../src/utils/command';
+import React from 'react';
+import { Text } from 'react-native';
+import { VicXStatusPanel } from '../src/components/cc/VicXStatusPanel';
+const ReactTestRenderer = require('react-test-renderer') as {
+  create: (element: React.ReactElement) => {
+    root: { findAllByType: (type: unknown) => Array<{ props: { children?: unknown } }> };
+    unmount: () => void;
+  };
+};
+
 import test from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -322,4 +332,32 @@ test('VicX status distinguishes requested mode from backend runtime and admissio
 
   const missing = { ...base, autoTradingEnabled: undefined };
   assert.equal(commandCenterVicXAutoTradingStatus(missing).label, 'RUNTIME STATE UNKNOWN');
+});
+
+
+test('mounted VicX status panel renders backend gate blockers accessibly', () => {
+  const renderer = ReactTestRenderer.create(
+    React.createElement(VicXStatusPanel, {
+      status: {
+        label: 'AUTO CONFIGURED · BLOCKED',
+        detail: 'Backend auto-trade gate blocks execution: capital_truth_stale.',
+        tone: 'danger',
+      },
+      accentColor: '#ff6677',
+      mutedColor: '#aab3c2',
+      surfaceColor: '#101722',
+      borderColor: '#334155',
+    }),
+  );
+  try {
+    const renderedText = renderer.root
+      .findAllByType(Text)
+      .map((node) => String(node.props.children ?? ''))
+      .join(' ');
+    assert.match(renderedText, /AUTO CONFIGURED · BLOCKED/);
+    assert.match(renderedText, /capital_truth_stale/);
+    assert.match(renderedText, /VicX · Backend Runtime Truth/);
+  } finally {
+    renderer.unmount();
+  }
 });
