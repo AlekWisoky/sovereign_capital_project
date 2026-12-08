@@ -45,7 +45,9 @@ def _transactions_for_decision(runtime: Any, decision_id: str) -> list[dict[str,
             decision_id=_text(decision_id),
             tx_type=_SETTLEMENT_TX_TYPE,
         )
-    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
+    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError, sqlite3.Error):
+        # An unavailable expression index or transient SQLite failure must not
+        # break the canonical read path; fall back to the bounded ledger reader.
         return _transactions(runtime)
     if rows is None:
         return _transactions(runtime)
