@@ -1138,3 +1138,39 @@ test("canonical Activity never displays realized PnL before settlement verificat
   assert.match(activity, /NOT SETTLEMENT VERIFIED/);
   assert.doesNotMatch(activity, /const pnl = trade\.signedPnlUsd \?\? trade\.realizedNetProfitUsd/);
 });
+
+
+test("capital controls and arb surfaces disclose backend synchronization and authority boundaries", () => {
+  const setup = readFileSync("src/screens/v2/SetupScreen.tsx", "utf8");
+  assert.match(setup, /guardedSetSettings\(url, \{ gas_mode: gasMode \}/);
+  assert.match(setup, /gasPresets\(url, key\)/);
+  assert.match(setup, /gas_mode_sync_mismatch/);
+  assert.match(setup, /Autonomous execution authority/);
+  assert.doesNotMatch(setup, /ToggleLine title="Auto trading"/);
+
+  const home = readFileSync("src/screens/cc/HomeCommandScreen.tsx", "utf8");
+  assert.match(home, /guardedSetWealthGoal/);
+  assert.match(home, /aggressivenessCap/);
+  assert.match(home, /setAggressionMode/);
+  assert.match(home, /authoritative backend snapshot refreshed/);
+
+  const governance = readFileSync("src/screens/cc/GovernanceRulesScreen.tsx", "utf8");
+  assert.match(governance, /forceGasMode/);
+  assert.match(governance, /aggressionMode/);
+  assert.match(governance, /await cc\.refresh\(\)/);
+
+  const opportunities = readFileSync("src/screens/CanonicalOpportunitiesScreen.tsx", "utf8");
+  assert.match(opportunities, /<FlatList/);
+  assert.match(opportunities, /initialNumToRender=\{8\}/);
+  assert.match(opportunities, /NOT A BUNDLE\/RELAY EVENT STREAM/);
+  assert.match(opportunities, /canonical promotion lifecycle/);
+
+  const marketplace = readFileSync("src/screens/AlphaMarketplaceScreen.tsx", "utf8");
+  assert.match(marketplace, /Read-only operator surface/);
+  assert.match(marketplace, /canonicalPromotionAuthority/);
+  assert.match(marketplace, /executionAuthority/);
+
+  const mev = readFileSync("src/screens/MevIntelligenceScreen.tsx", "utf8");
+  assert.match(mev, /useCommandCenter/);
+  assert.match(mev, /selectMevData\(cc\.canonicalSnapshot\)/);
+});
