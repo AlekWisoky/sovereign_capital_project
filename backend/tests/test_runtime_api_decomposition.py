@@ -371,7 +371,7 @@ def test_command_center_control_route_accepts_documented_top_level_payload(monke
     assert body["ok"] is True
     assert body["patch"]["control_mode"] == "assist"
     assert runtime._cc.controls.paused is False
-    assert runtime.calls == [{"auto_trading": True}]
+    assert runtime.calls == [{"auto_trading": False}]
 
 
 def test_command_center_control_route_rejects_reason_only_payload(monkeypatch):
@@ -550,3 +550,23 @@ def test_system_control_surface_routes_fail_closed_when_runtime_methods_raise(mo
     assert capital_explain["status"] == "unavailable"
     assert capital_explain["reason_code"] == "capital_explanation_unavailable"
     assert capital_explain["text"] == "capital_explanation_unavailable"
+
+
+def test_command_center_control_route_emergency_pause_turns_runtime_auto_trading_off(monkeypatch):
+    monkeypatch.setenv("VICTOR_ADMIN_KEY", "secret")
+    runtime = _CommandCenterRouteRuntime()
+    runtime._cc.controls.paused = False
+    runtime._cc.controls.control_mode = "auto"
+    monkeypatch.setattr(app.state, "runtime", runtime, raising=False)
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/commandcenter/control",
+        json={"patch": {"paused": True}, "reason": "emergency pause"},
+        headers={"X-Admin-Key": "secret"},
+    )
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert runtime._cc.controls.control_mode == "auto"
+    assert runtime._cc.controls.paused is True
+    assert runtime.calls == [{"auto_trading": False}]
