@@ -309,6 +309,18 @@ class CommandCenterService:
             )
             return CommandCenterResult(ok=False, payload=result, error=error)
         controls = getattr(cc, "controls", None)
+        if "aggression_mode" in built.patch:
+            # Keep the Command Center operator control and Treasury's bounded
+            # aggressiveness policy on the same runtime value. The Treasury
+            # runtime reads this override when deriving its borrow multiplier
+            # ceiling; OMAR separately receives the same control via intent.
+            treasury = getattr(runtime, "_treasury", None)
+            treasury_cfg = getattr(treasury, "cfg", None)
+            treasury_meta = getattr(treasury_cfg, "meta", None)
+            if isinstance(treasury_meta, dict):
+                treasury_meta["aggression_mode_override"] = str(
+                    getattr(controls, "aggression_mode", "balanced") or "balanced"
+                )
         if "paused" in built.patch:
             # Assist resumes scanning but must never enable autonomous trading.
             # Auto is the only mode that may set the runtime auto_trading flag,
