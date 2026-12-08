@@ -1,9 +1,10 @@
 # Mobile Screen-to-Backend Capability and Safety Matrix
 
-**Audit basis:** source tree at the Gate 3 implementation branch, rooted at main commit
-`f304db1cbd376ab88f1598c46962c3e635c2df42`.
+**Audit basis:** Gate 3 baseline above, with follow-on route/lifecycle implementation from PR #374 head
+`c93cd36adf79a5a8b618726cfff075dfc069c823` and the INL read-surface tranche on
+`feat/mobile-inl-omar-integration`.
 
-**Purpose:** describe what each screen actually reads and can command today. This is an implementation inventory, not a product wish list. Endpoints below are included only where present in mobile adapters/screens and backed by the repository's backend route inventory or route implementation.
+**Purpose:** describe what each screen actually reads and can command today. This is an implementation inventory, not a product wish list. Endpoints below are included only where present in mobile adapters/screens and backed by the repository's backend route inventory or route implementation. The detailed route-to-adapter-to-screen ledger is maintained in [MOBILE_ENDPOINT_UI_COVERAGE.md](MOBILE_ENDPOINT_UI_COVERAGE.md).
 
 ## Authority model
 
@@ -22,10 +23,10 @@ The mobile client is a read-model consumer and guarded-command presenter. Backen
 |---|---|---|---|---|
 | **Home** | `HomeStack`: `HomeCommandScreen`, legacy `DashScreen`, legacy `TrackerScreen` | Shared `CommandCenterProvider`: `/api/commandcenter/snapshot`, `/api/deploy/info`, `/api/engines/state`, `/api/fund/summary`, `/api/launch/state`, `/api/system/execution/quality`, `/api/risk/live-state`, `/api/system/services`, `/api/wealth/goal`; advisory `/ws/summary` | Home uses guarded launch-mode/family/wealth-goal operations. Legacy Dash can read admin/PnL data and can submit settings/chain changes through guarded adapters. | Retain overview and truthful backend/degraded identity. The nested legacy screens still have independent polling; consolidate in the later screen architecture pass. |
 | **Capital** | `CapitalStack`: Capital Architecture, Launch Setup/Dashboard, Family Readiness, Off-Ramp, Wallet, Ledger | Shared Command Center snapshot plus launch read models and withdraw-specific read/prepare APIs | Guarded launch controls; withdraw quote/prepare; withdraw execute; external-wallet prepare/sign/reconcile; direct Wallet surface; no direct marketplace mutation in this UI. | Alpha Marketplace and MEV Intelligence added as read-only secondary surfaces in this stack. Withdrawal execution remains blocked by current live-authority context. |
-| **Opportunities** | `CanonicalOpportunitiesScreen`; decision detail in root navigator | Canonical `/api/spread/opportunities`, `/api/xai/latest`; Alpha Marketplace preview comes from the same canonical snapshot; detail reads `/api/xai/decision/{decision_id}` | Current canonical Opportunities screen is read-only and opens decision detail. Legacy Tracker under Home separately exposes simulate and guarded trade flows. | Keep canonical decision IDs; do not represent the mini marketplace preview as the full Marketplace surface. |
-| **OMAR** | `CanonicalOmarScreen` | Canonical `/api/xai/latest`; decision detail uses `/api/xai/decision/{decision_id}` | Read-only recommendation/learning evidence. No OMAR execute command. | Expand evidence and learning explanation later without introducing execution authority. |
+| **Opportunities** | `CanonicalOpportunitiesScreen`; decision detail in root navigator | Canonical `/api/spread/opportunities`, XAI decision context, route/leg and simulation evidence from the canonical opportunity projection; on-demand `GET /api/inl/explain/opportunity/{opp_id}` | Read-only route topology/leg inspection, INL advisory explanation, and navigation to exact canonical decision lifecycle. Legacy Tracker under Home separately exposes simulate and guarded trade flows. | Route fields are backend-supplied only; INL remains advisory and cannot admit, size, authorize, or execute. |
+| **OMAR** | `CanonicalOmarScreen` | Canonical `/api/xai/latest`; on-focus `GET /api/inl/daily_digest`; decision detail uses `/api/xai/decision/{decision_id}` | Read-only recommendation/learning evidence, backend INL digest, and canonical decision lineage. No OMAR execute command. | Digest values remain backend-reported; no estimated P&L is relabeled realized and no execution authority is introduced. |
 | **Risk** | `DefensiveLayerScreen` | Command Center risk/kill-switch/execution state; canonical `/api/risk/live-state` and `/api/system/execution/quality`; stress read/evaluation via `/api/stress/evaluate` | Defensive control patches via `cc.setControls` and the existing command-center mutation guard; stress scenario evaluation is read/evaluation only. | Preserve reason codes, hard-stop state and backend authority. Never infer green status from a local toggle. |
-| **Activity** | `CanonicalActivityScreen`; older Ledger and Tracker surfaces remain nested in Capital/Home | Canonical Activity is projected from `/api/fund/summary` ledger transactions. Tracker receipt polling uses `/api/tx/receipt`. | Canonical Activity is read-only. Tracker can inspect receipt state after submission. | Keep pending/submitted/confirmed/settled distinct. The canonical Activity surface currently does not independently fetch a per-transaction receipt. |
+| **Activity** | `CanonicalActivityScreen`; older Ledger and Tracker surfaces remain nested in Capital/Home; canonical decision detail opened from Opportunities | Canonical Activity is projected from `/api/fund/summary`; decision detail reads `/api/xai/decision/{decision_id}` and its allow-listed canonical settlement projection. Tracker receipt polling uses `POST /api/tx/receipt`. | Read-only lifecycle stages preserve decision, sizing, execution, receipt, outcome, settlement and learning identities; realized economics require verified settlement. | Keep pending/submitted/confirmed/settled distinct. The canonical Activity surface still lacks the full per-transaction block/gas receipt terminal. |
 
 ## Secondary/operator surfaces
 
@@ -145,3 +146,11 @@ Source references:
 7. `typecheck:full` remains a non-blocking diagnostic baseline in CI; blocking mobile validation is `typecheck:ci` plus `ci:test`.
 
 These are bounded Gate 2/Gate 4 follow-up items. They are not addressed by adding separate fetch loops to the new screens. The new Alpha and MEV views intentionally reuse the shared canonical snapshot.
+
+
+## Follow-on route and INL detail
+
+- **Flash-arbitrage visualization:** the Opportunities card now renders backend-supplied route topology, continuity, leg venue, token in/out, pool, raw amount/quote/minimum output, fee, slippage reserve, and simulation evidence. Missing route fields remain unavailable; no route or profitability is synthesized.
+- **Canonical lifecycle:** the decision-detail route is registered in the root navigator. It resolves the exact `decision_id` through XAI and the canonical settlement ledger, preserves lifecycle identifiers separately, and gates realized economics on canonical settlement verification.
+- **INL:** OMAR reads the canonical daily digest on screen focus; Opportunities loads the explanation endpoint only on operator request. Both surfaces are advisory/read-only and reset their local projection when the selected backend origin changes.
+- **Remaining endpoint consumers:** reliability/KDS, multichain state/summary, RFT sample/replay/verify, capital explanation, and some launch-family detail adapters still need explicit screen consumers. See the endpoint coverage ledger for exact route/method/adapter status and the next bounded implementation gates.

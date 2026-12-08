@@ -749,7 +749,7 @@
   "legacy_data_roots": [
     "data"
   ],
-  "mobile_test_file_count": 16,
+  "mobile_test_file_count": 17,
   "mobile_test_files": [
     "amounts.test.ts",
     "canonical-contracts.test.ts",
@@ -758,6 +758,7 @@
     "execution-summary.test.ts",
     "explain-summary.test.ts",
     "fund-utils.test.ts",
+    "inl-read-models.test.ts",
     "launch-store.test.ts",
     "launch-utils.test.ts",
     "mutation-guard.test.ts",

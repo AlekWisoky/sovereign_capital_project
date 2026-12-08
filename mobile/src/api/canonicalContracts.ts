@@ -48,6 +48,16 @@ export type EngineStateResponse = CanonicalProjection<{
 export type LaunchFamilyDetailResponse = CanonicalProjection<JsonObject>;
 export type XaiLatestResponse = CanonicalProjection<{ ok?: boolean; items?: JsonObject[]; storage?: JsonObject }>;
 export type XaiDecisionResponse = CanonicalProjection<{ ok?: boolean; item?: JsonObject | null; canonical_settlement?: JsonObject | null; storage?: JsonObject }>;
+export type InlDailyDigestResponse = CanonicalProjection<{
+  ok?: boolean;
+  pnl?: JsonObject & { window?: number };
+  behaveagent?: JsonObject & { enabled?: boolean; confidence?: number };
+  blockspace?: JsonObject & {
+    lane?: string;
+    status?: string;
+    summary?: JsonObject & { competition_pressure?: number };
+  };
+}>;
 export type ReliabilityStateResponse = CanonicalProjection<{ ok?: boolean; state?: JsonObject }>;
 export type KdsStateResponse = CanonicalProjection<{ ok?: boolean; state?: JsonObject }>;
 export type RiskLiveStateResponse = CanonicalProjection<JsonObject>;
@@ -163,6 +173,13 @@ export const CANONICAL_READ_CONTRACTS = {
     capability: "none",
     truthFamily: "xai_decision",
     readModel: "xai_decision_projection_v1",
+  },
+  inlDailyDigest: {
+    method: "GET",
+    path: "/api/inl/daily_digest",
+    capability: "none",
+    truthFamily: "inl_daily_digest",
+    readModel: "inl_daily_digest_projection_v1",
   },
   reliabilityState: {
     method: "GET",
@@ -343,6 +360,13 @@ export async function canonicalXaiDecision(baseUrl: string, decisionId: string, 
   return requireSummaryContract(
     (await apiGet(baseUrl, path, headers(adminKey))) as XaiDecisionResponse,
     CANONICAL_READ_CONTRACTS.xaiDecision,
+  );
+}
+
+export async function canonicalInlDailyDigest(baseUrl: string, adminKey?: string): Promise<InlDailyDigestResponse> {
+  return requireSummaryContract(
+    (await apiGet(baseUrl, CANONICAL_READ_CONTRACTS.inlDailyDigest.path, headers(adminKey))) as InlDailyDigestResponse,
+    CANONICAL_READ_CONTRACTS.inlDailyDigest,
   );
 }
 
