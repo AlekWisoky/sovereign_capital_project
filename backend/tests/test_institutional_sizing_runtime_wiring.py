@@ -125,6 +125,8 @@ def test_runtime_adapter_materializes_authoritative_capital_and_prime_context(mo
     assert contract["wealth_goal"]["current_return_pct"] == 3.0
     assert contract["wealth_goal"]["aggressiveness_cap"] == 0.72
     assert contract["wealth_goal"]["capital_commitment_pct"] == 25.0
+    assert "wealth_goal_aggressiveness" in record["sizing"]["constraints_applied"]
+    assert record["sizing"]["approved_notional_usd"] <= 150_000.0
     assert record["behavior_change"] == "none"
 
 
