@@ -10,7 +10,8 @@ import { VicXStatusPanel } from "./VicXStatusPanel";
 function formatMode(mode: ControlMode | undefined): string {
   if (mode === "auto") return "Auto";
   if (mode === "assist") return "Assist";
-  return "View Only";
+  if (mode === "view_only") return "View Only";
+  return "Unavailable";
 }
 
 function formatTime(tsMs?: number): string {
@@ -29,8 +30,9 @@ export function ControlCenterSheet() {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("");
 
-  const mode = useMemo<ControlMode>(() => {
-    return (snap?.controlMode ?? snap?.governance.controlMode ?? "view_only") as ControlMode;
+  const mode = useMemo<ControlMode | undefined>(() => {
+    const value = snap?.controlMode ?? snap?.governance.controlMode;
+    return value === "auto" || value === "assist" || value === "view_only" ? value : undefined;
   }, [snap]);
   const vicXStatus = useMemo(() => commandCenterVicXAutoTradingStatus(snap), [snap]);
   const vicXStatusColor = vicXStatus.tone === "danger"
