@@ -129,6 +129,9 @@ jobs:
       - name: Install mobile dependencies
         working-directory: mobile
         run: npm ci --no-audit --no-fund --legacy-peer-deps
+      - name: Install pinned React Native mounted-test renderer
+        working-directory: mobile
+        run: npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund --legacy-peer-deps react-test-renderer@18.2.0
       - name: Verify Expo CLI tar CommonJS interop
         working-directory: mobile
         run: npm run verify:expo-tar-interop
