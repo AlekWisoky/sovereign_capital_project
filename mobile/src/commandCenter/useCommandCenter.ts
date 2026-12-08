@@ -25,7 +25,8 @@ type CommandCenterValue = {
   realtimeSummary: ReconciliationState<SummaryData>;
   loading: boolean;
   error: string;
-  refresh: () => Promise<void>;
+  /** True only when a fresh authoritative Command Center snapshot was read. */
+  refresh: () => Promise<boolean>;
   source: DataSource;
   setSource: (source: DataSource) => void;
   setControls: (patch: ControlPatch, reason: string) => Promise<{ ok: boolean; error?: string }>;
@@ -95,9 +96,10 @@ function useCommandCenterController(): CommandCenterValue {
     return canonicalReconcilerRef.current;
   }
 
-  async function refresh() {
-    if (refreshInFlightRef.current) return;
+  async function refresh(): Promise<boolean> {
+    if (refreshInFlightRef.current) return false;
     refreshInFlightRef.current = true;
+    let commandCenterRefreshSucceeded = false;
     setLoading(true);
     setCanonicalLoading(true);
 
@@ -107,6 +109,7 @@ function useCommandCenterController(): CommandCenterValue {
       try {
         const snap = await provider.snapshot();
         reconciler.acceptAuthoritative(snap, snap.portfolio.updatedAtMs, Date.now());
+        commandCenterRefreshSucceeded = true;
         const next = reconciler.snapshot();
         setSnapshot(next.value ?? null);
         setReconciliation(next);
@@ -142,6 +145,7 @@ function useCommandCenterController(): CommandCenterValue {
       setCanonicalLoading(false);
       refreshInFlightRef.current = false;
     }
+    return commandCenterRefreshSucceeded;
   }
 
   useEffect(() => {
