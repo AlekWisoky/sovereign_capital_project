@@ -31,27 +31,47 @@ function requireChainMap(value: unknown): Record<string, JsonObject> {
   return value as Record<string, JsonObject>;
 }
 
+function requireSummaryContract(
+  value: unknown,
+): MultichainSummaryResponse["summaryContract"] {
+  if (
+    !isRecord(value)
+    || value.truthFamily !== "multichain_runtime"
+    || value.readModel !== "multichain_runtime_summary_projection_v1"
+  ) {
+    throw new Error("multichain_summary_contract_mismatch");
+  }
+  return value as MultichainSummaryResponse["summaryContract"];
+}
+
+function requireActiveChain(
+  value: unknown,
+  chains: Record<string, JsonObject>,
+): string {
+  if (typeof value !== "string") throw new Error("multichain_active_chain_missing");
+  if (!chains[value]) throw new Error("multichain_active_chain_missing_from_summary");
+  return value;
+}
+
+function parseMultichainSummary(value: unknown): MultichainSummaryResponse {
+  if (!isRecord(value)) throw new Error("multichain_summary_unavailable");
+  const summaryContract = requireSummaryContract(value.summaryContract);
+  const chains = requireChainMap(value.chains);
+  const active = requireActiveChain(value.active, chains);
+  return {
+    ...value,
+    active,
+    chains,
+    summaryContract,
+  } as MultichainSummaryResponse;
+}
+
 export async function getMultichainSummary(
   baseUrl: string,
   adminKey?: string,
 ): Promise<MultichainSummaryResponse> {
   const payload = await fetchMultichainSummary(baseUrl, adminKey);
-  if (!isRecord(payload)) throw new Error("multichain_summary_unavailable");
-  const contract = payload.summaryContract;
-  if (!isRecord(contract)
-    || contract.truthFamily !== "multichain_runtime"
-    || contract.readModel !== "multichain_runtime_summary_projection_v1") {
-    throw new Error("multichain_summary_contract_mismatch");
-  }
-  if (typeof payload.active !== "string") throw new Error("multichain_active_chain_missing");
-  const chains = requireChainMap(payload.chains);
-  if (!chains[payload.active]) throw new Error("multichain_active_chain_missing_from_summary");
-  return {
-    ...payload,
-    active: payload.active,
-    chains,
-    summaryContract: contract as MultichainSummaryResponse["summaryContract"],
-  } as MultichainSummaryResponse;
+  return parseMultichainSummary(payload);
 }
 
 export async function getMultichainState(
