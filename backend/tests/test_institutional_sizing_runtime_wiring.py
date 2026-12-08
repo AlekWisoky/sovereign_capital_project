@@ -14,7 +14,7 @@ from victor_ai_bot.treasury.engine_capital_policy import engine_capital_limits
 
 # This slice verifies context/lineage wiring only; canonical admission remains authoritative.
 def _runtime():
-    return SimpleNamespace(
+    runtime = SimpleNamespace(
         capital_engine_state=lambda: {
             "status": "ok",
             "freshness_class": "fresh",
@@ -30,20 +30,35 @@ def _runtime():
                 "familyExposure": {"flash_arb": 0.0},
             }
         ),
-        _wealth_goal_service=SimpleNamespace(
-            snapshot=lambda: {
+        _wealth_goal_service=None,
+        cfg=SimpleNamespace(execution=SimpleNamespace(live_authority=False)),
+    )
+
+    def wealth_goal_state(supplied_runtime):
+        assert supplied_runtime is runtime
+        return {
+            "ok": True,
+            "goal": {
+                "target_return_percentage": 9.0,
+                "risk_tolerance": "moderate",
+                "max_drawdown_pct": 10.0,
+                "capital_commitment_pct": 25.0,
+            },
+            "state": {
                 "targetReturnPct": 9.0,
                 "currentReturnPct": 3.0,
                 "capitalCommitmentPct": 25.0,
-                "aggressivenessCap": 1.0,
+                "aggressivenessCap": 0.72,
                 "maxDrawdownPct": 10.0,
                 "drawdownPct": 1.0,
                 "timeframeDays": 30,
                 "goalStatus": "active",
-            }
-        ),
-        cfg=SimpleNamespace(execution=SimpleNamespace(live_authority=False)),
-    )
+                "pacing": "measured",
+            },
+        }
+
+    runtime._wealth_goal_service = SimpleNamespace(state=wealth_goal_state)
+    return runtime
 
 
 def _opp():
@@ -106,6 +121,10 @@ def test_runtime_adapter_materializes_authoritative_capital_and_prime_context(mo
     assert contract["capital"]["prime_available"] is True
     assert contract["capital"]["prime_capacity_usd"] == 10_000_000.0
     assert contract["requested_notional_usd"] == 250_000.0
+    assert contract["wealth_goal"]["target_return_pct"] == 9.0
+    assert contract["wealth_goal"]["current_return_pct"] == 3.0
+    assert contract["wealth_goal"]["aggressiveness_cap"] == 0.72
+    assert contract["wealth_goal"]["capital_commitment_pct"] == 25.0
     assert record["behavior_change"] == "none"
 
 
