@@ -182,7 +182,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       const r = await guardedSelectChain(state.baseUrl, c, state.adminKey, context);
       const active = String(r?.active ?? c);
-      const chains = (r?.chains ?? multichain.chains ?? []).map((x: unknown) => String(x));
+      const remoteChains = r?.chains;
+      const chains = Array.isArray(remoteChains)
+        ? remoteChains.map((x: unknown) => String(x))
+        : multichain.chains;
       setMultichain({ ok: !!r?.ok, active, chains, last_refresh_ms: Date.now() });
       dispatch({ type: 'set', patch: { activeChain: active, chain: active } });
     } catch {

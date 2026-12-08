@@ -18,7 +18,7 @@ export function StackedBarChart({ title, segments }: { title?: string; segments:
       {title ? <Text style={{ color: theme.colors.textMuted, fontSize: 12, fontWeight: '800', marginBottom: 8 }}>{title}</Text> : null}
       <View style={{ height: 16, flexDirection: 'row', overflow: 'hidden', borderRadius: 999, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
         {safe.map((segment) => (
-          <View key={segment.label} style={{ width: `${(segment.value / total * 100).toFixed(2)}%`, backgroundColor: segment.color }} />
+          <View key={segment.label} style={{ width: `${(segment.value / total * 100).toFixed(2)}%` as `${number}%`, backgroundColor: segment.color }} />
         ))}
       </View>
       <View style={{ marginTop: 10, flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>

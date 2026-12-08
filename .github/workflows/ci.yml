@@ -132,12 +132,8 @@ jobs:
       - name: Verify Expo CLI tar CommonJS interop
         working-directory: mobile
         run: npm run verify:expo-tar-interop
-      - name: Whole-app TypeScript check (baseline diagnostic, non-blocking)
+      - name: Whole-app TypeScript check (blocking)
         working-directory: mobile
-        # Known pre-existing 48-error baseline, explicitly out of scope for the
-        # 01A contract freeze. Kept visible as a diagnostic but must not block
-        # the gate. typecheck:ci + ci:test below remain the blocking gates.
-        continue-on-error: true
         run: npm run typecheck:full
       - name: Mobile unit tests
         working-directory: mobile

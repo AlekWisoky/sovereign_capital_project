@@ -21,7 +21,7 @@ export function HorizontalBarChart({ rows, max = 100, compact = false }: { rows:
               <Text style={{ color: theme.colors.textMuted, fontWeight: '700', fontSize: 12 }}>{row.subValue ?? `${row.value.toFixed(1)}`}</Text>
             </View>
             <View style={{ height, borderRadius: 999, overflow: 'hidden', backgroundColor: theme.colors.surface2, borderWidth: 1, borderColor: theme.colors.border }}>
-              <View style={{ width: `${(pct * 100).toFixed(1)}%`, height: '100%', borderRadius: 999, backgroundColor: color }} />
+              <View style={{ width: `${(pct * 100).toFixed(1)}%` as `${number}%`, height: '100%', borderRadius: 999, backgroundColor: color }} />
             </View>
           </View>
         );
