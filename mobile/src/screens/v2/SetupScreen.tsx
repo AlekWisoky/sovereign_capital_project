@@ -462,6 +462,16 @@ export function SetupScreen() {
     try {
       await guardedSelectChain(url, chain, key, context);
       await guardedSaveRpcPreferences(url, { read: readUrls, send: sendUrls, private: privateUrls }, key, context);
+      const gasUpdate = await guardedSetSettings(url, { gas_mode: gasMode }, key, context);
+      if (gasUpdate.ok !== true) {
+        throw new Error(String(gasUpdate.reason_code ?? gasUpdate.error ?? 'gas_mode_update_rejected'));
+      }
+      const gasReadback = await gasPresets(url, key);
+      const observedGasMode = String((gasReadback as Record<string, unknown>)?.current_mode ?? '').trim().toLowerCase();
+      if (observedGasMode !== gasMode) {
+        throw new Error('gas_mode_sync_mismatch');
+      }
+      setBackendGasMode(observedGasMode);
       await guardedSetLaunchMode(url, launchModeLocal, key, context);
       if (preset) await guardedApplyPreset(url, chain, preset, key, context);
       setStatus('Saved and synchronized. Live authority remains disabled.');
