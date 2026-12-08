@@ -7,7 +7,7 @@ The mobile app now:
 - Renders canonical opportunities in a virtualized React Native `FlatList`; route legs and simulation evidence are shown only when supplied by the backend.
 - Includes `flash_arb` candidates in the MEV Intelligence family filter (the previous filter matched only names containing `mev`).
 - Shows MEV/flash-arbitrage candidate, admitted, blocked and simulation-gate counts from the canonical snapshot.
-- Keeps Alpha Marketplace read-only. The backend contract declares `internal_only`, requires evidence for promotion, and sets execution authority to `canonical_lifecycle_only`.
+- Keeps Alpha Marketplace read-only. The backend contract declares `internal_only`, requires evidence for promotion, and sets execution authority to `canonical_lifecycle_only`; the current runtime does not expose direct marketplace-to-Auto candidate ingestion.
 - Does not fabricate builder, relay, outbid, calldata-trace, or per-event timestamp fields absent from current read contracts.
 
 ## Research-derived product requirements
