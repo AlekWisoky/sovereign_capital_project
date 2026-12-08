@@ -108,8 +108,11 @@ function useCommandCenterController(): CommandCenterValue {
     try {
       try {
         const snap = await provider.snapshot();
-        reconciler.acceptAuthoritative(snap, snap.portfolio.updatedAtMs, Date.now());
-        commandCenterRefreshSucceeded = true;
+        commandCenterRefreshSucceeded = reconciler.acceptAuthoritative(
+          snap,
+          snap.portfolio.updatedAtMs,
+          Date.now(),
+        );
         const next = reconciler.snapshot();
         setSnapshot(next.value ?? null);
         setReconciliation(next);
