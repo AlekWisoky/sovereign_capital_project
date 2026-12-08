@@ -89,7 +89,7 @@ The mobile client is a read-model consumer and guarded-command presenter. Backen
 | Method | Endpoint / operation | Guard |
 |---|---|---|
 | POST | `/api/commandcenter/control` | Command Center mutation classifier and confirmation |
-| POST | `/api/settings`, `/api/safety` | Settings patch is classified; assist/auto/unpause cannot bypass live authority |
+| POST | `/api/settings`, `/api/safety` | Assist remains non-autonomous and backend-governed; Auto and ambiguous unpause aliases require live authority |
 | POST | `/api/opportunities/simulate` | Admin/control operation; simulation is not execution |
 | POST | `/api/opportunities/trade` | Execution guard requires backend live authority |
 | POST | `/api/launch/mode`, `/api/launch/enable-next`, `/api/launch/pause-family`, `/api/launch/revert-family`, `/api/launch/quarantine-family` | Launch-control guard and explicit operator confirmation |
