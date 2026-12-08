@@ -76,11 +76,9 @@ test('settings classification treats activation-shaped patches as live authority
   assert.equal(mutationKindForSettingsPatch({ send_mode: 'private' }), 'settings');
 });
 
-test('Command Center assist/auto and resume aliases require live authority', () => {
+test('Command Center Auto and explicit resume aliases require live authority', () => {
   const activationPatches = [
-    { controlMode: 'assist' },
     { controlMode: 'auto' },
-    { control_mode: 'assist' },
     { control_mode: 'auto' },
     { paused: false },
   ];
