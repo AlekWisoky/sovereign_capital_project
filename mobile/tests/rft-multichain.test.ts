@@ -124,6 +124,25 @@ test("RFT sample rejects malformed episode identity instead of inventing a repla
   });
 });
 
+test("RFT sample rejects invalid block locations", async () => {
+  await withFetch(async () => response({
+    ok: true,
+    items: [{
+      context: {
+        episode_id: "episode-1",
+        decision_id: "decision-1",
+        chain: "ethereum",
+        chain_id: 1,
+        block_number: "not-a-block",
+        opportunity_id: "opportunity-1",
+      },
+      reference: {},
+    }],
+  }), async () => {
+    await assert.rejects(getRftEpisodeSample("https://api.example.test"), /rft_episode_location_invalid/);
+  });
+});
+
 test("RFT replay bundle URL-encodes and verifies exact replay event identity", async () => {
   let requestUrl = "";
   await withFetch(async (input) => {
@@ -160,6 +179,22 @@ test("RFT replay bundle rejects a response for a different event", async () => {
     },
   }), async () => {
     await assert.rejects(getRftReplayBundle("https://api.example.test", "expected-event"), /rft_replay_bundle_identity_mismatch/);
+  });
+});
+
+test("RFT replay bundle rejects invalid chain and block metadata", async () => {
+  await withFetch(async () => response({
+    ok: true,
+    bundle: {
+      event_id: "event-1",
+      event_hash: "hash",
+      decision_id: "decision-1",
+      chain: "ethereum",
+      chain_id: "not-a-chain",
+      block_number: 123,
+    },
+  }), async () => {
+    await assert.rejects(getRftReplayBundle("https://api.example.test", "event-1"), /rft_replay_bundle_contract_invalid/);
   });
 });
 
