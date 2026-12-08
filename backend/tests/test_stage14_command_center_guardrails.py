@@ -113,7 +113,7 @@ def test_command_center_accepts_top_level_control_fields_for_backward_compatible
     assert result.payload["reason"] == "resume in assist"
     assert rt._cc.controls.control_mode == "assist"
     assert rt._cc.controls.paused is False
-    assert rt.calls == [{"auto_trading": True}]
+    assert rt.calls == [{"auto_trading": False}]
 
 
 def test_command_center_rejects_empty_control_payload_instead_of_silent_noop():
@@ -139,3 +139,14 @@ def test_command_center_rejects_ambiguous_nested_and_top_level_control_conflicts
     assert result.error == "ambiguous_control_patch"
     assert result.payload["status"] == "invalid"
     assert rt.calls == []
+
+
+def test_emergency_pause_disables_runtime_auto_trading_without_erasing_requested_mode():
+    rt = _RT(paused=False, control_mode="auto")
+    result = CommandCenterService().apply_controls(
+        rt, {"patch": {"paused": True}, "reason": "emergency pause"}
+    )
+    assert result.ok is True
+    assert rt._cc.controls.control_mode == "auto"
+    assert rt._cc.controls.paused is True
+    assert rt.calls == [{"auto_trading": False}]
