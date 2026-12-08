@@ -12,7 +12,7 @@ import { useTheme } from '../../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
 import { health, deployInfo, rpcPreferences, launchState, listPresets, gasPresets } from '../../api/client';
 import { getMultichainSummary, getMultichainState, type MultichainSummaryResponse, type MultichainStateResponse } from '../../api/multichain';
-import { guardedApplyPreset, guardedSaveRpcPreferences, guardedSelectChain, guardedSetLaunchMode } from '../../api/guardedMutations';
+import { guardedApplyPreset, guardedSaveRpcPreferences, guardedSelectChain, guardedSetLaunchMode, guardedSetSettings } from '../../api/guardedMutations';
 import { sanitizeDiagnosticText } from '../../api/diagnosticSanitizer';
 import { guardMutation, type MutationGuardContext } from '../../api/mutationGuard';
 import { deleteSecureString, setSecureString } from '../../utils/secureStore';
