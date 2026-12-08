@@ -4,6 +4,7 @@
     "module": "commonjs",
     "moduleResolution": "node",
     "outDir": ".ci-build",
+    "jsx": "react",
     "noEmit": false
   }
 }
