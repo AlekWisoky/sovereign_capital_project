@@ -130,8 +130,8 @@ export function CanonicalOpportunitiesScreen() {
               </View>
             )}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-              <Metric label="Expected gross · USD" value={usd(opp.expectedGrossProfitUsd)} theme={theme} />
               <Metric label="Expected net · USD" value={usd(opp.expectedNetProfitUsd)} theme={theme} />
+              <Metric label="Expected gross · USD" value={usd(opp.expectedGrossProfitUsd)} theme={theme} />
               <Metric label="ROI" value={percent(opp.expectedRoiPct)} theme={theme} />
               <Metric label="Success probability" value={probability(opp.pSuccess ?? opp.confidence)} theme={theme} />
               <Metric label="Required capital · USD" value={usd(opp.requiredCapitalUsd)} theme={theme} />
