@@ -1,12 +1,12 @@
 # System Truth
 
-- generated_at: 2026-10-14T18:12:59.000Z
+- generated_at: 2026-12-08T13:21:54.004000Z
 - generated_at_ms: 1792001579000
 - generated_at_iso: 2026-10-14T18:12:59.000Z
 - thin_shell_runtime_py_lines: 47
 - thin_shell_api_py_lines: 21
-- backend_test_file_count: 381
-- mobile_test_file_count: 18
+- backend_test_file_count: 382
+- mobile_test_file_count: 19
 - route_count: 167
 - route_count_basis: app_routes
 - http_route_count: 163

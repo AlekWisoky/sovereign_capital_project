@@ -440,6 +440,10 @@
     "test_withdraw_route_failure_semantics_maintenance.py",
     "test_xai_canonical_settlement_projection.py"
   ],
+  "backend_test_names": [
+    "test_arb_engine_route_budget.py",
+    "test_market_pipeline_telemetry.py"
+  ],
   "broad_exception_inventory": {
     "backend_sites": [
       {
@@ -719,12 +723,12 @@
     }
   },
   "framework_route_count": 4,
-  "generatedAt": "2026-10-04T05:51:11.946Z",
-  "generatedAtIso": "2026-10-04T05:51:11.946Z",
-  "generatedAtMs": 1791093071946,
-  "generated_at": "2026-10-14T18:12:59.000Z",
-  "generated_at_iso": "2026-10-14T18:12:59.000Z",
-  "generated_at_ms": 1792001579000,
+  "generatedAt": "2026-12-08T13:21:54.004000Z",
+  "generatedAtIso": "2026-12-08T13:21:54.004000Z",
+  "generatedAtMs": 1796736114004,
+  "generated_at": "2026-12-08T13:21:54.004000Z",
+  "generated_at_iso": "2026-12-08T13:21:54.004000Z",
+  "generated_at_ms": 1796736114004,
   "health_states": [
     "live",
     "degraded",
@@ -749,7 +753,7 @@
   "legacy_data_roots": [
     "data"
   ],
-  "mobile_test_file_count": 18,
+  "mobile_test_file_count": 19,
   "mobile_test_files": [
     "amounts.test.ts",
     "canonical-contracts.test.ts",
@@ -767,6 +771,7 @@
     "reconciliation.test.ts",
     "rft-multichain.test.ts",
     "route-lifecycle.test.ts",
+    "secure-store-persistence.test.ts",
     "wealth-goal-summary.test.ts",
     "ws-summary.test.ts"
   ],
@@ -2172,6 +2177,7 @@
     ]
   },
   "tests": {
+    "backend_test_file_count": 341,
     "backend_test_files": 376,
     "backend_test_names": [
       "test_95plus_realism.py",
@@ -2568,6 +2574,7 @@
       "reconciliation.test.ts",
       "rft-multichain.test.ts",
       "route-lifecycle.test.ts",
+      "secure-store-persistence.test.ts",
       "wealth-goal-summary.test.ts",
       "ws-summary.test.ts"
     ],
@@ -2588,10 +2595,10 @@
       "reconciliation.test.ts",
       "rft-multichain.test.ts",
       "route-lifecycle.test.ts",
+      "secure-store-persistence.test.ts",
       "wealth-goal-summary.test.ts",
       "ws-summary.test.ts"
-    ],
-    "backend_test_file_count": 341
+    ]
   },
   "thin_shell_api_py_lines": 21,
   "thin_shell_runtime_py_lines": 47,
@@ -2599,9 +2606,5 @@
     "api_py_lines": 21,
     "runtime_py_lines": 47
   },
-  "websocket_route_count": 4,
-  "backend_test_names": [
-    "test_arb_engine_route_budget.py",
-    "test_market_pipeline_telemetry.py"
-  ]
+  "websocket_route_count": 4
 }

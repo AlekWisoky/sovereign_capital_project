@@ -1,0 +1,8 @@
+export function sanitizePersistedSettings(raw: unknown): Record<string, unknown> {
+  const parsed = raw && typeof raw === 'object' && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : {};
+  // Private RPC URLs may contain provider credentials; they are stored only
+  // through the platform secure store and must never survive AsyncStorage writes.
+  return { ...parsed, adminKey: '', hasAdminKeySecure: false, premiumRpcPrivateUrls: [] };
+}
