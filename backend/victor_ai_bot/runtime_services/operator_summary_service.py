@@ -1176,10 +1176,10 @@ class OperatorSummaryService:
             if explicit_mode in {"view_only", "assist", "auto"}
             else ("view_only" if paused else ("auto" if auto_trading else "assist"))
         )
+        # Explicit View Only implies pause. Otherwise preserve the operator's
+        # emergency pause; a requested Auto/Assist mode must not erase it.
         if control_mode == "view_only":
             paused = True
-        elif control_mode in {"assist", "auto"}:
-            paused = False
         sys_state = (
             "paused"
             if paused
@@ -1630,6 +1630,9 @@ class OperatorSummaryService:
                 },
             },
             "controlMode": control_mode,
+            # Report the runtime execution switch independently from requested
+            # control posture and the auto-trade admission gate.
+            "autoTradingEnabled": bool(auto_trading),
             "pausedReason": pause_reason,
             "rpcDegraded": rpc_degraded,
             "executionGate": execution_gate,
