@@ -5,6 +5,7 @@ import { useCommandCenter } from "../../commandCenter/useCommandCenter";
 import type { ControlMode, ControlPatch } from "../../commandCenter/types";
 import { SystemStateBadge } from "./SystemStateBadge";
 import { commandCenterVicXAutoTradingStatus } from "../../utils/command";
+import { VicXStatusPanel } from "./VicXStatusPanel";
 
 function formatMode(mode: ControlMode | undefined): string {
   if (mode === "auto") return "Auto";
@@ -159,11 +160,13 @@ export function ControlCenterSheet() {
                 </View>
               </View>
 
-              <View style={{ marginTop: theme.spacing.md, padding: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: vicXStatusColor }}>
-                <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>VicX · Backend Runtime Truth</Text>
-                <Text accessibilityRole="header" style={{ color: vicXStatusColor, marginTop: 6, fontWeight: "900" }}>{vicXStatus.label}</Text>
-                <Text style={{ color: theme.colors.textMuted, marginTop: 4, ...theme.typography.body }}>{vicXStatus.detail}</Text>
-              </View>
+              <VicXStatusPanel
+                status={vicXStatus}
+                accentColor={vicXStatusColor}
+                mutedColor={theme.colors.textMuted}
+                surfaceColor={theme.colors.surface1}
+                borderColor={theme.colors.border}
+              />
 
               <View style={{ marginTop: theme.spacing.md, padding: 12, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border }}>
                 <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>Status</Text>
