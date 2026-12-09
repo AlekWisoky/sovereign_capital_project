@@ -5,7 +5,7 @@ Generated at: `2026-12-08T13:21:54.004000Z`
 Generator: `scripts/render_verification_report.py`
 
 ## Backend verification inventory
-- Backend test files: **382**
+- Backend test files: **383**
 - Repro command: `cd backend && pytest -q`
 
 ## Critical hardening tests
