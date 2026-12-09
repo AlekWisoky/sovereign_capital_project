@@ -98,9 +98,16 @@ def choose_flashloan_size(
         ).get("active")
     )
     kill_active = bool((kill_switch_state or {}).get("suppressions"))
-    wealth_state = dict((wealth_goal_state or {}).get("state") or wealth_goal_state or {})
-    aggressiveness_cap = float(wealth_state.get("aggressivenessCap") or 1.0)
-    goal_commitment = float(wealth_state.get("capitalCommitmentPct") or 25.0)
+    wealth_root = dict(wealth_goal_state or {})
+    wealth_status = str(wealth_root.get("_wealth_goal_status") or "available")
+    if wealth_root.get("ok") is False and not wealth_root.get("_wealth_goal_status"):
+        reason = str(wealth_root.get("reason_code") or wealth_root.get("error") or "")
+        wealth_status = "unconfigured" if reason == "treasury_goal_unavailable" else "unavailable"
+    wealth_state = dict(wealth_root.get("state") or wealth_root)
+    aggressiveness_raw = wealth_state.get("aggressivenessCap", wealth_state.get("aggressiveness_cap"))
+    commitment_raw = wealth_state.get("capitalCommitmentPct", wealth_state.get("capital_commitment_pct"))
+    aggressiveness_cap = float(1.0 if aggressiveness_raw is None else aggressiveness_raw)
+    goal_commitment = float(25.0 if commitment_raw is None else commitment_raw)
     treasury_governance = treasury_governance_view(dict(treasury_state or {}))
     treasury_cap = float(treasury_governance.get("effective_borrow_mult_target_cap") or 1.0)
     family_targets = (
@@ -124,6 +131,27 @@ def choose_flashloan_size(
     }
     selected_provider = str(flashloan_resilience.get("selected_provider") or providers[0])
     fallback_provider = str(flashloan_resilience.get("fallback_provider") or "")
+    wealth_goal_block_reason = ""
+    if wealth_status == "unavailable":
+        wealth_goal_block_reason = str(wealth_root.get("_wealth_goal_reason_code") or wealth_root.get("reason_code") or "wealth_goal_unavailable")
+    elif goal_commitment <= 0.0:
+        wealth_goal_block_reason = "wealth_goal_commitment_zero"
+    elif aggressiveness_cap <= 0.0:
+        wealth_goal_block_reason = "wealth_goal_aggressiveness_zero"
+    if wealth_goal_block_reason:
+        return {
+            "allowed": False, "reason_code": wealth_goal_block_reason,
+            "requested_size_mult": requested, "size_mult": 0.0, "borrow_mult": 0.0,
+            "net_edge": 0.0, "fragility": 1.0, "provider_limit": 0.0,
+            "provider_priority": providers, "provider_candidates": [], "provider_score": 0.0,
+            "selected_provider": selected_provider, "fallback_provider": fallback_provider or selected_provider,
+            "provider_choice_reason": "wealth_goal_gate_blocked", "reason_codes": [wealth_goal_block_reason],
+            "candidates": [], "hard_cap": 0.0, "goal_aggressiveness_cap": aggressiveness_cap,
+            "goal_commitment_pct": goal_commitment, "pool_depth_cap": 0.0,
+            "route_viability_cap": 0.0, "distortion_cap": 0.0, "fragility_cap": 0.0,
+            "family_budget_cap": 0.0, "family_target_pct": float(family_target),
+            "family_target_known": bool(family_target_known), "resolved_family_target_key": resolved_family_target_key,
+        }
     leg_states = [
         dict(x) for x in list(flashloan_resilience.get("leg_states") or []) if isinstance(x, dict)
     ]

@@ -707,7 +707,7 @@ def load_config(path: str) -> AppConfig:
         time_horizon_seconds=int(grow.get("time_horizon_seconds", 7 * 24 * 3600)),
         risk_tolerance=str(grow.get("risk_tolerance", "conservative")),
         max_drawdown_pct=float(grow.get("max_drawdown_pct", 10.0)),
-        capital_commitment_pct=float(grow.get("capital_commitment_pct", 0.0)),
+        capital_commitment_pct=float(grow.get("capital_commitment_pct", 25.0)),
         priority_weight=float(grow.get("priority_weight", 1.0)),
     )
     treasury = TreasuryConfig(

@@ -264,3 +264,73 @@ def test_engine_capital_limits_accept_explicit_usd_values():
     assert result["family_capital_usd"] == 500_000.0
     assert result["economic_value_source"] == "capital_engine.deployable_usd"
     assert result["family_economic_value_source"] == "capital_engine.family_allocations_usd"
+
+def test_runtime_adapter_blocks_explicit_zero_commitment_end_to_end(monkeypatch):
+    monkeypatch.setattr(
+        "victor_ai_bot.runtime_services.institutional_sizing_runtime.CapitalAdmissionService.evaluate",
+        lambda self, runtime, opp, decision=None: _admitted_result(),
+    )
+    runtime = _runtime()
+    original_state = runtime._wealth_goal_service.state
+    def zero_commitment_state(supplied_runtime):
+        payload = original_state(supplied_runtime)
+        payload["goal"]["capital_commitment_pct"] = 0.0
+        payload["state"]["capitalCommitmentPct"] = 0.0
+        return payload
+    runtime._wealth_goal_service.state = zero_commitment_state
+    opportunity = _opp()
+    result = InstitutionalSizingAdmissionService().evaluate(runtime, opportunity)
+    record = result.details["institutionalSizing"]
+    assert record["valid"] is True
+    assert record["contract"]["wealth_goal"]["capital_commitment_pct"] == 0.0
+    assert record["sizing"]["approved_notional_usd"] == 0.0
+    assert result.allowed is False
+    assert result.reason_code == "wealth_goal_commitment_zero"
+
+
+def test_runtime_adapter_distinguishes_wealth_goal_service_failure(monkeypatch):
+    monkeypatch.setattr(
+        "victor_ai_bot.runtime_services.institutional_sizing_runtime.CapitalAdmissionService.evaluate",
+        lambda self, runtime, opp, decision=None: _admitted_result(),
+    )
+    runtime = _runtime()
+    runtime._wealth_goal_service.state = lambda _runtime: (_ for _ in ()).throw(RuntimeError("storage unavailable"))
+    opportunity = _opp()
+    result = InstitutionalSizingAdmissionService().evaluate(runtime, opportunity)
+    record = result.details["institutionalSizing"]
+    assert record["contract"]["wealth_goal"]["availability_status"] == "unavailable"
+    assert "wealth_goal_unavailable" in record["errors"]
+    assert result.allowed is False
+    assert result.reason_code == "wealth_goal_unavailable"
+    assert "sizing_id" not in opportunity.meta
+
+
+def test_runtime_adapter_keeps_unconfigured_goal_distinct_from_service_failure(monkeypatch):
+    monkeypatch.setattr(
+        "victor_ai_bot.runtime_services.institutional_sizing_runtime.CapitalAdmissionService.evaluate",
+        lambda self, runtime, opp, decision=None: _admitted_result(),
+    )
+    runtime = _runtime()
+    runtime._wealth_goal_service.state = lambda _runtime: {
+        "ok": False, "status": "unavailable", "reason_code": "treasury_goal_unavailable"
+    }
+    result = InstitutionalSizingAdmissionService().evaluate(runtime, _opp())
+    goal = result.details["institutionalSizing"]["contract"]["wealth_goal"]
+    assert goal["availability_status"] == "unconfigured"
+    assert goal["capital_commitment_pct"] == 25.0
+    assert result.allowed is True
+
+def test_institutional_sizing_rejects_success_payload_without_computed_wealth_state(monkeypatch):
+    monkeypatch.setattr(
+        "victor_ai_bot.runtime_services.institutional_sizing_runtime.CapitalAdmissionService.evaluate",
+        lambda self, runtime, opp, decision=None: _admitted_result(),
+    )
+    runtime = _runtime()
+    runtime._wealth_goal_service.state = lambda _runtime: {
+        "ok": True, "goal": {"capital_commitment_pct": 0.0}
+    }
+    result = InstitutionalSizingAdmissionService().evaluate(runtime, _opp())
+    record = result.details["institutionalSizing"]
+    assert record["contract"]["wealth_goal"]["availability_status"] == "unavailable"
+    assert result.allowed is False
+    assert result.reason_code == "wealth_goal_unavailable"

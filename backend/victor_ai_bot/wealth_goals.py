@@ -63,7 +63,7 @@ def normalize_goal_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     )
     max_drawdown_pct = clamp_float((payload or {}).get("max_drawdown_pct"), 1.0, 50.0, 10.0)
     capital_commitment_pct = clamp_float(
-        (payload or {}).get("capital_commitment_pct"), 1.0, 100.0, 25.0
+        (payload or {}).get("capital_commitment_pct"), 0.0, 100.0, 25.0
     )
     return {
         "target_return_percentage": target_return_pct,

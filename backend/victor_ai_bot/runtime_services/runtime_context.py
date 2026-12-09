@@ -73,6 +73,57 @@ def _safe_mapping(x: Any) -> Mapping[str, Any]:
     return x if isinstance(x, Mapping) else {}
 
 
+def _wealth_goal_unavailable(reason_code: str) -> Dict[str, Any]:
+    return {
+        "ok": False,
+        "status": "unavailable",
+        "reason_code": str(reason_code),
+        "_wealth_goal_status": "unavailable",
+        "_wealth_goal_reason_code": str(reason_code),
+    }
+
+
+def _normalize_wealth_goal_payload(payload: Any) -> Dict[str, Any]:
+    if not isinstance(payload, dict):
+        return _wealth_goal_unavailable("wealth_goal_state_invalid")
+    normalized = dict(payload)
+    state = payload.get("state")
+    has_legacy_state = "ok" not in payload and isinstance(state, dict) and bool(state)
+    if payload.get("ok") is True or has_legacy_state:
+        if not isinstance(state, dict) or not state:
+            return _wealth_goal_unavailable("wealth_goal_state_empty")
+        merged_state = dict(payload.get("goal") or {}) if isinstance(payload.get("goal"), dict) else {}
+        merged_state.update(state)
+        normalized["state"] = merged_state
+        normalized["_wealth_goal_status"] = "available"
+        return normalized
+    reason_code = str(
+        payload.get("reason_code") or payload.get("error") or "wealth_goal_state_unavailable"
+    )
+    status = "unconfigured" if reason_code == "treasury_goal_unavailable" else "unavailable"
+    normalized["_wealth_goal_status"] = status
+    normalized["_wealth_goal_reason_code"] = reason_code
+    return normalized
+
+
+def _load_wealth_goal_state(runtime: Any) -> Dict[str, Any]:
+    service = getattr(runtime, "_wealth_goal_service", None)
+    if service is None:
+        return _wealth_goal_unavailable("wealth_goal_service_unavailable")
+    state_method = getattr(service, "state", None)
+    snapshot_method = getattr(service, "snapshot", None)
+    try:
+        if callable(state_method):
+            payload = state_method(runtime)
+        elif callable(snapshot_method):
+            payload = snapshot_method()
+        else:
+            return _wealth_goal_unavailable("wealth_goal_state_method_unavailable")
+    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
+        return _wealth_goal_unavailable("wealth_goal_state_failed")
+    return _normalize_wealth_goal_payload(payload)
+
+
 @dataclass(frozen=True)
 class AdmissionContext:
     chain_id: int
@@ -183,15 +234,10 @@ def build_pending_state_snapshot(runtime: Any, opp: Any) -> PendingStateSnapshot
 
 
 def build_runtime_decision_context(runtime: Any) -> RuntimeDecisionContext:
-    wealth_goal: Dict[str, Any] = {}
+    wealth_goal = _load_wealth_goal_state(runtime)
     drawdown_state: Dict[str, Any] = {}
     kill_switch_state: Dict[str, Any] = {}
     treasury_state: Dict[str, Any] = {}
-    try:
-        if getattr(runtime, "_wealth_goal_service", None) is not None:
-            wealth_goal = runtime._wealth_goal_service.state(runtime)
-    except (AttributeError, KeyError, TypeError, ValueError):
-        wealth_goal = {}
     try:
         drawdown_state = runtime.drawdown_state() if hasattr(runtime, "drawdown_state") else {}
     except (AttributeError, KeyError, TypeError, ValueError):

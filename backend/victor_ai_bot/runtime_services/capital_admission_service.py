@@ -99,14 +99,16 @@ class CapitalAdmissionService:
 
     def _effective_notional_multiplier(self, decision: Any | None) -> float:
         try:
-            size_mult = float(getattr(decision, "size_mult", 1.0) or 1.0)
+            raw_size = getattr(decision, "size_mult", None)
+            size_mult = float(1.0 if raw_size is None else raw_size)
         except (AttributeError, TypeError, ValueError):
             size_mult = 1.0
         try:
-            borrow_mult = float(getattr(decision, "borrow_mult", 1.0) or 1.0)
+            raw_borrow = getattr(decision, "borrow_mult", None)
+            borrow_mult = float(1.0 if raw_borrow is None else raw_borrow)
         except (AttributeError, TypeError, ValueError):
             borrow_mult = 1.0
-        return max(0.10, float(size_mult) * float(borrow_mult))
+        return max(0.0, float(size_mult) * float(borrow_mult))
 
     def _base_requested_notional_usd(self, opp: Any, decision: Any | None) -> float:
         opp_meta = self._safe_dict(getattr(opp, "meta", None))

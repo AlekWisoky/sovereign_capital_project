@@ -246,3 +246,33 @@ def test_provider_address_resolution_uses_canonical_config():
     assert provider_address_from_config(_Cfg(), 'balancer') == _Chain.balancer_vault
     with pytest.raises(ValueError, match='unsupported_flashloan_provider:maker'):
         provider_address_from_config(_Cfg(), 'maker')
+
+def test_flashloan_sizing_blocks_zero_wealth_goal_commitment():
+    result = choose_flashloan_size(
+        envelope=_env(), requested_size_mult=1.4, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.05, "provider_priority": ["aave"], "selected_provider": "aave"},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 0.0}},
+        drawdown_state={"drawdownPct": 0.5, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["borrow_mult"] == 0.0
+    assert result["reason_code"] == "wealth_goal_commitment_zero"
+
+
+def test_flashloan_sizing_blocks_unavailable_wealth_goal_service():
+    result = choose_flashloan_size(
+        envelope=_env(), requested_size_mult=1.4, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.05, "provider_priority": ["aave"], "selected_provider": "aave"},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={"_wealth_goal_status": "unavailable", "_wealth_goal_reason_code": "wealth_goal_state_failed"},
+        drawdown_state={"drawdownPct": 0.5, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["reason_code"] == "wealth_goal_state_failed"
