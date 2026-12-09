@@ -230,8 +230,6 @@ def test_operator_summary_uses_metrics_only_when_runtime_switch_is_unavailable()
 
 
 def test_string_boolean_unpause_values_are_normalized_before_authorization(monkeypatch):
-    import pytest
-
     monkeypatch.setattr(
         "victor_ai_bot.runtime_services.command_center_service.AuxiliaryStateService.capital_policy",
         lambda self, runtime: {"commandCenter": {"autoAllowed": False}},
@@ -240,7 +238,7 @@ def test_string_boolean_unpause_values_are_normalized_before_authorization(monke
         rt = _RT(
             paused=True,
             control_mode="auto",
-            mutation_enabled=False,
+            mutation_enabled=True,
             governance_enabled=True,
         )
         result = CommandCenterService().apply_controls(
