@@ -49,3 +49,35 @@ def test_omar_context_preserves_unavailable_wealth_goal_status():
     context = monkeypatch_runtime._wealth_goal_learning_context()
     assert context["_wealth_goal_status"] == "unavailable"
     assert context["_wealth_goal_reason_code"] == "wealth_goal_service_unavailable"
+
+def test_omar_cannot_resurrect_zero_sizing_multiplier(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        decision_module, "build_features",
+        lambda opp: SimpleNamespace(margin_ratio=0.001, gas_ratio=0.0003, legs=2),
+    )
+    monkeypatch.setattr(decision_module, "opportunity_route_ready", lambda opp: (True, "", []))
+    monkeypatch.setattr(
+        decision_module, "inspect_profit_after_costs_truth",
+        lambda opp: SimpleNamespace(verified=True, positive=True),
+    )
+    rec = SimpleNamespace(
+        action="EXECUTE", size_mult=1.0, gas_mode="standard", veto=False,
+        state_key="s", confidence=0.9, trained=True, observations=10, reason="recommend",
+        to_dict=lambda: {"action": "EXECUTE", "size_mult": 1.0},
+    )
+    runtime = object.__new__(RuntimeDecisionFacade)
+    runtime.cfg = SimpleNamespace(chain=SimpleNamespace(name="ethereum"))
+    runtime._omar = SimpleNamespace(enabled=True, recommend=lambda context: rec)
+    runtime._wealth_goal_service = None
+    runtime._market_regime = {"volatility": 0.1}
+    runtime.capital_engine_state = lambda: {"capital_engine": {"status": "authorized"}}
+    opp = SimpleNamespace(id="opp-zero", route_id="route-zero", meta={"brain": {"p_success": 0.9, "ev_wei": 100}})
+    decision = SimpleNamespace(metadata={}, size_mult=0.0, borrow_mult=0.0, p_success=0.9, ev_wei=100)
+
+    chosen, selected = runtime._apply_omar_to_candidate(opp, decision, current_block=124)
+
+    assert chosen is opp
+    assert selected is decision
+    assert decision.size_mult == 0.0
+    assert decision.borrow_mult == 0.0
+    assert opp.meta["brain"]["size_mult_omar"] == 0.0

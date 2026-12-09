@@ -271,13 +271,16 @@ class RuntimeDecisionFacade:
             if decision is None:
                 decision = TradeDecision(action="trade", opp_id=str(getattr(opp, "id", "")), route_id=str(getattr(opp, "route_id", "")), size_mult=float(rec.size_mult), borrow_mult=1.0, gas_mode=str(rec.gas_mode), p_success=p_success, ev_wei=ev_wei, reason="omar_selected", rl_state="", rl_action_index=-1, portfolio=[str(getattr(opp, "id", ""))])
             else:
-                decision.size_mult = min(float(getattr(decision, "size_mult", 1.0) or 1.0), float(rec.size_mult))
-                decision.borrow_mult = min(float(getattr(decision, "borrow_mult", 1.0) or 1.0), 1.0)
+                current_size = getattr(decision, "size_mult", None)
+                current_borrow = getattr(decision, "borrow_mult", None)
+                decision.size_mult = min(float(1.0 if current_size is None else current_size), float(rec.size_mult))
+                decision.borrow_mult = min(float(1.0 if current_borrow is None else current_borrow), 1.0)
                 if str(rec.gas_mode) in {"standard", "fast", "instant"}:
                     decision.gas_mode = str(rec.gas_mode)
             if isinstance(getattr(opp, "meta", None), dict):
                 brain = dict(opp.meta.get("brain") or {})
-                brain["size_mult_omar"] = float(getattr(decision, "size_mult", 1.0) or 1.0)
+                resolved_size = getattr(decision, "size_mult", None)
+                brain["size_mult_omar"] = float(1.0 if resolved_size is None else resolved_size)
                 brain["gas_mode_omar"] = str(getattr(decision, "gas_mode", "standard") or "standard")
                 opp.meta["brain"] = brain
             omar.observe_decision(decision_id=identity.decision_id, opportunity_id=str(getattr(opp, "id", "") or ""), route_id=str(getattr(opp, "route_id", "") or ""), action=learning_action, state_key=str(rec.state_key), context=context, metadata={"canonical_lineage": {"decision_id": identity.decision_id, "correlation_id": identity.correlation_id}, "current_block": int(current_block), "ev_wei": int(ev_wei), "p_success": float(p_success), "recommendation": rec.to_dict()})

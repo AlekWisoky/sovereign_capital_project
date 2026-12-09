@@ -436,3 +436,8 @@ def test_execution_service_prepare_auto_execution_blocks_research_token_before_r
     assert result.blocked_result is not None
     assert result.blocked_result.reason == "input_token_not_execution_authorized"
     assert result.metadata["execution_authority"] is False
+
+def test_capital_admission_preserves_zero_decision_multiplier():
+    service = CapitalAdmissionService()
+    decision = SimpleNamespace(size_mult=0.0, borrow_mult=1.0)
+    assert service._effective_notional_multiplier(decision) == 0.0
