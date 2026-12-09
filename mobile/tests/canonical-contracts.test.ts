@@ -1177,6 +1177,7 @@ test("capital controls and arb surfaces disclose backend synchronization and aut
   assert.match(mev, /useCommandCenter/);
   assert.match(mev, /selectMevData\(cc\.canonicalSnapshot\)/);
   assert.match(mev, /flash\[_-\]\?arb/);
+  assert.match(mev, /flash\[_-\]\?loan/);
   assert.match(mev, /MEV \/ flash-arbitrage candidate path/);
   assert.match(mev, /capital, governance, live authority and execution remain backend-owned/);
 });
