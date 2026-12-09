@@ -48,6 +48,7 @@ def test_operator_intent_snapshot_captures_human_goal_controls_and_ai_recommenda
 
     assert intent["aggression_mode"] == "aggressive"
     assert intent["risk_multiplier"] == 0.75
+    assert intent["wealth_goal_status"] == "available"
     assert intent["goal"]["target_amount"] == "100000"
     assert intent["goal"]["timeframe_days"] == 180
     assert intent["ai_recommendation"]["action"] == "execute"

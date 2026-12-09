@@ -137,5 +137,5 @@ def test_flashloan_zero_size_multiplier_is_preserved_as_a_drop(tmp_path, monkeyp
     opportunity.meta["wealth_goal"] = {"state": {"capitalCommitmentPct": 0.0, "aggressivenessCap": 1.0}}
     decision = engine.evaluate(opportunity, chain_id=1, regime="balanced")
     assert decision.action == "drop"
-    assert decision.drop_reason == "flashloan_size_not_viable"
     assert decision.size_mult == 0.0
+    assert "wealth_goal_commitment_zero" in decision.metadata["adversarial_state"]["route_invalid_causes"]

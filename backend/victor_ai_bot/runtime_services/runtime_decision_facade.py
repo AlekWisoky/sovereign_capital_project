@@ -202,7 +202,7 @@ class RuntimeDecisionFacade:
             payload = service.state(self)
             if not isinstance(payload, dict):
                 return {**unavailable, "_wealth_goal_reason_code": "wealth_goal_state_invalid"}
-            if payload.get("ok") is not True:
+            if "ok" in payload and payload.get("ok") is not True:
                 reason_code = str(payload.get("reason_code") or payload.get("error") or "wealth_goal_state_unavailable")
                 status = "unconfigured" if reason_code == "treasury_goal_unavailable" else "unavailable"
                 return {"_wealth_goal_status": status, "_wealth_goal_reason_code": reason_code}

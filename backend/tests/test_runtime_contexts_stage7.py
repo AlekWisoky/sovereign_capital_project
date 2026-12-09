@@ -102,3 +102,9 @@ def test_runtime_decision_context_marks_wealth_goal_service_failure():
     context = build_runtime_decision_context(rt)
     assert context.wealth_goal["_wealth_goal_status"] == "unavailable"
     assert context.wealth_goal["_wealth_goal_reason_code"] == "wealth_goal_state_failed"
+
+def test_runtime_decision_context_accepts_legacy_state_payload_without_ok_flag():
+    from victor_ai_bot.runtime_services.runtime_context import build_runtime_decision_context
+    context = build_runtime_decision_context(_Runtime())
+    assert context.wealth_goal["_wealth_goal_status"] == "available"
+    assert context.wealth_goal["state"]["aggressivenessCap"] == 1.05

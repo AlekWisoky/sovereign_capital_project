@@ -73,6 +73,52 @@ def _safe_mapping(x: Any) -> Mapping[str, Any]:
     return x if isinstance(x, Mapping) else {}
 
 
+def _wealth_goal_unavailable(reason_code: str) -> Dict[str, Any]:
+    return {
+        "ok": False,
+        "status": "unavailable",
+        "reason_code": str(reason_code),
+        "_wealth_goal_status": "unavailable",
+        "_wealth_goal_reason_code": str(reason_code),
+    }
+
+
+def _normalize_wealth_goal_payload(payload: Any) -> Dict[str, Any]:
+    if not isinstance(payload, dict):
+        return _wealth_goal_unavailable("wealth_goal_state_invalid")
+    normalized = dict(payload)
+    if payload.get("ok") is True or (
+        "ok" not in payload and isinstance(payload.get("state"), dict)
+    ):
+        normalized["_wealth_goal_status"] = "available"
+        return normalized
+    reason_code = str(
+        payload.get("reason_code") or payload.get("error") or "wealth_goal_state_unavailable"
+    )
+    status = "unconfigured" if reason_code == "treasury_goal_unavailable" else "unavailable"
+    normalized["_wealth_goal_status"] = status
+    normalized["_wealth_goal_reason_code"] = reason_code
+    return normalized
+
+
+def _load_wealth_goal_state(runtime: Any) -> Dict[str, Any]:
+    service = getattr(runtime, "_wealth_goal_service", None)
+    if service is None:
+        return _wealth_goal_unavailable("wealth_goal_service_unavailable")
+    state_method = getattr(service, "state", None)
+    snapshot_method = getattr(service, "snapshot", None)
+    try:
+        if callable(state_method):
+            payload = state_method(runtime)
+        elif callable(snapshot_method):
+            payload = snapshot_method()
+        else:
+            return _wealth_goal_unavailable("wealth_goal_state_method_unavailable")
+    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
+        return _wealth_goal_unavailable("wealth_goal_state_failed")
+    return _normalize_wealth_goal_payload(payload)
+
+
 @dataclass(frozen=True)
 class AdmissionContext:
     chain_id: int
@@ -183,39 +229,10 @@ def build_pending_state_snapshot(runtime: Any, opp: Any) -> PendingStateSnapshot
 
 
 def build_runtime_decision_context(runtime: Any) -> RuntimeDecisionContext:
-    wealth_goal: Dict[str, Any] = {
-        "ok": False, "status": "unavailable", "reason_code": "wealth_goal_service_unavailable",
-        "_wealth_goal_status": "unavailable", "_wealth_goal_reason_code": "wealth_goal_service_unavailable",
-    }
+    wealth_goal = _load_wealth_goal_state(runtime)
     drawdown_state: Dict[str, Any] = {}
     kill_switch_state: Dict[str, Any] = {}
     treasury_state: Dict[str, Any] = {}
-    try:
-        service = getattr(runtime, "_wealth_goal_service", None)
-        if service is not None and hasattr(service, "state"):
-            payload = service.state(runtime)
-            if isinstance(payload, dict):
-                wealth_goal = dict(payload)
-                if payload.get("ok") is True:
-                    wealth_goal["_wealth_goal_status"] = "available"
-                else:
-                    reason_code = str(payload.get("reason_code") or payload.get("error") or "wealth_goal_state_unavailable")
-                    wealth_goal["_wealth_goal_status"] = "unconfigured" if reason_code == "treasury_goal_unavailable" else "unavailable"
-                    wealth_goal["_wealth_goal_reason_code"] = reason_code
-            else:
-                wealth_goal["_wealth_goal_reason_code"] = "wealth_goal_state_invalid"
-        elif service is not None and hasattr(service, "snapshot"):
-            payload = service.snapshot()
-            if isinstance(payload, dict) and payload:
-                wealth_goal = dict(payload)
-                wealth_goal["_wealth_goal_status"] = "available"
-            else:
-                wealth_goal["_wealth_goal_reason_code"] = "wealth_goal_snapshot_invalid"
-    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-        wealth_goal = {
-            "ok": False, "status": "unavailable", "reason_code": "wealth_goal_state_failed",
-            "_wealth_goal_status": "unavailable", "_wealth_goal_reason_code": "wealth_goal_state_failed",
-        }
     try:
         drawdown_state = runtime.drawdown_state() if hasattr(runtime, "drawdown_state") else {}
     except (AttributeError, KeyError, TypeError, ValueError):
