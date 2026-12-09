@@ -12,7 +12,7 @@ import { pageContentContainerStyle, pageShellStyle } from "../utils/layout";
 import { useTheme } from "../utils/useTheme";
 
 function isMevFamily(family?: string): boolean {
-  return /mev|flash[_-]?arb|flashloan/i.test(family ?? "");
+  return /mev|flash[_-]?arb|flash[_-]?loan/i.test(family ?? "");
 }
 function selectMevData(snapshot: any) {
   const mev = snapshot?.mev;
