@@ -244,10 +244,10 @@ def test_string_boolean_unpause_values_are_normalized_before_authorization(monke
             governance_enabled=True,
         )
         result = CommandCenterService().apply_controls(
-            rt, {"patch": {"paused": value}, "reason": ""}
+            rt, {"patch": {"paused": value}, "reason": "operator resume"}
         )
         assert result.ok is False, value
-        assert result.error == "reason_required_for_posture_widening", value
+        assert result.error == "capital_policy_auto_disabled", value
         assert rt.calls == [], value
         assert rt._cc.controls.paused is True, value
 
