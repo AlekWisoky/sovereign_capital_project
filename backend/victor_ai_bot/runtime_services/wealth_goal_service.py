@@ -417,7 +417,7 @@ class WealthGoalService:
                 "timeframe_days": timeframe_days,
                 "risk_tolerance": str(goal.get("risk_tolerance") or "moderate"),
                 "max_drawdown_pct": float(goal.get("max_drawdown_pct") or 10.0),
-                "capital_commitment_pct": float(goal.get("capital_commitment_pct") or 25.0),
+                "capital_commitment_pct": _goal_number(goal, "capital_commitment_pct", 25.0),
                 "goal_status": goal_status,
             },
             "state": {
@@ -434,7 +434,7 @@ class WealthGoalService:
                 "goalHorizonDays": int(suggestion.get("goal_horizon_days") or timeframe_days),
                 "riskTolerance": str(goal.get("risk_tolerance") or "moderate"),
                 "maxDrawdownPct": float(goal.get("max_drawdown_pct") or 10.0),
-                "capitalCommitmentPct": float(goal.get("capital_commitment_pct") or 25.0),
+                "capitalCommitmentPct": _goal_number(goal, "capital_commitment_pct", 25.0),
                 "fundStage": sig.fund_stage,
                 "riskPosture": sig.risk_posture,
                 "drawdownPct": sig.drawdown_pct,
