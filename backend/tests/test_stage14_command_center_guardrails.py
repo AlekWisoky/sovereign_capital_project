@@ -190,6 +190,23 @@ def test_bare_unpause_on_auto_posture_is_guarded_by_capital_policy(monkeypatch):
     assert rt._cc.controls.paused is False
 
 
+def test_bare_unpause_on_auto_posture_is_blocked_when_allocations_are_frozen(monkeypatch):
+    rt = _RT(
+        paused=True,
+        control_mode="auto",
+        mutation_enabled=True,
+        governance_enabled=True,
+        allocations_frozen=True,
+    )
+    result = CommandCenterService().apply_controls(
+        rt, {"patch": {"paused": False}, "reason": "operator resume"}
+    )
+    assert result.ok is False
+    assert result.error == "allocations_frozen"
+    assert rt.calls == []
+    assert rt._cc.controls.paused is True
+
+
 def test_bare_unpause_on_auto_posture_requires_mutation_and_governance(monkeypatch):
     monkeypatch.setattr(
         "victor_ai_bot.runtime_services.command_center_service.AuxiliaryStateService.capital_policy",
