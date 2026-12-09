@@ -5,28 +5,28 @@ Generated at: `2026-12-08T13:21:54.004000Z`
 Generator: `scripts/render_verification_report.py`
 
 ## Backend verification inventory
-- Backend test files: **382**
+- Backend test files: **383**
 - Repro command: `cd backend && pytest -q`
 
 ## Critical hardening tests
-- runtime_compatibility: **75**
-- execution_hardening: **24**
-- capital_and_fund_truth: **44**
+- capital_and_fund_truth: **45**
+- execution_hardening: **26**
+- runtime_compatibility: **78**
 
 ## Mobile / contracts
 - Mobile test files: **19** (inventory_and_ci_script)
 - Contracts test files: **6** (inventory_and_ci_command)
 
 ## Static analysis coverage summary
-- Ruff in CI: **True**
-- Black in CI: **False**
-- Mypy in CI: **True**
+- Ruff in CI: **true**
+- Black in CI: **false**
+- Mypy in CI: **true**
 - Mypy targets: ``
 
 ## Runtime surface summary
-- Route count: **162**
+- Route count: **167**
 - WebSocket routes: **4**
-- Runtime legacy lines: **181**
+- Runtime legacy lines: **203**
 - Backend broad exception count: **1**
 
 ## Verification status

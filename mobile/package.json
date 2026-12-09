@@ -51,7 +51,8 @@
   "devDependencies": {
     "typescript": "5.3.3",
     "@types/node": "22.10.1",
-    "@types/react": "~18.2.45"
+    "@types/react": "~18.2.45",
+    "react-test-renderer": "18.2.0"
   },
   "packageManager": "npm@10.9.2",
   "engines": {

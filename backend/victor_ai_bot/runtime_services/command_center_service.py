@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, Mapping
 
+from ..command_center_overlay import CommandCenterOverlay
 from ..jsonsafe import json_safe
 from ..outcomes import GovernanceOutcome
 from .auxiliary_state_service import AuxiliaryStateService
@@ -85,6 +86,26 @@ class CommandCenterService:
     def _normalize_patch_input(self, patch: Mapping[str, Any]) -> Dict[str, Any]:
         return {self._PATCH_MAPPING.get(str(k), str(k)): v for k, v in dict(patch).items()}
 
+    @staticmethod
+    def _normalize_boolean_controls(
+        patch: Mapping[str, Any],
+    ) -> tuple[Dict[str, Any], list[Dict[str, Any]]]:
+        normalized = dict(patch)
+        errors: list[Dict[str, Any]] = []
+        for field in CommandCenterOverlay._BOOL_FIELDS:
+            if field not in normalized:
+                continue
+            valid, value = CommandCenterOverlay._coerce_bool(field, normalized[field])
+            if valid:
+                normalized[field] = value
+            else:
+                errors.append({
+                    "field": field,
+                    "reason_code": "invalid_boolean_value",
+                    "value": normalized[field],
+                })
+        return normalized, errors
+
     def build_patch(
         self, payload: Mapping[str, Any] | None
     ) -> tuple[CommandCenterPatch | None, Dict[str, Any] | None]:
@@ -120,6 +141,13 @@ class CommandCenterService:
                     details={"field": key, "nested": patch[key], "direct": value},
                 )
             patch.setdefault(key, value)
+
+        patch, boolean_errors = self._normalize_boolean_controls(patch)
+        if boolean_errors:
+            return None, self._invalid_payload(
+                "invalid_control_patch",
+                details={"errors": boolean_errors},
+            )
 
         requested_mode = (
             str(patch.get("control_mode") or "").strip().lower() if "control_mode" in patch else ""
@@ -181,7 +209,22 @@ class CommandCenterService:
         controls = self._controls(runtime)
         if controls is None:
             return GovernanceOutcome(allowed=True, reason_code="allowed")
-        widening = self._patch_widens_posture(runtime=runtime, patch=patch)
+        resulting_mode = str(
+            patch.get("control_mode", getattr(controls, "control_mode", ""))
+            or ""
+        ).strip().lower()
+        resulting_paused = bool(
+            patch.get("paused", getattr(controls, "paused", True))
+        )
+        requests_runtime_auto = (
+            ("paused" in patch or "control_mode" in patch)
+            and resulting_mode == "auto"
+            and not resulting_paused
+        )
+        # Runtime auto-trading is an authority boundary: an unpause request on an
+        # already-Auto control posture must pass the same gates as an explicit
+        # transition into Auto, even when control_mode is omitted.
+        widening = self._patch_widens_posture(runtime=runtime, patch=patch) or requests_runtime_auto
         if widening and not str(reason or "").strip():
             return GovernanceOutcome(
                 allowed=False,
@@ -216,26 +259,39 @@ class CommandCenterService:
                 reason_code="full_system_requires_live_posture",
                 review_required=False,
             )
-        if patch.get("control_mode") == "auto" and bool(
-            getattr(controls, "allocations_frozen", False)
-        ):
+        if requests_runtime_auto and bool(getattr(controls, "allocations_frozen", False)):
             return GovernanceOutcome(
                 allowed=False,
                 reason_code="allocations_frozen",
                 review_required=False,
             )
-        if patch.get("control_mode") == "auto":
+        if requests_runtime_auto:
             policy = AuxiliaryStateService().capital_policy(runtime)
             cc_policy = (
-                dict((policy or {}).get("commandCenter") or {}) if isinstance(policy, dict) else {}
+                policy.get("commandCenter") if isinstance(policy, dict) else None
             )
-            if cc_policy and not bool(cc_policy.get("autoAllowed", True)):
-                blockers = [str(x) for x in list(cc_policy.get("autoBlockers") or []) if str(x)]
+            # Missing, malformed, or incomplete capital policy is not permission.
+            # Require an explicit boolean True from the backend capital policy.
+            if not isinstance(cc_policy, dict) or cc_policy.get("autoAllowed") is not True:
+                blockers = (
+                    [str(x) for x in list(cc_policy.get("autoBlockers") or []) if str(x)]
+                    if isinstance(cc_policy, dict)
+                    else []
+                )
+                reason_code = (
+                    str(blockers[0])
+                    if blockers
+                    else (
+                        "capital_policy_auto_disabled"
+                        if isinstance(cc_policy, dict) and cc_policy.get("autoAllowed") is False
+                        else "capital_policy_unavailable"
+                    )
+                )
                 return GovernanceOutcome(
                     allowed=False,
-                    reason_code=str(blockers[0] if blockers else "capital_nav_unavailable"),
+                    reason_code=reason_code,
                     review_required=False,
-                    details={"capitalPolicy": policy},
+                    details={"capitalPolicy": policy if isinstance(policy, dict) else {}},
                 )
         return GovernanceOutcome(allowed=True, reason_code="allowed")
 
@@ -310,5 +366,12 @@ class CommandCenterService:
             return CommandCenterResult(ok=False, payload=result, error=error)
         controls = getattr(cc, "controls", None)
         if "paused" in built.patch:
-            runtime.set_settings(auto_trading=not bool(getattr(controls, "paused", False)))
+            # Assist resumes scanning but must never enable autonomous trading.
+            # Auto is the only mode that may set the runtime auto_trading flag,
+            # and an operator pause always wins over the requested mode.
+            auto_trading_enabled = (
+                str(getattr(controls, "control_mode", "") or "").strip().lower() == "auto"
+                and not bool(getattr(controls, "paused", False))
+            )
+            runtime.set_settings(auto_trading=auto_trading_enabled)
         return CommandCenterResult(ok=True, payload=result)

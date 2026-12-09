@@ -175,3 +175,109 @@ export function commandCenterRecoveryHistoryLine(snapshot?: CommandCenterSnapsho
   if (status === 'recovered') parts.push(`recovered recently ${yesNo(recoveredRecently)}`);
   return parts.join(' · ');
 }
+
+
+export type VicXAutoTradingStatus = {
+  label: string;
+  detail: string;
+  tone: 'success' | 'warning' | 'danger' | 'neutral';
+};
+
+/**
+ * Presents the backend's actual runtime switch separately from the requested
+ * control mode and canonical admission gate. Missing fields remain unknown.
+ */
+export function commandCenterVicXAutoTradingStatus(
+  snapshot?: CommandCenterSnapshot | null,
+): VicXAutoTradingStatus {
+  if (!snapshot || snapshot.dataSource !== 'backend') {
+    return {
+      label: snapshot?.dataSource === 'mock' ? 'DEMO · NOT BACKEND' : 'BACKEND STATE UNAVAILABLE',
+      detail: 'No authoritative backend auto-trading observation is available.',
+      tone: 'warning',
+    };
+  }
+
+  if (typeof snapshot.autoTradingEnabled !== 'boolean') {
+    return {
+      label: 'RUNTIME STATE UNKNOWN',
+      detail: 'The backend snapshot did not include its runtime auto-trading flag.',
+      tone: 'warning',
+    };
+  }
+
+  const mode = snapshot.controlMode ?? snapshot.governance.controlMode;
+  const paused = snapshot.governance.paused === true;
+  const gate = snapshot.autoTradeGate;
+
+  if (paused || mode === 'view_only') {
+    return {
+      label: snapshot.autoTradingEnabled ? 'STATE MISMATCH' : 'OFF',
+      detail: snapshot.autoTradingEnabled
+        ? 'The backend reports a pause/View Only posture while runtime auto-trading is enabled.'
+        : 'Backend runtime auto-trading is disabled by the current pause/View Only posture.',
+      tone: snapshot.autoTradingEnabled ? 'danger' : 'neutral',
+    };
+  }
+
+  if (mode === 'assist') {
+    return {
+      label: snapshot.autoTradingEnabled ? 'STATE MISMATCH' : 'ASSIST · AUTONOMOUS OFF',
+      detail: snapshot.autoTradingEnabled
+        ? 'Assist mode must not enable autonomous runtime trading; backend state is inconsistent.'
+        : 'Backend runtime auto-trading is off. Scanning and operator-assisted review may continue.',
+      tone: snapshot.autoTradingEnabled ? 'danger' : 'neutral',
+    };
+  }
+
+  if (mode !== 'auto') {
+    return {
+      label: 'CONTROL MODE UNKNOWN',
+      detail: 'The backend has not supplied a recognized control mode.',
+      tone: 'warning',
+    };
+  }
+
+  if (!snapshot.autoTradingEnabled) {
+    return {
+      label: 'STATE MISMATCH',
+      detail: 'Auto mode is requested, but the backend runtime auto-trading switch is off.',
+      tone: 'danger',
+    };
+  }
+
+  if (gate?.allowed === false) {
+    const reasons = gate.reasonCodes?.length ? gate.reasonCodes : gate.reasonCode ? [gate.reasonCode] : [];
+    return {
+      label: 'AUTO CONFIGURED · BLOCKED',
+      detail: reasons.length
+        ? `Runtime auto-trading is enabled, but the backend auto-trade gate blocks execution: ${reasons.join(', ')}.`
+        : 'Runtime auto-trading is enabled, but the backend auto-trade gate blocks execution.',
+      tone: 'danger',
+    };
+  }
+
+  if (snapshot.globalExecutionBlocked === true) {
+    return {
+      label: 'AUTO CONFIGURED · EXECUTION BLOCKED',
+      detail: (snapshot.globalExecutionReasonCodes ?? []).length
+        ? `Global execution is blocked: ${snapshot.globalExecutionReasonCodes?.join(', ')}.`
+        : 'Global execution is blocked by backend policy.',
+      tone: 'danger',
+    };
+  }
+
+  if (gate?.allowed !== true) {
+    return {
+      label: 'AUTO CONFIGURED · GATE UNKNOWN',
+      detail: 'Runtime auto-trading is enabled, but the backend gate result is unavailable; execution is not represented as permitted.',
+      tone: 'warning',
+    };
+  }
+
+  return {
+    label: 'AUTO CONFIGURED · GATE OPEN',
+    detail: 'The backend runtime switch is enabled and its auto-trade gate currently allows execution. This does not itself establish live authority.',
+    tone: 'success',
+  };
+}

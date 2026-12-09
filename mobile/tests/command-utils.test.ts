@@ -1,3 +1,16 @@
+import { commandCenterVicXAutoTradingStatus } from '../src/utils/command';
+import React from 'react';
+import { VicXStatusPanel } from '../src/components/cc/VicXStatusPanel';
+const ReactTestRenderer = require('react-test-renderer') as {
+  create: (element: React.ReactElement) => {
+    root: {
+      findByType: (type: unknown) => { props: Record<string, unknown> };
+      findAllByType: (type: unknown) => Array<{ props: Record<string, unknown> }>;
+    };
+    unmount: () => void;
+  };
+};
+
 import test from 'node:test';
 import { strict as assert } from 'node:assert';
 
@@ -283,4 +296,82 @@ test('command center execution advisory helper prefers explicit top-level adviso
     },
   };
   assert.equal(commandCenterExecutionAdvisoryLine(fallback), 'recovery reliability fragile · severity warning · class fragile · next repair internal prime accounting');
+});
+
+
+test('VicX status distinguishes requested mode from backend runtime and admission gate', () => {
+  const base: CommandCenterSnapshot = {
+    ok: true,
+    portfolio: { navUsd: 1000, pct24h: 0, pct7d: 0, drawdownPct: 0, state: 'active', updatedAtMs: 1 },
+    aiIntent: { intent: 'test', confidence: 1, strategies: ['flashloan_atomic'] },
+    exposure: { activePct: 50, sandboxPct: 0, idlePct: 50, atRiskPct: 0 },
+    alerts: [], allocations: [], capitalFlows: [], decisions: [],
+    regime: { current: 'neutral', confidence: 0.5, history: [] },
+    risk: { composite: 0, caps: { maxDailyLossPct: 1, maxExposurePct: 1, sandboxCapPct: 1, probationCapPct: 1 }, breakers: { drawdownBreaker: false, gasAnomalyBreaker: false, driftBreaker: false } },
+    governance: { v1Focus: 'flashloan_atomic', aiAuthority: 'bounded', governanceEnabled: true, mutationEnabled: true, evolutionFrozen: true, allocationsFrozen: false, sandboxOnly: false, paused: false },
+    governanceHistory: [], sandbox: { sandboxNavUsd: 0, probationTradesLeft: 0, proposals: [] },
+    analytics: { equity: [], utilizationPct: 0, returnPerRisk: 0, execSuccessPct: 0, slippagePct: 0, complexityCost: 0 },
+    observability: { loopMsP50: 1, rpcErrRate: 0, oppsSeen: 0, oppsExecutable: 0 },
+    dataSource: 'backend',
+    controlMode: 'auto',
+    autoTradingEnabled: true,
+    autoTradeGate: { allowed: false, reasonCodes: ['capital_truth_stale'] },
+  };
+  assert.equal(commandCenterVicXAutoTradingStatus(base).label, 'AUTO CONFIGURED · BLOCKED');
+  assert.match(commandCenterVicXAutoTradingStatus(base).detail, /capital_truth_stale/);
+
+  const open = { ...base, autoTradeGate: { allowed: true } };
+  assert.equal(commandCenterVicXAutoTradingStatus(open).label, 'AUTO CONFIGURED · GATE OPEN');
+
+  const paused = { ...open, governance: { ...open.governance, paused: true }, autoTradingEnabled: false };
+  assert.equal(commandCenterVicXAutoTradingStatus(paused).label, 'OFF');
+
+  const assist = { ...base, controlMode: 'assist' as const, autoTradingEnabled: false };
+  assert.equal(commandCenterVicXAutoTradingStatus(assist).label, 'ASSIST · AUTONOMOUS OFF');
+
+  const mismatch = { ...base, controlMode: 'assist' as const };
+  assert.equal(commandCenterVicXAutoTradingStatus(mismatch).label, 'STATE MISMATCH');
+
+  const missing = { ...base, autoTradingEnabled: undefined };
+  assert.equal(commandCenterVicXAutoTradingStatus(missing).label, 'RUNTIME STATE UNKNOWN');
+});
+
+
+test('mounted VicX status panel renders backend gate blockers accessibly', () => {
+  const renderer = ReactTestRenderer.create(
+    React.createElement(VicXStatusPanel, {
+      status: {
+        label: 'AUTO CONFIGURED · BLOCKED',
+        detail: 'Backend auto-trade gate blocks execution: capital_truth_stale.',
+        tone: 'danger',
+      },
+      accentColor: '#ff6677',
+      mutedColor: '#aab3c2',
+      surfaceColor: '#101722',
+      borderColor: '#334155',
+      ViewComponent: 'View' as React.ElementType,
+      TextComponent: 'Text' as React.ElementType,
+    }),
+  );
+  try {
+    const panel = renderer.root.findByType('View');
+    assert.equal(
+      panel.props.accessibilityLabel,
+      'VicX backend status: AUTO CONFIGURED · BLOCKED',
+    );
+    const textNodes = renderer.root.findAllByType('Text');
+    const renderedText = textNodes
+      .map((node) => String(node.props.children ?? ''))
+      .join(' ');
+    assert.match(renderedText, /AUTO CONFIGURED · BLOCKED/);
+    assert.match(renderedText, /capital_truth_stale/);
+    assert.match(renderedText, /VicX · Backend Runtime Truth/);
+    const liveStatus = textNodes.find(
+      (node) => node.props.accessibilityRole === 'text',
+    );
+    assert.ok(liveStatus);
+    assert.equal(liveStatus?.props.accessibilityLiveRegion, 'polite');
+  } finally {
+    renderer.unmount();
+  }
 });

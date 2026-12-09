@@ -333,6 +333,8 @@ async def _build_snapshot_missing_execution_cfg():
     out = await svc.build_snapshot(rt)
     assert out["ok"] is True
     assert out["controlMode"] == "auto"
+    # Explicit requested mode must not masquerade as the runtime switch.
+    assert out["autoTradingEnabled"] is False
     assert out["portfolio"]["state"] == "active"
     assert out["pausedReason"] == ""
 

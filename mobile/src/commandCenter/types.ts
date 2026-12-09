@@ -585,6 +585,15 @@ export type CommandCenterSnapshot = {
   ok: boolean;
   portfolio: PortfolioSummary;
   controlMode?: ControlMode;
+  /** Runtime auto-trading switch reported by the backend, not inferred from mode. */
+  autoTradingEnabled?: boolean;
+  autoTradeGate?: {
+    allowed?: boolean;
+    stage?: string;
+    reasonCode?: string;
+    reasonCodes?: string[];
+    suggestedNextAction?: string;
+  };
   pausedReason?: string;
   globalExecutionBlocked?: boolean;
   globalExecutionReasonCodes?: string[];

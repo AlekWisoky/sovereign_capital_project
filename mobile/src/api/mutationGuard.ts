@@ -60,14 +60,13 @@ export function mutationKindForSettingsPatch(
     .trim()
     .toLowerCase();
 
-  // CommandCenterService maps both assist/auto and paused:false to
-  // runtime.set_settings(auto_trading=True). Treat these aliases as live
-  // activation, not ordinary settings, until Issue #89 grants authority.
+  // Assist is a read/decision posture: the backend keeps autonomous
+  // auto_trading disabled. Only Auto (or an explicit unpause that could
+  // resume an already-Auto mode) is classified as live activation.
   if (
     patch.auto_trading === true
     || patch.dry_run === false
     || patch.paused === false
-    || controlMode === 'assist'
     || controlMode === 'auto'
   ) {
     return 'enable_live_trading';

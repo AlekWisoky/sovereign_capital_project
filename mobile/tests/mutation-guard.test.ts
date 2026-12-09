@@ -76,11 +76,9 @@ test('settings classification treats activation-shaped patches as live authority
   assert.equal(mutationKindForSettingsPatch({ send_mode: 'private' }), 'settings');
 });
 
-test('Command Center assist/auto and resume aliases require live authority', () => {
+test('Command Center Auto and explicit resume aliases require live authority', () => {
   const activationPatches = [
-    { controlMode: 'assist' },
     { controlMode: 'auto' },
-    { control_mode: 'assist' },
     { control_mode: 'auto' },
     { paused: false },
   ];
@@ -196,4 +194,11 @@ test('Setup backend synchronization is explicit and keeps live authority disable
   assert.match(source, /backendLiveAuthority: false/);
   assert.match(source, /if \(!\(await confirmBackendSync\(\)\)\)/);
   assert.match(source, /guardedApplyPreset\(/);
+});
+
+
+test('assist mode is not classified as live-trading activation', () => {
+  assert.equal(mutationKindForSettingsPatch({ controlMode: 'assist' }), 'settings');
+  assert.equal(mutationKindForSettingsPatch({ controlMode: 'auto' }), 'enable_live_trading');
+  assert.equal(mutationKindForSettingsPatch({ paused: false }), 'enable_live_trading');
 });

@@ -342,7 +342,9 @@ Notes:
 Unified mobile snapshot used by the 7-tab command center.
 
 Additive fields in this export include:
-- `controlMode`
+- `controlMode` (requested operator posture)
+- `autoTradingEnabled` (actual backend runtime switch)
+- `autoTradeGate` (canonical execution admission result)
 - `pausedReason`
 - `rpcDegraded`
 - `dataSource`
