@@ -1,6 +1,5 @@
 import { commandCenterVicXAutoTradingStatus } from '../src/utils/command';
 import React from 'react';
-import { Text, View } from 'react-native';
 import { VicXStatusPanel } from '../src/components/cc/VicXStatusPanel';
 const ReactTestRenderer = require('react-test-renderer') as {
   create: (element: React.ReactElement) => {
@@ -350,17 +349,17 @@ test('mounted VicX status panel renders backend gate blockers accessibly', () =>
       mutedColor: '#aab3c2',
       surfaceColor: '#101722',
       borderColor: '#334155',
-      ViewComponent: View,
-      TextComponent: Text,
+      ViewComponent: 'View' as React.ElementType,
+      TextComponent: 'Text' as React.ElementType,
     }),
   );
   try {
-    const panel = renderer.root.findByType(View);
+    const panel = renderer.root.findByType('View');
     assert.equal(
       panel.props.accessibilityLabel,
       'VicX backend status: AUTO CONFIGURED · BLOCKED',
     );
-    const textNodes = renderer.root.findAllByType(Text);
+    const textNodes = renderer.root.findAllByType('Text');
     const renderedText = textNodes
       .map((node) => String(node.props.children ?? ''))
       .join(' ');
