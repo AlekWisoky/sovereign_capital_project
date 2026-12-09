@@ -42,3 +42,10 @@ def test_decision_boundary_carries_capital_authority_into_omar(monkeypatch, tmp_
     assert context["capital_authority_source"] == "capital_engine_state"
     assert context["capital_authority_status"] == "authorized"
     assert context["capital_authority_freshness"] == "fresh"
+
+def test_omar_context_preserves_unavailable_wealth_goal_status():
+    monkeypatch_runtime = object.__new__(RuntimeDecisionFacade)
+    monkeypatch_runtime._wealth_goal_service = None
+    context = monkeypatch_runtime._wealth_goal_learning_context()
+    assert context["_wealth_goal_status"] == "unavailable"
+    assert context["_wealth_goal_reason_code"] == "wealth_goal_service_unavailable"

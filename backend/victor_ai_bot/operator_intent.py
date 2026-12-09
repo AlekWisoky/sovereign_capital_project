@@ -30,14 +30,27 @@ def _controls(runtime: Any) -> Any:
 
 
 def _goal_state(runtime: Any) -> dict[str, Any]:
+    unavailable = {
+        "_wealth_goal_status": "unavailable",
+        "_wealth_goal_reason_code": "wealth_goal_service_unavailable",
+    }
     try:
         service = getattr(runtime, "_wealth_goal_service", None)
         if service is None or not hasattr(service, "state"):
-            return {}
+            return unavailable
         raw = service.state(runtime)
-        return dict(raw.get("state") or raw) if isinstance(raw, Mapping) else {}
-    except (AttributeError, KeyError, TypeError, ValueError):
-        return {}
+        if not isinstance(raw, Mapping):
+            return {**unavailable, "_wealth_goal_reason_code": "wealth_goal_state_invalid"}
+        if raw.get("ok") is not True:
+            reason_code = _text(raw.get("reason_code") or raw.get("error") or "wealth_goal_state_unavailable")
+            status = "unconfigured" if reason_code == "treasury_goal_unavailable" else "unavailable"
+            return {"_wealth_goal_status": status, "_wealth_goal_reason_code": reason_code}
+        normalized = _dict(raw.get("goal"))
+        normalized.update(_dict(raw.get("state")))
+        normalized["_wealth_goal_status"] = "available"
+        return normalized
+    except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
+        return {**unavailable, "_wealth_goal_reason_code": "wealth_goal_state_failed"}
 
 
 def _recommendation(runtime: Any) -> dict[str, Any]:
@@ -69,10 +82,14 @@ def resolve_operator_intent(runtime: Any) -> dict[str, Any]:
     return {
         "aggression_mode": aggression,
         "risk_multiplier": round(risk, 6),
+        "wealth_goal_status": _text(goal_state.get("_wealth_goal_status") or "unconfigured"),
+        "wealth_goal_reason_code": _text(goal_state.get("_wealth_goal_reason_code")),
         "goal": {
             "target_amount": _text(target),
             "target_return_pct": round(_number(goal.get("target_return_percentage") or goal.get("target_return_pct") or goal.get("targetReturnPct")), 6),
             "timeframe_days": round(_number(horizon), 6),
+            "capital_commitment_pct": round(_number(goal.get("capitalCommitmentPct") if goal.get("capitalCommitmentPct") is not None else goal.get("capital_commitment_pct"), 25.0), 6),
+            "aggressiveness_cap": round(_number(goal.get("aggressivenessCap") if goal.get("aggressivenessCap") is not None else goal.get("aggressiveness_cap"), 1.0), 6),
             "goal_id": _text(_dict(goal_state.get("meta")).get("active_goal_id")),
             "goal_revision": int(_number(_dict(goal_state.get("meta")).get("goal_revision"), 1)),
             "current_return_pct": round(_number(goal_state.get("currentReturnPct") or goal_state.get("current_return_pct")), 6),

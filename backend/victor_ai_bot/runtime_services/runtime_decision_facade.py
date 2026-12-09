@@ -191,14 +191,27 @@ class RuntimeDecisionFacade:
             }
 
     def _wealth_goal_learning_context(self) -> dict[str, Any]:
+        unavailable = {
+            "_wealth_goal_status": "unavailable",
+            "_wealth_goal_reason_code": "wealth_goal_service_unavailable",
+        }
         try:
             service = getattr(self, "_wealth_goal_service", None)
-            if service is not None and hasattr(service, "state"):
-                state = service.state(self)
-                return dict(state.get("state") or {}) if isinstance(state, dict) else {}
+            if service is None or not hasattr(service, "state"):
+                return unavailable
+            payload = service.state(self)
+            if not isinstance(payload, dict):
+                return {**unavailable, "_wealth_goal_reason_code": "wealth_goal_state_invalid"}
+            if payload.get("ok") is not True:
+                reason_code = str(payload.get("reason_code") or payload.get("error") or "wealth_goal_state_unavailable")
+                status = "unconfigured" if reason_code == "treasury_goal_unavailable" else "unavailable"
+                return {"_wealth_goal_status": status, "_wealth_goal_reason_code": reason_code}
+            goal = dict(payload.get("goal") or {}) if isinstance(payload.get("goal"), dict) else {}
+            goal.update(dict(payload.get("state") or {}) if isinstance(payload.get("state"), dict) else {})
+            goal["_wealth_goal_status"] = "available"
+            return goal
         except _SAFE_DECISION_EXCEPTIONS:
-            pass
-        return {}
+            return {**unavailable, "_wealth_goal_reason_code": "wealth_goal_state_failed"}
 
     def _omar_context(self, opp: Opportunity, *, p_success: float, ev_wei: int) -> dict[str, Any]:
         feats = build_features(opp)
@@ -213,6 +226,10 @@ class RuntimeDecisionFacade:
             "execution_realism": float(goal.get("executionRealismScore") or 0.0),
             "stability": float(goal.get("stabilityScore") or 0.0),
             "goal_gap_pct": max(0.0, float(goal.get("targetReturnPct") or 0.0) - float(goal.get("currentReturnPct") or 0.0)),
+            "wealth_goal_status": str(goal.get("_wealth_goal_status") or "unconfigured"),
+            "wealth_goal_reason_code": str(goal.get("_wealth_goal_reason_code") or ""),
+            "capital_commitment_pct": float(goal.get("capitalCommitmentPct") if goal.get("capitalCommitmentPct") is not None else goal.get("capital_commitment_pct", 25.0)),
+            "aggressiveness_cap": float(goal.get("aggressivenessCap") if goal.get("aggressivenessCap") is not None else goal.get("aggressiveness_cap", 1.0)),
             "volatility": float(regime.get("volatility", 0.0) or 0.0) if isinstance(regime, dict) else 0.0,
             "legs": int(feats.legs),
             "ev_wei": int(ev_wei),
