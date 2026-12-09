@@ -110,6 +110,18 @@ class CommandCenterService:
             {k: v for k, v in payload.items() if str(k) not in self._REQUEST_META_KEYS}
         )
 
+        if not nested_patch and not direct_patch:
+            return None, self._invalid_payload("empty_control_patch")
+
+        patch = dict(nested_patch)
+        for key, value in direct_patch.items():
+            if key in patch and patch[key] != value:
+                return None, self._invalid_payload(
+                    "ambiguous_control_patch",
+                    details={"field": key, "nested": patch[key], "direct": value},
+                )
+            patch.setdefault(key, value)
+
         # Normalize boolean controls before authorization. The guard must evaluate
         # the exact values that the overlay will persist; raw string truthiness is
         # not an authorization signal (e.g. bool("false") is True).
@@ -137,18 +149,6 @@ class CommandCenterService:
                 details={"errors": boolean_errors},
             )
         patch = normalized_patch
-
-        if not nested_patch and not direct_patch:
-            return None, self._invalid_payload("empty_control_patch")
-
-        patch = dict(nested_patch)
-        for key, value in direct_patch.items():
-            if key in patch and patch[key] != value:
-                return None, self._invalid_payload(
-                    "ambiguous_control_patch",
-                    details={"field": key, "nested": patch[key], "direct": value},
-                )
-            patch.setdefault(key, value)
 
         requested_mode = (
             str(patch.get("control_mode") or "").strip().lower() if "control_mode" in patch else ""
