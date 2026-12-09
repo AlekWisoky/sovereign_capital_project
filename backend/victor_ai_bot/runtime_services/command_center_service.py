@@ -86,6 +86,26 @@ class CommandCenterService:
     def _normalize_patch_input(self, patch: Mapping[str, Any]) -> Dict[str, Any]:
         return {self._PATCH_MAPPING.get(str(k), str(k)): v for k, v in dict(patch).items()}
 
+    @staticmethod
+    def _normalize_boolean_controls(
+        patch: Mapping[str, Any],
+    ) -> tuple[Dict[str, Any], list[Dict[str, Any]]]:
+        normalized = dict(patch)
+        errors: list[Dict[str, Any]] = []
+        for field in CommandCenterOverlay._BOOL_FIELDS:
+            if field not in normalized:
+                continue
+            valid, value = CommandCenterOverlay._coerce_bool(field, normalized[field])
+            if valid:
+                normalized[field] = value
+            else:
+                errors.append({
+                    "field": field,
+                    "reason_code": "invalid_boolean_value",
+                    "value": normalized[field],
+                })
+        return normalized, errors
+
     def build_patch(
         self, payload: Mapping[str, Any] | None
     ) -> tuple[CommandCenterPatch | None, Dict[str, Any] | None]:
@@ -122,33 +142,12 @@ class CommandCenterService:
                 )
             patch.setdefault(key, value)
 
-        # Normalize boolean controls before authorization. The guard must evaluate
-        # the exact values that the overlay will persist; raw string truthiness is
-        # not an authorization signal (e.g. bool("false") is True).
-        normalized_patch = dict(patch)
-        boolean_errors = []
-        for field in CommandCenterOverlay._BOOL_FIELDS:
-            if field not in normalized_patch:
-                continue
-            valid, coerced = CommandCenterOverlay._coerce_bool(
-                field, normalized_patch[field]
-            )
-            if not valid:
-                boolean_errors.append(
-                    {
-                        "field": field,
-                        "reason_code": "invalid_boolean_value",
-                        "value": normalized_patch[field],
-                    }
-                )
-            else:
-                normalized_patch[field] = coerced
+        patch, boolean_errors = self._normalize_boolean_controls(patch)
         if boolean_errors:
             return None, self._invalid_payload(
                 "invalid_control_patch",
                 details={"errors": boolean_errors},
             )
-        patch = normalized_patch
 
         requested_mode = (
             str(patch.get("control_mode") or "").strip().lower() if "control_mode" in patch else ""
