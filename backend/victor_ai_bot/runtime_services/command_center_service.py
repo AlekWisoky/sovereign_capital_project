@@ -181,7 +181,22 @@ class CommandCenterService:
         controls = self._controls(runtime)
         if controls is None:
             return GovernanceOutcome(allowed=True, reason_code="allowed")
-        widening = self._patch_widens_posture(runtime=runtime, patch=patch)
+        resulting_mode = str(
+            patch.get("control_mode", getattr(controls, "control_mode", ""))
+            or ""
+        ).strip().lower()
+        resulting_paused = bool(
+            patch.get("paused", getattr(controls, "paused", True))
+        )
+        requests_runtime_auto = (
+            ("paused" in patch or "control_mode" in patch)
+            and resulting_mode == "auto"
+            and not resulting_paused
+        )
+        # Runtime auto-trading is an authority boundary: an unpause request on an
+        # already-Auto control posture must pass the same gates as an explicit
+        # transition into Auto, even when control_mode is omitted.
+        widening = self._patch_widens_posture(runtime=runtime, patch=patch) or requests_runtime_auto
         if widening and not str(reason or "").strip():
             return GovernanceOutcome(
                 allowed=False,
@@ -216,15 +231,13 @@ class CommandCenterService:
                 reason_code="full_system_requires_live_posture",
                 review_required=False,
             )
-        if patch.get("control_mode") == "auto" and bool(
-            getattr(controls, "allocations_frozen", False)
-        ):
+        if requests_runtime_auto and bool(getattr(controls, "allocations_frozen", False)):
             return GovernanceOutcome(
                 allowed=False,
                 reason_code="allocations_frozen",
                 review_required=False,
             )
-        if patch.get("control_mode") == "auto":
+        if requests_runtime_auto:
             policy = AuxiliaryStateService().capital_policy(runtime)
             cc_policy = (
                 dict((policy or {}).get("commandCenter") or {}) if isinstance(policy, dict) else {}

@@ -1027,11 +1027,11 @@ class OperatorSummaryService:
 
     @staticmethod
     def _execution_auto_trading(runtime: Any, metrics: Dict[str, Any]) -> bool:
+        if hasattr(runtime, "_auto_trading"):
+            return bool(getattr(runtime, "_auto_trading", False))
         metric_value = metrics.get("auto_trading")
         if metric_value is not None:
             return bool(metric_value)
-        if hasattr(runtime, "_auto_trading"):
-            return bool(getattr(runtime, "_auto_trading", False))
         cfg = getattr(runtime, "cfg", None)
         execution = getattr(cfg, "execution", None) if cfg is not None else None
         return bool(getattr(execution, "auto_trading", False))

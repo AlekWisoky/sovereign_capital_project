@@ -3,6 +3,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from victor_ai_bot.runtime_services.command_center_service import CommandCenterService
+from victor_ai_bot.runtime_services.operator_summary_service import OperatorSummaryService
 
 
 class _CC:
@@ -165,3 +166,63 @@ def test_auto_mode_enables_runtime_auto_trading_only_after_backend_policy_allows
     assert rt._cc.controls.control_mode == "auto"
     assert rt._cc.controls.paused is False
     assert rt.calls == [{"auto_trading": True}]
+
+
+
+def test_bare_unpause_on_auto_posture_is_guarded_by_capital_policy(monkeypatch):
+    monkeypatch.setattr(
+        "victor_ai_bot.runtime_services.command_center_service.AuxiliaryStateService.capital_policy",
+        lambda self, runtime: {
+            "commandCenter": {
+                "autoAllowed": False,
+                "autoBlockers": ["capital_policy_auto_disabled"],
+            }
+        },
+    )
+    rt = _RT(paused=False, control_mode="auto")
+    result = CommandCenterService().apply_controls(
+        rt, {"patch": {"paused": False}, "reason": "operator resume"}
+    )
+    assert result.ok is False
+    assert result.error == "capital_policy_auto_disabled"
+    assert rt.calls == []
+    assert rt._cc.controls.control_mode == "auto"
+    assert rt._cc.controls.paused is False
+
+
+def test_bare_unpause_on_auto_posture_requires_mutation_and_governance(monkeypatch):
+    monkeypatch.setattr(
+        "victor_ai_bot.runtime_services.command_center_service.AuxiliaryStateService.capital_policy",
+        lambda self, runtime: {"commandCenter": {"autoAllowed": True}},
+    )
+    rt = _RT(
+        paused=False,
+        control_mode="auto",
+        mutation_enabled=False,
+        governance_enabled=True,
+    )
+    result = CommandCenterService().apply_controls(
+        rt, {"patch": {"paused": False}, "reason": "operator resume"}
+    )
+    assert result.ok is False
+    assert result.error == "mutation_disabled"
+    assert rt.calls == []
+
+
+def test_operator_summary_prefers_runtime_auto_trading_over_stale_metrics():
+    runtime = SimpleNamespace(_auto_trading=False)
+    assert OperatorSummaryService._execution_auto_trading(
+        runtime, {"auto_trading": True}
+    ) is False
+
+    runtime._auto_trading = True
+    assert OperatorSummaryService._execution_auto_trading(
+        runtime, {"auto_trading": False}
+    ) is True
+
+
+def test_operator_summary_uses_metrics_only_when_runtime_switch_is_unavailable():
+    runtime = SimpleNamespace()
+    assert OperatorSummaryService._execution_auto_trading(
+        runtime, {"auto_trading": True}
+    ) is True
