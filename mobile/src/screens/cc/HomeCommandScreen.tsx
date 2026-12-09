@@ -168,6 +168,26 @@ export function HomeCommandScreen() {
     };
   }, [cc.source, snap?.wealthGoal, state.baseUrl, state.adminKey, state.role]);
 
+  async function setAggressionMode(modeNext: AggressionMode) {
+    setStatus("Requesting backend aggression mode → " + modeNext + "…");
+    try {
+      const result = await cc.setControls(
+        { aggressionMode: modeNext },
+        "Aggression mode → " + modeNext,
+      );
+      if (!result.ok) {
+        setStatus(result.error ? "Aggression update denied · " + result.error : "Aggression update denied.");
+        return;
+      }
+      const refreshed = await cc.refresh();
+      setStatus(refreshed
+        ? "Aggression command accepted · authoritative backend snapshot refreshed."
+        : "Aggression command accepted · backend refresh not confirmed; last-known state remains visible.");
+    } catch (error: unknown) {
+      setStatus(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   async function setMode(modeNext: ControlMode) {
     setStatus(`Switching to ${formatMode(modeNext)}…`);
     try {
@@ -419,7 +439,7 @@ export function HomeCommandScreen() {
               return (
                 <Pressable
                   key={mode}
-                  onPress={() => void cc.setControls({ aggressionMode: mode }, `Aggression mode → ${mode}`).then(() => cc.refresh())}
+                  onPress={() => void setAggressionMode(mode)}
                   style={{
                     flex: 1,
                     paddingVertical: 10,

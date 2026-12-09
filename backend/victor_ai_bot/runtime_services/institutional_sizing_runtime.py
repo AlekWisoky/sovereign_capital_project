@@ -49,12 +49,28 @@ class InstitutionalSizingAdmissionService(CapitalAdmissionService):
             return {}
         try:
             if hasattr(wealth, "state"):
-                return dict(wealth.state() or {})
-            if hasattr(wealth, "snapshot"):
-                return dict(wealth.snapshot() or {})
+                # WealthGoalService.state is runtime-dependent: it computes
+                # drawdown, kill-switch, stability and execution-realism posture.
+                payload = wealth.state(runtime)
+            elif hasattr(wealth, "snapshot"):
+                payload = wealth.snapshot()
+            else:
+                return {}
+            if not isinstance(payload, dict) or payload.get("ok") is not True:
+                return {}
+            goal = payload.get("goal")
+            state = payload.get("state")
+            # The sizing contract consumes normalized scalar fields. The
+            # canonical wealth endpoint wraps persisted goal settings and
+            # computed posture in separate objects; flatten them without
+            # inventing defaults or overriding computed state with stale goal
+            # values.
+            normalized = dict(goal) if isinstance(goal, dict) else {}
+            if isinstance(state, dict):
+                normalized.update(state)
+            return normalized
         except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-            pass
-        return {}
+            return {}
 
     @staticmethod
     def _capture_context(

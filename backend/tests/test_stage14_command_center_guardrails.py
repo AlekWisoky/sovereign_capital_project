@@ -330,3 +330,15 @@ def test_view_only_mode_synchronizes_pause_and_never_enables_runtime_auto_tradin
     assert rt._cc.controls.control_mode == "view_only"
     assert rt._cc.controls.paused is True
     assert rt.calls == [{"auto_trading": False}]
+
+
+def test_command_center_aggression_mode_updates_treasury_runtime_override():
+    rt = _RT(paused=False, control_mode="assist")
+    rt._treasury = SimpleNamespace(cfg=SimpleNamespace(meta={}))
+    result = CommandCenterService().apply_controls(
+        rt,
+        {"patch": {"aggressionMode": "aggressive"}, "reason": "operator risk posture change"},
+    )
+    assert result.ok is True
+    assert rt._cc.controls.aggression_mode == "aggressive"
+    assert rt._treasury.cfg.meta["aggression_mode_override"] == "aggressive"
