@@ -1,5 +1,7 @@
 import React from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { SurfaceCard } from "../components/v2/SurfaceCard";
+import { SectionHeading } from "../components/v2/OperatorPrimitives";
 import { MevMonitor, RiskIndicators } from "../components/mev/MevOverview";
 import { PendingSample, SimulationEvidence } from "../components/mev/MevEvidence";
 import { BlockspaceConditions } from "../components/mev/BlockspaceConditions";
@@ -10,7 +12,7 @@ import { pageContentContainerStyle, pageShellStyle } from "../utils/layout";
 import { useTheme } from "../utils/useTheme";
 
 function isMevFamily(family?: string): boolean {
-  return /mev/i.test(family ?? "");
+  return /mev|flash[_-]?arb|flashloan/i.test(family ?? "");
 }
 function selectMevData(snapshot: any) {
   const mev = snapshot?.mev;
@@ -21,6 +23,37 @@ function selectMevData(snapshot: any) {
     activity: (snapshot?.activity?.transactions ?? []).filter((item: any) => isMevFamily(item.family)),
     pendingSamples: mev?.samplePending ?? [],
   };
+}
+
+function MevPipelineSummary({ opportunities }: { opportunities: any[] }) {
+  const theme = useTheme();
+  const admitted = opportunities.filter((item) => item.admitted === true).length;
+  const blocked = opportunities.filter((item) => item.blocked === true).length;
+  const simulationPassed = opportunities.filter((item) => item.simulationGate?.ok === true).length;
+  return (
+    <SurfaceCard glow="none">
+      <SectionHeading title="MEV / flash-arbitrage candidate path" detail="BACKEND-CONTROLLED AUTO PIPELINE" />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: theme.spacing.md }}>
+        <View style={{ minWidth: 90, flexGrow: 1 }}>
+          <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>CANDIDATES</Text>
+          <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>{opportunities.length}</Text>
+        </View>
+        <View style={{ minWidth: 90, flexGrow: 1 }}>
+          <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>ADMITTED</Text>
+          <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>{admitted}</Text>
+        </View>
+        <View style={{ minWidth: 90, flexGrow: 1 }}>
+          <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>BLOCKED</Text>
+          <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>{blocked}</Text>
+        </View>
+        <View style={{ minWidth: 90, flexGrow: 1 }}>
+          <Text style={{ color: theme.colors.textFaint, ...theme.typography.mono }}>SIM GATE PASS</Text>
+          <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>{simulationPassed}</Text>
+        </View>
+      </View>
+      <Text style={{ color: theme.colors.textMuted, marginTop: 10 }}>MEV and flash-arbitrage candidates are projected from the canonical backend snapshot. Engine admission and deterministic simulation precede the shared decision path; capital, governance, live authority and execution remain backend-owned.</Text>
+    </SurfaceCard>
+  );
 }
 
 export function MevIntelligenceScreen() {
@@ -36,6 +69,8 @@ export function MevIntelligenceScreen() {
       <RiskIndicators mev={mev} />
       <View style={{ height: theme.spacing.md }} />
       <BlockspaceConditions blockspace={blockspace} />
+      <View style={{ height: theme.spacing.md }} />
+      <MevPipelineSummary opportunities={opportunities} />
       <View style={{ height: theme.spacing.md }} />
       <PendingSample samples={pendingSamples} />
       <View style={{ height: theme.spacing.md }} />
