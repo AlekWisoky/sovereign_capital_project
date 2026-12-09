@@ -1,9 +1,13 @@
 import { commandCenterVicXAutoTradingStatus } from '../src/utils/command';
 import React from 'react';
+import { Text, View } from 'react-native';
 import { VicXStatusPanel } from '../src/components/cc/VicXStatusPanel';
 const ReactTestRenderer = require('react-test-renderer') as {
   create: (element: React.ReactElement) => {
-    root: { findAllByType: (type: unknown) => Array<{ props: { children?: unknown } }> };
+    root: {
+      findByType: (type: unknown) => { props: Record<string, unknown> };
+      findAllByType: (type: unknown) => Array<{ props: Record<string, unknown> }>;
+    };
     unmount: () => void;
   };
 };
@@ -346,18 +350,28 @@ test('mounted VicX status panel renders backend gate blockers accessibly', () =>
       mutedColor: '#aab3c2',
       surfaceColor: '#101722',
       borderColor: '#334155',
-      ViewComponent: 'View' as React.ElementType,
-      TextComponent: 'Text' as React.ElementType,
+      ViewComponent: View,
+      TextComponent: Text,
     }),
   );
   try {
-    const renderedText = renderer.root
-      .findAllByType('Text')
+    const panel = renderer.root.findByType(View);
+    assert.equal(
+      panel.props.accessibilityLabel,
+      'VicX backend status: AUTO CONFIGURED · BLOCKED',
+    );
+    const textNodes = renderer.root.findAllByType(Text);
+    const renderedText = textNodes
       .map((node) => String(node.props.children ?? ''))
       .join(' ');
     assert.match(renderedText, /AUTO CONFIGURED · BLOCKED/);
     assert.match(renderedText, /capital_truth_stale/);
     assert.match(renderedText, /VicX · Backend Runtime Truth/);
+    const liveStatus = textNodes.find(
+      (node) => node.props.accessibilityRole === 'text',
+    );
+    assert.ok(liveStatus);
+    assert.equal(liveStatus?.props.accessibilityLiveRegion, 'polite');
   } finally {
     renderer.unmount();
   }
