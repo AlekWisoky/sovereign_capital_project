@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, Mapping
 
+from ..command_center_overlay import CommandCenterOverlay
 from ..jsonsafe import json_safe
 from ..outcomes import GovernanceOutcome
 from .auxiliary_state_service import AuxiliaryStateService
@@ -108,6 +109,34 @@ class CommandCenterService:
         direct_patch = self._normalize_patch_input(
             {k: v for k, v in payload.items() if str(k) not in self._REQUEST_META_KEYS}
         )
+
+        # Normalize boolean controls before authorization. The guard must evaluate
+        # the exact values that the overlay will persist; raw string truthiness is
+        # not an authorization signal (e.g. bool("false") is True).
+        normalized_patch = dict(patch)
+        boolean_errors = []
+        for field in CommandCenterOverlay._BOOL_FIELDS:
+            if field not in normalized_patch:
+                continue
+            valid, coerced = CommandCenterOverlay._coerce_bool(
+                field, normalized_patch[field]
+            )
+            if not valid:
+                boolean_errors.append(
+                    {
+                        "field": field,
+                        "reason_code": "invalid_boolean_value",
+                        "value": normalized_patch[field],
+                    }
+                )
+            else:
+                normalized_patch[field] = coerced
+        if boolean_errors:
+            return None, self._invalid_payload(
+                "invalid_control_patch",
+                details={"errors": boolean_errors},
+            )
+        patch = normalized_patch
 
         if not nested_patch and not direct_patch:
             return None, self._invalid_payload("empty_control_patch")
@@ -240,15 +269,30 @@ class CommandCenterService:
         if requests_runtime_auto:
             policy = AuxiliaryStateService().capital_policy(runtime)
             cc_policy = (
-                dict((policy or {}).get("commandCenter") or {}) if isinstance(policy, dict) else {}
+                policy.get("commandCenter") if isinstance(policy, dict) else None
             )
-            if cc_policy and not bool(cc_policy.get("autoAllowed", True)):
-                blockers = [str(x) for x in list(cc_policy.get("autoBlockers") or []) if str(x)]
+            # Missing, malformed, or incomplete capital policy is not permission.
+            # Require an explicit boolean True from the backend capital policy.
+            if not isinstance(cc_policy, dict) or cc_policy.get("autoAllowed") is not True:
+                blockers = (
+                    [str(x) for x in list(cc_policy.get("autoBlockers") or []) if str(x)]
+                    if isinstance(cc_policy, dict)
+                    else []
+                )
+                reason_code = (
+                    str(blockers[0])
+                    if blockers
+                    else (
+                        "capital_policy_auto_disabled"
+                        if isinstance(cc_policy, dict) and cc_policy.get("autoAllowed") is False
+                        else "capital_policy_unavailable"
+                    )
+                )
                 return GovernanceOutcome(
                     allowed=False,
-                    reason_code=str(blockers[0] if blockers else "capital_nav_unavailable"),
+                    reason_code=reason_code,
                     review_required=False,
-                    details={"capitalPolicy": policy},
+                    details={"capitalPolicy": policy if isinstance(policy, dict) else {}},
                 )
         return GovernanceOutcome(allowed=True, reason_code="allowed")
 

@@ -226,3 +226,92 @@ def test_operator_summary_uses_metrics_only_when_runtime_switch_is_unavailable()
     assert OperatorSummaryService._execution_auto_trading(
         runtime, {"auto_trading": True}
     ) is True
+
+
+
+def test_string_boolean_unpause_values_are_normalized_before_authorization(monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(
+        "victor_ai_bot.runtime_services.command_center_service.AuxiliaryStateService.capital_policy",
+        lambda self, runtime: {"commandCenter": {"autoAllowed": False}},
+    )
+    for value in ("false", "0", "no", "off", " FALSE "):
+        rt = _RT(
+            paused=True,
+            control_mode="auto",
+            mutation_enabled=False,
+            governance_enabled=True,
+        )
+        result = CommandCenterService().apply_controls(
+            rt, {"patch": {"paused": value}, "reason": ""}
+        )
+        assert result.ok is False, value
+        assert result.error == "reason_required_for_posture_widening", value
+        assert rt.calls == [], value
+        assert rt._cc.controls.paused is True, value
+
+
+def test_command_center_rejects_invalid_boolean_before_guard_or_mutation():
+    rt = _RT(paused=True, control_mode="auto")
+    result = CommandCenterService().apply_controls(
+        rt, {"patch": {"paused": "sometimes"}, "reason": "operator request"}
+    )
+    assert result.ok is False
+    assert result.error == "invalid_control_patch"
+    assert result.payload["details"]["errors"][0]["reason_code"] == "invalid_boolean_value"
+    assert rt.calls == []
+    assert rt._cc.controls.paused is True
+
+
+def test_bare_unpause_is_denied_when_governance_is_disabled():
+    rt = _RT(
+        paused=True,
+        control_mode="auto",
+        mutation_enabled=True,
+        governance_enabled=False,
+    )
+    result = CommandCenterService().apply_controls(
+        rt, {"patch": {"paused": False}, "reason": "operator resume"}
+    )
+    assert result.ok is False
+    assert result.error == "governance_disabled"
+    assert rt.calls == []
+    assert rt._cc.controls.paused is True
+
+
+def test_bare_unpause_requires_reason_before_other_authorization_gates():
+    rt = _RT(paused=True, control_mode="auto")
+    result = CommandCenterService().apply_controls(
+        rt, {"patch": {"paused": False}, "reason": ""}
+    )
+    assert result.ok is False
+    assert result.error == "reason_required_for_posture_widening"
+    assert rt.calls == []
+    assert rt._cc.controls.paused is True
+
+
+def test_bare_unpause_denies_when_capital_policy_document_is_missing(monkeypatch):
+    monkeypatch.setattr(
+        "victor_ai_bot.runtime_services.command_center_service.AuxiliaryStateService.capital_policy",
+        lambda self, runtime: {},
+    )
+    rt = _RT(paused=True, control_mode="auto")
+    result = CommandCenterService().apply_controls(
+        rt, {"patch": {"paused": False}, "reason": "operator resume"}
+    )
+    assert result.ok is False
+    assert result.error == "capital_policy_unavailable"
+    assert rt.calls == []
+    assert rt._cc.controls.paused is True
+
+
+def test_view_only_mode_synchronizes_pause_and_never_enables_runtime_auto_trading():
+    rt = _RT(paused=False, control_mode="assist")
+    result = CommandCenterService().apply_controls(
+        rt, {"patch": {"controlMode": "view_only"}, "reason": "return to view only"}
+    )
+    assert result.ok is True
+    assert rt._cc.controls.control_mode == "view_only"
+    assert rt._cc.controls.paused is True
+    assert rt.calls == [{"auto_trading": False}]
