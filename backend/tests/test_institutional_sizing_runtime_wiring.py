@@ -319,3 +319,18 @@ def test_runtime_adapter_keeps_unconfigured_goal_distinct_from_service_failure(m
     assert goal["availability_status"] == "unconfigured"
     assert goal["capital_commitment_pct"] == 25.0
     assert result.allowed is True
+
+def test_institutional_sizing_rejects_success_payload_without_computed_wealth_state(monkeypatch):
+    monkeypatch.setattr(
+        "victor_ai_bot.runtime_services.institutional_sizing_runtime.CapitalAdmissionService.evaluate",
+        lambda self, runtime, opp, decision=None: _admitted_result(),
+    )
+    runtime = _runtime()
+    runtime._wealth_goal_service.state = lambda _runtime: {
+        "ok": True, "goal": {"capital_commitment_pct": 0.0}
+    }
+    result = InstitutionalSizingAdmissionService().evaluate(runtime, _opp())
+    record = result.details["institutionalSizing"]
+    assert record["contract"]["wealth_goal"]["availability_status"] == "unavailable"
+    assert result.allowed is False
+    assert result.reason_code == "wealth_goal_unavailable"

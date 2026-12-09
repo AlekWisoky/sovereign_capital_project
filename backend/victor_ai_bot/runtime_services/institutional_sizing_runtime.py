@@ -64,11 +64,11 @@ class InstitutionalSizingAdmissionService(CapitalAdmissionService):
                 if reason_code == "treasury_goal_unavailable":
                     return {"_wealth_goal_status": "unconfigured", "_wealth_goal_reason_code": reason_code}
                 return _unavailable(reason_code)
-            normalized = dict(payload.get("goal") or {}) if isinstance(payload.get("goal"), dict) else {}
-            if isinstance(payload.get("state"), dict):
-                normalized.update(payload["state"])
-            if not normalized:
+            state = payload.get("state")
+            if not isinstance(state, dict) or not state:
                 return _unavailable("wealth_goal_state_empty")
+            normalized = dict(payload.get("goal") or {}) if isinstance(payload.get("goal"), dict) else {}
+            normalized.update(state)
             normalized["_wealth_goal_status"] = "available"
             return normalized
         except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):

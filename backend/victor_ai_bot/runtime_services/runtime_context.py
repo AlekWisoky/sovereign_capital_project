@@ -87,9 +87,14 @@ def _normalize_wealth_goal_payload(payload: Any) -> Dict[str, Any]:
     if not isinstance(payload, dict):
         return _wealth_goal_unavailable("wealth_goal_state_invalid")
     normalized = dict(payload)
-    if payload.get("ok") is True or (
-        "ok" not in payload and isinstance(payload.get("state"), dict)
-    ):
+    state = payload.get("state")
+    has_legacy_state = "ok" not in payload and isinstance(state, dict) and bool(state)
+    if payload.get("ok") is True or has_legacy_state:
+        if not isinstance(state, dict) or not state:
+            return _wealth_goal_unavailable("wealth_goal_state_empty")
+        merged_state = dict(payload.get("goal") or {}) if isinstance(payload.get("goal"), dict) else {}
+        merged_state.update(state)
+        normalized["state"] = merged_state
         normalized["_wealth_goal_status"] = "available"
         return normalized
     reason_code = str(

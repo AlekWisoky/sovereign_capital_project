@@ -45,8 +45,11 @@ def _goal_state(runtime: Any) -> dict[str, Any]:
             reason_code = _text(raw.get("reason_code") or raw.get("error") or "wealth_goal_state_unavailable")
             status = "unconfigured" if reason_code == "treasury_goal_unavailable" else "unavailable"
             return {"_wealth_goal_status": status, "_wealth_goal_reason_code": reason_code}
+        state = raw.get("state")
+        if not isinstance(state, Mapping) or not state:
+            return {**unavailable, "_wealth_goal_reason_code": "wealth_goal_state_empty"}
         normalized = _dict(raw.get("goal"))
-        normalized.update(_dict(raw.get("state")))
+        normalized.update(_dict(state))
         if not normalized:
             return {**unavailable, "_wealth_goal_reason_code": "wealth_goal_state_empty"}
         normalized["_wealth_goal_status"] = "available"

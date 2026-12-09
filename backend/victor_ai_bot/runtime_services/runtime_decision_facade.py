@@ -206,8 +206,11 @@ class RuntimeDecisionFacade:
                 reason_code = str(payload.get("reason_code") or payload.get("error") or "wealth_goal_state_unavailable")
                 status = "unconfigured" if reason_code == "treasury_goal_unavailable" else "unavailable"
                 return {"_wealth_goal_status": status, "_wealth_goal_reason_code": reason_code}
+            state = payload.get("state")
+            if not isinstance(state, dict) or not state:
+                return {**unavailable, "_wealth_goal_reason_code": "wealth_goal_state_empty"}
             goal = dict(payload.get("goal") or {}) if isinstance(payload.get("goal"), dict) else {}
-            goal.update(dict(payload.get("state") or {}) if isinstance(payload.get("state"), dict) else {})
+            goal.update(state)
             goal["_wealth_goal_status"] = "available"
             return goal
         except _SAFE_DECISION_EXCEPTIONS:
