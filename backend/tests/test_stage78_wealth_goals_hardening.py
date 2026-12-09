@@ -59,3 +59,7 @@ def test_recommend_goal_still_returns_canonical_shape() -> None:
     assert rec["target_return_pct"] >= 12.0
     assert rec["timeframe_days"] == 21
     assert rec["time_horizon_seconds"] == rec["timeframe_days"] * 86400
+
+def test_normalize_goal_payload_preserves_explicit_zero_commitment() -> None:
+    normalized = normalize_goal_payload({"capital_commitment_pct": 0.0})
+    assert normalized["capital_commitment_pct"] == 0.0

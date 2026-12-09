@@ -44,33 +44,35 @@ class InstitutionalSizingAdmissionService(CapitalAdmissionService):
 
     @staticmethod
     def _wealth_goal_state(runtime: Any) -> dict[str, Any]:
+        def _unavailable(reason_code: str) -> dict[str, Any]:
+            return {"_wealth_goal_status": "unavailable", "_wealth_goal_reason_code": str(reason_code)}
+
         wealth = getattr(runtime, "_wealth_goal_service", None)
         if wealth is None:
-            return {}
+            return _unavailable("wealth_goal_service_unavailable")
         try:
             if hasattr(wealth, "state"):
-                # WealthGoalService.state is runtime-dependent: it computes
-                # drawdown, kill-switch, stability and execution-realism posture.
                 payload = wealth.state(runtime)
             elif hasattr(wealth, "snapshot"):
                 payload = wealth.snapshot()
             else:
-                return {}
-            if not isinstance(payload, dict) or payload.get("ok") is not True:
-                return {}
-            goal = payload.get("goal")
-            state = payload.get("state")
-            # The sizing contract consumes normalized scalar fields. The
-            # canonical wealth endpoint wraps persisted goal settings and
-            # computed posture in separate objects; flatten them without
-            # inventing defaults or overriding computed state with stale goal
-            # values.
-            normalized = dict(goal) if isinstance(goal, dict) else {}
-            if isinstance(state, dict):
-                normalized.update(state)
+                return _unavailable("wealth_goal_state_method_unavailable")
+            if not isinstance(payload, dict):
+                return _unavailable("wealth_goal_state_invalid")
+            if payload.get("ok") is not True:
+                reason_code = str(payload.get("reason_code") or payload.get("error") or "wealth_goal_state_unavailable")
+                if reason_code == "treasury_goal_unavailable":
+                    return {"_wealth_goal_status": "unconfigured", "_wealth_goal_reason_code": reason_code}
+                return _unavailable(reason_code)
+            normalized = dict(payload.get("goal") or {}) if isinstance(payload.get("goal"), dict) else {}
+            if isinstance(payload.get("state"), dict):
+                normalized.update(payload["state"])
+            if not normalized:
+                return _unavailable("wealth_goal_state_empty")
+            normalized["_wealth_goal_status"] = "available"
             return normalized
         except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError):
-            return {}
+            return _unavailable("wealth_goal_state_failed")
 
     @staticmethod
     def _capture_context(
@@ -212,6 +214,20 @@ class InstitutionalSizingAdmissionService(CapitalAdmissionService):
 
     def evaluate(self, runtime: Any, opp: Any, *, decision: Any | None = None):
         result = super().evaluate(runtime, opp, decision=decision)
-        return self._decorate_result(
-            result, self._institutional_record(runtime, opp, result, decision)
+        record = self._institutional_record(runtime, opp, result, decision)
+        wealth_goal = dict(record.get("contract", {}).get("wealth_goal") or {})
+        block_reason = ""
+        if result.allowed and wealth_goal.get("availability_status") == "unavailable":
+            block_reason = "wealth_goal_unavailable"
+        elif result.allowed and float(wealth_goal.get("capital_commitment_pct", 25.0)) <= 0.0:
+            block_reason = "wealth_goal_commitment_zero"
+        decorated = self._decorate_result(result, record)
+        if not block_reason:
+            return decorated
+        return type(decorated)(
+            allowed=False, reason_code=block_reason,
+            strategy_family=decorated.strategy_family, capital_source=decorated.capital_source,
+            requested_notional_usd=decorated.requested_notional_usd,
+            projected_realized_edge_usd=decorated.projected_realized_edge_usd,
+            confidence=decorated.confidence, details=decorated.details,
         )

@@ -94,3 +94,11 @@ def test_build_wealth_goal_signals_uses_canonical_runtime_summaries():
     assert sig.execution_realism_score > 0.5
     assert sig.stability_score > 0.5
     assert sig.fund_stage == 'staging'
+
+def test_runtime_decision_context_marks_wealth_goal_service_failure():
+    from victor_ai_bot.runtime_services.runtime_context import build_runtime_decision_context
+    rt = _Runtime()
+    rt._wealth_goal_service.state = lambda _runtime: (_ for _ in ()).throw(RuntimeError("backend unavailable"))
+    context = build_runtime_decision_context(rt)
+    assert context.wealth_goal["_wealth_goal_status"] == "unavailable"
+    assert context.wealth_goal["_wealth_goal_reason_code"] == "wealth_goal_state_failed"

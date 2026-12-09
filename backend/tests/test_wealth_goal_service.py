@@ -123,3 +123,16 @@ def test_wealth_goal_state_is_canonical_when_goal_unavailable(tmp_path: Path):
     assert state['error'] == 'treasury_goal_unavailable'
     assert state['goal'] is None
     assert state['history'] == []
+
+def test_zero_capital_commitment_is_preserved_in_goal_and_runtime_state(tmp_path: Path):
+    svc = WealthGoalService(data_dir=str(tmp_path), chain="ethereum")
+    rt = _Runtime()
+    updated = svc.set_goal(
+        rt, {"capital_commitment_pct": 0.0}, actor="operator", reason="pause_capital_commitment"
+    )
+    assert updated["ok"] is True
+    assert updated["goal"]["capital_commitment_pct"] == 0.0
+    assert updated["state"]["capitalCommitmentPct"] == 0.0
+    cached = svc.state(rt)
+    assert cached["goal"]["capital_commitment_pct"] == 0.0
+    assert cached["state"]["capitalCommitmentPct"] == 0.0

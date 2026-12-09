@@ -15,6 +15,11 @@ def _clip(x: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, x))
 
 
+def _goal_number(goal: Dict[str, Any], field: str, default: float) -> float:
+    value = goal.get(field)
+    return float(default if value is None else value)
+
+
 class WealthGoalService:
     """Canonical wealth-goal coordination.
 
@@ -94,7 +99,7 @@ class WealthGoalService:
             int(goal.get("time_horizon_seconds") or 0),
             str(goal.get("risk_tolerance") or "moderate"),
             float(goal.get("max_drawdown_pct") or 10.0),
-            float(goal.get("capital_commitment_pct") or 25.0),
+            _goal_number(goal, "capital_commitment_pct", 25.0),
             sig.current_return_pct,
             sig.drawdown_pct,
             sig.fund_stage,
