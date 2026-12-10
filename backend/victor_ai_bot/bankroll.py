@@ -113,6 +113,8 @@ class BankrollManager:
         except _SAFE_BANKROLL_STATE_IO_EXCEPTIONS:
             recent_results = deque(maxlen=window)
         basis_version = str(payload.get("recent_returns_basis_version") or "")
+        if basis_version != "usd_return_v1":
+            basis_version = ""
         try:
             recent_returns = deque(
                 [float(v) for v in list(payload.get("recent_returns") or [])]
@@ -240,7 +242,8 @@ class BankrollManager:
     def project_settled_outcome_state(self, economics: SettledReceiptEconomics) -> dict[str, Any]:
         payload = self._state_payload()
         pnl = float(economics.signed_pnl_usd)
-        amount_in = max(1, int(economics.amount_in_wei or payload.get("last_amount_in_wei") or 0))
+        settled_amount_in_wei = max(0, int(economics.amount_in_wei or 0))
+        amount_in = max(1, settled_amount_in_wei or int(payload.get("last_amount_in_wei") or 0))
         amount_in_usd = max(0.0, float(getattr(economics, "amount_in_usd", 0.0) or 0.0))
         input_asset = str(getattr(economics, "input_asset_address", "") or "").strip().lower()
         configured_asset = str(getattr(self.cfg, "reinvest_asset_address", "") or "").strip().lower()
@@ -255,8 +258,13 @@ class BankrollManager:
             payload["reinvestable_profit_wei"] = 0
             payload["reinvestment_asset_address"] = configured_asset
             payload["reinvestment_basis_available"] = False
-        if configured_asset and input_asset == configured_asset and amount_in_usd > 0.0:
-            net_profit_wei = int(round(float(amount_in) * (pnl / amount_in_usd)))
+        if (
+            configured_asset
+            and input_asset == configured_asset
+            and amount_in_usd > 0.0
+            and settled_amount_in_wei > 0
+        ):
+            net_profit_wei = int(round(float(settled_amount_in_wei) * (pnl / amount_in_usd)))
             payload["reinvestable_profit_wei"] = int(payload.get("reinvestable_profit_wei") or 0) + net_profit_wei
             payload["reinvestment_asset_address"] = configured_asset
             payload["reinvestment_basis_available"] = True

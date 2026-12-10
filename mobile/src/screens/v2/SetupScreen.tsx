@@ -370,7 +370,7 @@ export function SetupScreen() {
       setStatus('Reinvest rate must be a whole percentage from 0 to 100.');
       return;
     }
-    if (!/^\\d+$/.test(normalizedBaseBorrow) || !/^\\d+$/.test(normalizedMaxBorrow)) {
+    if (!/^\d+$/.test(normalizedBaseBorrow) || !/^\d+$/.test(normalizedMaxBorrow)) {
       setStatus('Base and maximum borrow amounts must be non-negative integer token units.');
       return;
     }
