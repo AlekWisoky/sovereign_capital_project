@@ -28,7 +28,6 @@ export type AppSettings = {
   autoTrading: boolean;
   gasMode: 'standard' | 'fast' | 'instant';
   sendMode: 'public' | 'private' | 'protected_rpc';
-  autoReinvestEnabled: boolean;
   reinvestRate: number;
   minProfitAbs: string;
   minProfitBps: number;
@@ -66,7 +65,6 @@ const DEFAULTS: AppSettings = {
   autoTrading: false,
   gasMode: 'standard',
   sendMode: 'public',
-  autoReinvestEnabled: false,
   reinvestRate: 0,
   minProfitAbs: '0',
   minProfitBps: 0,

@@ -128,7 +128,6 @@ export function SetupScreen() {
   const [gasMode, setGasMode] = useState<typeof GAS[number]>(state.gasMode);
   const [backendGasMode, setBackendGasMode] = useState<string | null>(null);
   const [sendMode, setSendMode] = useState<typeof SEND[number]>(state.sendMode);
-  const [autoReinvestEnabled, setAutoReinvestEnabled] = useState(state.autoReinvestEnabled);
   const [reinvestRate, setReinvestRate] = useState(String(state.reinvestRate));
   const [minProfitAbs, setMinProfitAbs] = useState(state.minProfitAbs);
   const [minProfitBps, setMinProfitBps] = useState(String(state.minProfitBps));
@@ -363,6 +362,23 @@ export function SetupScreen() {
     const privateUrls = parseList(premiumPrivate).slice(0, 8);
     const walletAddresses = parseList(walletAddressesText).slice(0, 12);
 
+    const parsedReinvestRate = Number(reinvestRate);
+    const normalizedUnitToken = unitTokenAddress.trim().toLowerCase();
+    const normalizedBaseBorrow = baseBorrowAmount.trim() || '0';
+    const normalizedMaxBorrow = maxBorrowAmount.trim() || '0';
+    if (!Number.isInteger(parsedReinvestRate) || parsedReinvestRate < 0 || parsedReinvestRate > 100) {
+      setStatus('Reinvest rate must be a whole percentage from 0 to 100.');
+      return;
+    }
+    if (!/^\\d+$/.test(normalizedBaseBorrow) || !/^\\d+$/.test(normalizedMaxBorrow)) {
+      setStatus('Base and maximum borrow amounts must be non-negative integer token units.');
+      return;
+    }
+    if (normalizedUnitToken && !/^0x[a-f0-9]{40}$/.test(normalizedUnitToken)) {
+      setStatus('Unit token address must be a valid 20-byte 0x address, or blank to disable asset-bound reinvestment.');
+      return;
+    }
+
     if (isOperator && !key) {
       setStatus('Operator setup requires an admin key. Select read-only mode if no operator credential is available.');
       return;
@@ -408,8 +424,7 @@ export function SetupScreen() {
       preset,
       gasMode,
       sendMode,
-      autoReinvestEnabled,
-      reinvestRate: Number(reinvestRate) || 0,
+      reinvestRate: parsedReinvestRate,
       minProfitAbs,
       minProfitBps: Number(minProfitBps) || 0,
       slippageBps: Number(slippageBps) || 0,
@@ -462,9 +477,24 @@ export function SetupScreen() {
     try {
       await guardedSelectChain(url, chain, key, context);
       await guardedSaveRpcPreferences(url, { read: readUrls, send: sendUrls, private: privateUrls }, key, context);
-      const gasUpdate = await guardedSetSettings(url, { gas_mode: gasMode }, key, context);
-      if (gasUpdate.ok !== true) {
-        throw new Error(String(gasUpdate.reason_code ?? gasUpdate.error ?? 'gas_mode_update_rejected'));
+      const settingsUpdate = await guardedSetSettings(url, {
+        gas_mode: gasMode,
+        reinvest_rate: parsedReinvestRate,
+        unit_token_address: normalizedUnitToken,
+        base_borrow_amount: normalizedBaseBorrow,
+        max_borrow_amount: normalizedMaxBorrow,
+      }, key, context);
+      if (settingsUpdate.ok !== true) {
+        throw new Error(String(settingsUpdate.reason_code ?? settingsUpdate.error ?? 'capital_settings_update_rejected'));
+      }
+      const settingsReadback = (settingsUpdate.settings ?? {}) as Record<string, unknown>;
+      if (
+        Number(settingsReadback.reinvest_rate) !== parsedReinvestRate
+        || String(settingsReadback.unit_token_address ?? '').trim().toLowerCase() !== normalizedUnitToken
+        || String(settingsReadback.base_borrow_amount ?? '0') !== normalizedBaseBorrow
+        || String(settingsReadback.max_borrow_amount ?? '0') !== normalizedMaxBorrow
+      ) {
+        throw new Error('capital_settings_sync_mismatch');
       }
       const gasReadback = await gasPresets(url, key);
       const observedGasMode = String((gasReadback as Record<string, unknown>)?.current_mode ?? '').trim().toLowerCase();
@@ -649,11 +679,11 @@ export function SetupScreen() {
 
         <ToggleLine title="Require simulation" subtitle="Do not send operator-triggered actions without a simulation requirement in posture." value={requireSimulation} onValueChange={setRequireSimulation} />
         <ToggleLine title="Anti-frontrun" subtitle="Preserve protected route posture and operator awareness around competition-sensitive flows." value={antiFrontrun} onValueChange={setAntiFrontrun} />
-        <ToggleLine title="Auto reinvest" subtitle="Reflects the operator preference for treasury growth posture." value={autoReinvestEnabled} onValueChange={setAutoReinvestEnabled} />
+        <Text style={{ color: theme.colors.textMuted, marginTop: theme.spacing.sm, fontSize: 12 }}>Auto-reinvestment is enabled or disabled from Command Center → Governance Rules. This screen configures its rate and unit-token basis; a positive rate alone does not authorize reinvestment.</Text>
 
         <View style={{ flexDirection: 'row', gap: 10, marginTop: theme.spacing.md }}>
           <View style={{ flex: 1 }}>
-            <FieldLabel title="Reinvest rate %" />
+            <FieldLabel title="Reinvest rate %" subtitle="Percentage of net settled profit, in the configured unit token. 0 disables reinvestment." />
             <Input value={reinvestRate} onChangeText={setReinvestRate} keyboardType="numeric" />
           </View>
           <View style={{ flex: 1 }}>
@@ -685,7 +715,7 @@ export function SetupScreen() {
             <Input value={baseBorrowAmount} onChangeText={setBaseBorrowAmount} keyboardType="numeric" />
           </View>
           <View style={{ flex: 1 }}>
-            <FieldLabel title="Max borrow amount" />
+            <FieldLabel title="Max borrow amount" subtitle="Hard upper bound in raw unit-token units. 0 means no explicit Bankroll cap." />
             <Input value={maxBorrowAmount} onChangeText={setMaxBorrowAmount} keyboardType="numeric" />
           </View>
         </View>
@@ -701,7 +731,7 @@ export function SetupScreen() {
         </View>
 
         <View style={{ marginTop: theme.spacing.md }}>
-          <FieldLabel title="Unit token address" />
+          <FieldLabel title="Reinvestment unit token address" subtitle="Only settled receipts whose input token matches this address contribute to the reinvestment balance." />
           <Input value={unitTokenAddress} onChangeText={setUnitTokenAddress} placeholder="0x..." />
         </View>
 
