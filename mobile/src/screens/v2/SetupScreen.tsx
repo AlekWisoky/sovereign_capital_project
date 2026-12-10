@@ -10,7 +10,7 @@ import { SegmentedTabs } from '../../components/v2/SegmentedTabs';
 import { getTheme, type ThemeName } from '../../utils/theme';
 import { useTheme } from '../../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
-import { health, deployInfo, rpcPreferences, launchState, listPresets, gasPresets } from '../../api/client';
+import { health, deployInfo, rpcPreferences, launchState, listPresets, gasPresets, adminState } from '../../api/client';
 import { getMultichainSummary, getMultichainState, type MultichainSummaryResponse, type MultichainStateResponse } from '../../api/multichain';
 import { guardedApplyPreset, guardedSaveRpcPreferences, guardedSelectChain, guardedSetLaunchMode, guardedSetSettings } from '../../api/guardedMutations';
 import { sanitizeDiagnosticText } from '../../api/diagnosticSanitizer';
@@ -117,6 +117,7 @@ export function SetupScreen() {
   const [themeName, setThemeName] = useState<ThemeName>(state.themeName);
   const [status, setStatus] = useState('');
   const [backendReachable, setBackendReachable] = useState(false);
+  const [backendSettingsLoaded, setBackendSettingsLoaded] = useState(false);
   const [premiumRead, setPremiumRead] = useState((state.premiumRpcReadUrls ?? []).join('\n'));
   const [premiumSend, setPremiumSend] = useState((state.premiumRpcSendUrls ?? []).join('\n'));
   const [premiumPrivate, setPremiumPrivate] = useState((state.premiumRpcPrivateUrls ?? []).join('\n'));
@@ -154,6 +155,7 @@ export function SetupScreen() {
   const [multiStateError, setMultiStateError] = useState<string | null>(null);
   const multiSummaryRequestId = useRef(0);
   const multiStateRequestId = useRef(0);
+  const backendSettingsRequestId = useRef(0);
 
   const safeBaseUrl = useMemo(() => sanitizeUrl(baseUrl), [baseUrl]);
   const isOperator = role === 'operator';
@@ -187,6 +189,45 @@ export function SetupScreen() {
           if (active && requestId === multiSummaryRequestId.current) setMultiSummaryLoading(false);
         });
       return () => { active = false; };
+    }, [safeBaseUrl, isOperator, adminKey]),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      const requestId = ++backendSettingsRequestId.current;
+      if (!isOperator || !safeBaseUrl || !adminKey.trim()) {
+        setBackendSettingsLoaded(false);
+        return () => {
+          active = false;
+          if (requestId === backendSettingsRequestId.current) backendSettingsRequestId.current += 1;
+        };
+      }
+      setBackendSettingsLoaded(false);
+      void adminState(safeBaseUrl, adminKey.trim())
+        .then((snapshot) => {
+          if (!active || requestId !== backendSettingsRequestId.current) return;
+          const settings = asRecord(snapshot.settings);
+          const required = ['reinvest_rate', 'unit_token_address', 'base_borrow_amount', 'max_borrow_amount'];
+          if (!required.every((key) => Object.prototype.hasOwnProperty.call(settings, key))) {
+            throw new Error('backend_settings_snapshot_incomplete');
+          }
+          setReinvestRate(String(settings.reinvest_rate ?? 0));
+          setUnitTokenAddress(String(settings.unit_token_address ?? ''));
+          setBaseBorrowAmount(String(settings.base_borrow_amount ?? '0'));
+          setMaxBorrowAmount(String(settings.max_borrow_amount ?? '0'));
+          setBackendSettingsLoaded(true);
+        })
+        .catch((error: unknown) => {
+          if (active && requestId === backendSettingsRequestId.current) {
+            setBackendSettingsLoaded(false);
+            setStatus(`Backend capital settings read unavailable: ${safeBackendError(error)}`);
+          }
+        });
+      return () => {
+        active = false;
+        if (requestId === backendSettingsRequestId.current) backendSettingsRequestId.current += 1;
+      };
     }, [safeBaseUrl, isOperator, adminKey]),
   );
 
@@ -354,6 +395,10 @@ export function SetupScreen() {
   }
 
   async function save() {
+    if (isOperator && !backendSettingsLoaded) {
+      setStatus('Backend capital settings must be read successfully before operator settings can be saved.');
+      return;
+    }
     const url = safeBaseUrl;
     const key = adminKey.trim();
     const backendUrls = [url, ...(state.backendUrls ?? [])].map((x) => String(x || '').trim()).filter(Boolean).filter((x, i, arr) => arr.indexOf(x) === i).slice(0, 8);
