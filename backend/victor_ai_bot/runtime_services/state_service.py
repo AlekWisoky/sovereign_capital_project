@@ -1990,6 +1990,10 @@ class StateService:
             {
                 "auto_reinvest_enabled": runtime._bankroll.cfg.auto_reinvest_enabled,
                 "reinvest_rate_pct": runtime._bankroll.cfg.reinvest_rate_pct,
+                "reinvest_asset_address": runtime._bankroll.cfg.reinvest_asset_address,
+                "reinvestable_profit_wei": runtime._bankroll.state.reinvestable_profit_wei,
+                "reinvestment_basis_available": runtime._bankroll.state.reinvestment_basis_available,
+                "reinvestment_status": runtime._bankroll.reinvestment_status(),
                 "base_borrow_amount_wei": runtime._bankroll.cfg.base_borrow_amount_wei,
                 "max_borrow_amount_wei": runtime._bankroll.cfg.max_borrow_amount_wei,
                 "state": {

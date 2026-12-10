@@ -290,6 +290,12 @@ class CapitalWriteService:
                 treasury_meta["auto_reinvest_enabled"] = bool(
                     getattr(bankroll.cfg, "auto_reinvest_enabled", False)
                 )
+                treasury_meta["reinvest_rate_pct"] = int(
+                    getattr(bankroll.cfg, "reinvest_rate_pct", 0) or 0
+                )
+                treasury_meta["reinvestment_asset_address"] = str(
+                    getattr(bankroll.cfg, "reinvest_asset_address", "") or ""
+                ).strip().lower()
             post_bankroll = bankroll_state_payload or {
                 "realized_profit_wei": int(
                     getattr(getattr(bankroll, "state", None), "realized_profit_wei", 0) or 0

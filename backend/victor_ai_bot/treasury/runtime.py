@@ -370,7 +370,7 @@ class TreasuryRuntime:
                 self._record_state_snapshot(self._last)
             return dict(disabled)
 
-        realized = int(bankroll_state.get("realized_profit_wei") or 0)
+        realized = int(bankroll_state.get("reinvestable_profit_wei") or 0)
         # estimated capital: config override or base borrow * 10 as coarse proxy
         try:
             cap = int(self.cfg.meta.get("estimated_capital_wei") or 0)

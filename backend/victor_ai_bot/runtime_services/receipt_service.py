@@ -923,6 +923,15 @@ class ReceiptService:
                     meta["auto_reinvest_enabled"] = bool(
                         getattr(bankroll.cfg, "auto_reinvest_enabled", False)
                     )
+                    meta["reinvest_rate_pct"] = int(
+                        getattr(bankroll.cfg, "reinvest_rate_pct", 0) or 0
+                    )
+                    meta["reinvestable_profit_wei"] = int(
+                        getattr(bankroll.state, "reinvestable_profit_wei", 0) or 0
+                    )
+                    meta["reinvestment_status"] = dict(
+                        bankroll.reinvestment_status()
+                    ) if callable(getattr(bankroll, "reinvestment_status", None)) else {}
                     realized_profit_wei = int(
                         getattr(bankroll.state, "realized_profit_wei", 0) or 0
                     )
