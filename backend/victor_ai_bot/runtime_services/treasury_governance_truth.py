@@ -70,7 +70,7 @@ def treasury_governance_view(treasury_state: Dict[str, Any] | None) -> Dict[str,
         ),
         raw_cap,
     )
-    effective_cap = max(0.0, _safe_float(effective_cap_value, raw_cap))
+    effective_cap = min(raw_cap, max(0.0, _safe_float(effective_cap_value, raw_cap)))
 
     blocked = _safe_bool(governance.get("blocked", False))
     ok = _safe_bool(governance.get("ok", not blocked))

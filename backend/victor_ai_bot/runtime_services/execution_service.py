@@ -1195,6 +1195,24 @@ class ExecutionService:
         effective_borrow_cap = float(
             treasury_view.get("effective_borrow_mult_target_cap", raw_borrow_cap)
         )
+        if bool(treasury_view.get("blocked", False)) and not approved:
+            reason = str(treasury_view.get("reason") or "treasury_governance_blocked")
+            return ExecutionGateResult(
+                False,
+                reason,
+                {
+                    "applicable": True,
+                    "enabled": True,
+                    "blocked": True,
+                    "reason_code": reason,
+                    "reason_codes": list(treasury_view.get("reason_codes") or [reason]),
+                    "borrow_mult_target_cap": raw_borrow_cap,
+                    "effective_borrow_mult_target_cap": effective_borrow_cap,
+                    "suggested_next_action": str(
+                        treasury_view.get("suggested_next_action") or "refresh_treasury_governance"
+                    ),
+                },
+            )
         if effective_borrow_cap <= 0.0:
             return ExecutionGateResult(
                 False,
