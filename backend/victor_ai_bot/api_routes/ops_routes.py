@@ -451,11 +451,13 @@ async def presets_apply(request: Request, payload: Dict[str, Any] = Body(...)):
 async def admin_state(request: Request):
     runtime = request.app.state.runtime  # type: ignore[attr-defined]
     snap = await runtime.admin_snapshot()  # type: ignore[attr-defined]
-    snap["settings"] = {
-        "auto_trading": runtime._auto_trading,  # type: ignore[attr-defined]
-        "auto_reinvest_enabled": runtime.cfg.execution.auto_reinvest_enabled,  # type: ignore[attr-defined]
-        "reinvest_rate": runtime.cfg.execution.reinvest_rate,  # type: ignore[attr-defined]
-    }
+    settings_snapshot = (
+        runtime.settings_snapshot()
+        if callable(getattr(runtime, "settings_snapshot", None))
+        else {}
+    )
+    settings_snapshot["auto_trading"] = runtime._auto_trading  # type: ignore[attr-defined]
+    snap["settings"] = settings_snapshot
     return attach_summary_contract(
         json_safe(snap),
         family="admin_state",
