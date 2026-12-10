@@ -221,7 +221,6 @@ class ExecutionConfig:
     auto_reinvest_enabled: bool = False
     reinvest_rate: int = 0  # 0-100
     base_borrow_amount: str = "0"  # wei string (optional override)
-    unit_token_address: str = ""  # canonical asset used for net reinvestment accounting
     # Phase B7: Kelly fraction bankroll sizing
     # Backwards compatible default: OFF.
     # Enable explicitly once enough history exists for stable sizing.
@@ -325,6 +324,9 @@ class ExecutionConfig:
 
     # --- Phase 21: LLM-INL (LLM-mediated Interactive Narrative Layer) ---
     llm_inl: LLMINLConfig = field(default_factory=LLMINLConfig)
+
+    # Appended to preserve positional ExecutionConfig constructor compatibility.
+    unit_token_address: str = ""  # canonical asset used for net reinvestment accounting
 
 
 @dataclass
