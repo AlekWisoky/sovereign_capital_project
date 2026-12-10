@@ -28,7 +28,6 @@ class TreasuryConfig:
     enable_yield_deployment: bool = False
 
     # Borrow scaling limits
-    aggressiveness_base_borrow_mult: float = 1.0
     aggressiveness_max_borrow_mult: float = 3.0
     borrow_mult_min: float = 0.50
     # Logging
@@ -62,3 +61,6 @@ class TreasuryConfig:
 
     # extra knobs
     meta: Dict[str, Any] = field(default_factory=dict)
+
+    # Added at the end to preserve positional constructor compatibility.
+    aggressiveness_base_borrow_mult: float = 1.0
