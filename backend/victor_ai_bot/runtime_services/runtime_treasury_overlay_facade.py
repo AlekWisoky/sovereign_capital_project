@@ -79,7 +79,11 @@ class RuntimeTreasuryOverlayFacade:
                 decision.borrow_mult = min(cur, max(0.0, float(authorized_borrow)))
                 return decision
 
-            if bool(guidance.get("blocked", False)) or cap <= 0.0:
+            if bool(guidance.get("blocked", False)):
+                # The authoritative treasury gate handles approval failures;
+                # this compatibility overlay must not rewrite that decision.
+                return decision
+            if cap <= 0.0:
                 decision.borrow_mult = 0.0
                 return decision
             if cur > cap:

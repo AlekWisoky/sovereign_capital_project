@@ -1208,6 +1208,11 @@ class ExecutionService:
                     "reason_codes": list(treasury_view.get("reason_codes") or [reason]),
                     "borrow_mult_target_cap": raw_borrow_cap,
                     "effective_borrow_mult_target_cap": effective_borrow_cap,
+                    "aggressiveness_level": level,
+                    "effective_aggressiveness_level": str(
+                        treasury_view.get("effective_aggressiveness_level") or level
+                    ),
+                    "approved_by_human": approved,
                     "suggested_next_action": str(
                         treasury_view.get("suggested_next_action") or "refresh_treasury_governance"
                     ),
