@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional, Dict, Any, Tuple
-import asyncio, os, time
+import asyncio, math, os, time
 
 try:
     from eth_account import Account  # type: ignore
@@ -197,24 +197,38 @@ async def try_execute_opportunity(
     borrow_mult = 1.0
     try:
         if decision is not None:
-            size_mult = float(getattr(decision, "size_mult", 1.0) or 1.0)
-            borrow_mult = float(getattr(decision, "borrow_mult", 1.0) or 1.0)
+            raw_size = getattr(decision, "size_mult", None)
+            raw_borrow = getattr(decision, "borrow_mult", None)
+            size_mult = float(1.0 if raw_size is None else raw_size)
+            borrow_mult = float(1.0 if raw_borrow is None else raw_borrow)
         else:
             bm = (
                 opp.meta.get("brain") if isinstance(getattr(opp, "meta", None), dict) else {}
             ) or {}
-            size_mult = float(bm.get("size_mult") or 1.0)
-            borrow_mult = float(bm.get("borrow_mult") or 1.0)
-    except (AttributeError, TypeError, ValueError):
-        size_mult = 1.0
-        borrow_mult = 1.0
+            raw_size = bm.get("size_mult")
+            raw_borrow = bm.get("borrow_mult")
+            size_mult = float(1.0 if raw_size is None else raw_size)
+            borrow_mult = float(1.0 if raw_borrow is None else raw_borrow)
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        size_mult = 0.0
+        borrow_mult = 0.0
+
+    # A non-positive or non-finite sizing decision is a hard stop. Never
+    # manufacture a minimum notional from a zero/invalid upstream cap.
+    if (
+        not math.isfinite(size_mult)
+        or not math.isfinite(borrow_mult)
+        or size_mult <= 0.0
+        or borrow_mult <= 0.0
+    ):
+        return ExecResult(False, effective_dry_run, "non_positive_notional_multiplier", attempted=False)
 
     # Amounts (base scanned amount)
     amount_in_base = int(getattr(opp.route.legs[0], "amount_in", "0") or "0")
     amount_in = int(amount_in_base)
 
-    # Apply notional scaling. Upsizing requires re-quoting; we only do that for attempted trades.
-    notional_mult = max(0.10, float(size_mult) * float(borrow_mult))
+    # Apply the exact positive multiplier. Strict upstream caps are never lifted by a floor.
+    notional_mult = float(size_mult) * float(borrow_mult)
     if notional_mult != 1.0 and amount_in_base > 0:
         target = int(max(1, int(amount_in_base * notional_mult)))
         # Enforce max borrow cap (if configured)

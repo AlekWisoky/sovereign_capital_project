@@ -294,7 +294,7 @@ class DecisionEngine:
                 borrow_mult = min(borrow_mult, max(0.25, max_mult))
 
             # Predicted scaling (approx): profit scales with notional; gas cost scales with gas mode.
-            notional_mult = max(0.10, float(size_mult) * float(borrow_mult))
+            notional_mult = max(0.0, float(size_mult) * float(borrow_mult))
             profit_after = int(feats.profit_after_costs_wei * notional_mult)
 
             # Approximate gas cost for alternate gas modes using preset max_fee ratios.

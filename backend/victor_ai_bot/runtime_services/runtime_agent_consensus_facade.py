@@ -164,7 +164,7 @@ class RuntimeAgentConsensusFacade:
                         ),
                         "treasury": {
                             "borrow_mult_target_cap": float(
-                                treasury_governance.get("effective_borrow_mult_target_cap") or 1.0
+                                treasury_governance.get("effective_borrow_mult_target_cap", 1.0)
                             ),
                             "aggressiveness_level": str(
                                 treasury_governance.get("effective_aggressiveness_level") or "LOW"
