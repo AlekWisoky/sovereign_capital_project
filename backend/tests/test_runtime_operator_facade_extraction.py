@@ -114,6 +114,8 @@ def test_runtime_operator_facade_updates_settings_and_safety():
         send_mode="public",
         auto_reinvest_enabled=True,
         reinvest_rate=120,
+        unit_token_address="0x" + "1" * 40,
+        max_borrow_amount="22",
         brain_mode="invalid",
         base_borrow_amount="-9",
         dry_run=False,
@@ -124,6 +126,10 @@ def test_runtime_operator_facade_updates_settings_and_safety():
     assert runtime.metrics.send_mode == "public"
     assert runtime._bankroll.cfg.auto_reinvest_enabled is True
     assert runtime._bankroll.cfg.reinvest_rate_pct == 100
+    assert runtime.cfg.execution.unit_token_address == "0x" + "1" * 40
+    assert runtime._bankroll.cfg.reinvest_asset_address == "0x" + "1" * 40
+    assert runtime.cfg.safety.max_borrow_amount == "22"
+    assert runtime._bankroll.cfg.max_borrow_amount_wei == 22
     assert runtime.cfg.execution.brain_mode == "off"
     assert runtime._decision.mode == "off"
     assert runtime.cfg.execution.base_borrow_amount == "0"

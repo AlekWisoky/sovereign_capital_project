@@ -96,7 +96,11 @@ class RuntimeOperatorFacade:
             self.metrics.send_mode = send_mode
         if auto_reinvest_enabled is not None:
             self.cfg.execution.auto_reinvest_enabled = bool(auto_reinvest_enabled)
-            self._bankroll.apply_overrides(auto_reinvest_enabled=bool(auto_reinvest_enabled))
+            apply_overrides = getattr(self._bankroll, "apply_overrides", None)
+            if callable(apply_overrides):
+                apply_overrides(auto_reinvest_enabled=bool(auto_reinvest_enabled))
+            else:
+                self._bankroll.cfg.auto_reinvest_enabled = bool(auto_reinvest_enabled)
             treasury_meta = getattr(getattr(getattr(self, "_treasury", None), "cfg", None), "meta", None)
             if isinstance(treasury_meta, dict):
                 treasury_meta["auto_reinvest_enabled"] = bool(auto_reinvest_enabled)
@@ -110,7 +114,16 @@ class RuntimeOperatorFacade:
         if unit_token_address is not None:
             asset = str(unit_token_address or "").strip().lower()
             self.cfg.execution.unit_token_address = asset
-            self._bankroll.apply_overrides(reinvest_asset_address=asset)
+            apply_overrides = getattr(self._bankroll, "apply_overrides", None)
+            if callable(apply_overrides):
+                apply_overrides(reinvest_asset_address=asset)
+            else:
+                current_asset = str(getattr(self._bankroll.cfg, "reinvest_asset_address", "") or "").strip().lower()
+                self._bankroll.cfg.reinvest_asset_address = asset
+                if current_asset != asset and hasattr(self._bankroll, "state"):
+                    self._bankroll.state.reinvestable_profit_wei = 0
+                    self._bankroll.state.reinvestment_asset_address = asset
+                    self._bankroll.state.reinvestment_basis_available = False
         if max_borrow_amount is not None:
             try:
                 maximum = max(0, int(str(max_borrow_amount)))
