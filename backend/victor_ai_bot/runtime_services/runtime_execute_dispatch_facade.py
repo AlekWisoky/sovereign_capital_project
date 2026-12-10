@@ -61,10 +61,12 @@ class RuntimeExecuteDispatchFacade:
                 ):
                     try:
                         if decision is not None:
-                            sm = float(getattr(decision, "size_mult", 1.0) or 1.0)
-                            bm = float(getattr(decision, "borrow_mult", 1.0) or 1.0)
-                            setattr(decision, "size_mult", min(sm, 0.5))
-                            setattr(decision, "borrow_mult", min(bm, 1.0))
+                            raw_sm = getattr(decision, "size_mult", None)
+                            raw_bm = getattr(decision, "borrow_mult", None)
+                            sm = float(1.0 if raw_sm is None else raw_sm)
+                            bm = float(1.0 if raw_bm is None else raw_bm)
+                            setattr(decision, "size_mult", min(max(0.0, sm), 0.5))
+                            setattr(decision, "borrow_mult", min(max(0.0, bm), 1.0)
                     except _SAFE_EXECUTE_DISPATCH_EXCEPTIONS:
                         pass
         except _SAFE_EXECUTE_DISPATCH_EXCEPTIONS:
