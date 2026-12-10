@@ -149,6 +149,7 @@ def build_capital_truth_summary_assembly(
         convergence=convergence,
         auto_reinvest=bool(derived.auto_reinvest),
         reinvest_rate_pct=float(derived.reinvest_rate_pct),
+        reinvestment_status=dict(derived.reinvestment_status),
         launch_mode=launch_mode,
         capital_engine_present=bool(capital_engine),
         recovery_history=recovery_history,

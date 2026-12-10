@@ -504,7 +504,8 @@ export function SetupScreen() {
       setBackendGasMode(observedGasMode);
       await guardedSetLaunchMode(url, launchModeLocal, key, context);
       if (preset) await guardedApplyPreset(url, chain, preset, key, context);
-      setStatus('Saved and synchronized. Live authority remains disabled.');
+      const readiness = (settingsReadback.reinvestment_status as Record<string, unknown> | undefined)?.reason_code;
+      setStatus(`Saved and synchronized. Reinvestment readiness: ${String(readiness ?? 'unknown')}. Live authority remains disabled.`);
     } catch (e: unknown) {
       setStatus(e instanceof Error ? `Saved locally · backend sync pending · ${e.message}` : `Saved locally · backend sync pending · ${String(e)}`);
     }
