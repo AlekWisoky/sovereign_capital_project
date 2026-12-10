@@ -199,6 +199,20 @@ class CanonicalCapitalWriteService(CapitalWriteService):
             borrowing=borrowing,
             outcome_truth_verified=bool(outcome_truth_verified),
         )
+        metadata = _dict(tx_payload.get("metadata"))
+        chain = _dict(profitability_chain)
+        capital_admission = _dict(chain.get("capitalAdmission"))
+        metadata["profitabilityChain"] = chain
+        metadata["capitalAdmission"] = capital_admission
+        if metadata.get("amount_in_usd") is None:
+            amount_in_usd = capital_admission.get("requested_notional_usd")
+            if amount_in_usd is None:
+                amount_in_usd = capital_admission.get("base_notional_usd")
+            if amount_in_usd is not None:
+                metadata["amount_in_usd"] = amount_in_usd
+        if not _text(metadata.get("input_asset_address")):
+            metadata["input_asset_address"] = _text(chain.get("inputAssetAddress")).lower()
+        tx_payload["metadata"] = metadata
         bankroll = getattr(runtime, "_bankroll", None)
         economics = MoneyLoopAccounting.from_settlement_payload(tx_payload, receipt_id=str(receipt_id or ""))
         if not bool(outcome_truth_verified) or bankroll is None:

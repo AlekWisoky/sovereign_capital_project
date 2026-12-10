@@ -98,6 +98,13 @@ class ReceiptService:
         authority = cls._terminal_profitability_authority(pending)
         capital_admission = cls._capital_admission(pending)
         profitability = cls._contract_profitability(pending)
+        envelope = cls._capture_envelope(pending)
+        token_path = envelope.get("token_path")
+        input_asset_address = (
+            str(token_path[0] or "").strip().lower()
+            if isinstance(token_path, (list, tuple)) and token_path
+            else ""
+        )
         resolved_expected_after = cls._contract_expected_after_wei(
             pending, int(expected_after or 0)
         )
@@ -105,6 +112,7 @@ class ReceiptService:
             "terminalProfitabilityAuthority": authority,
             "terminalProfitability": profitability,
             "capitalAdmission": capital_admission,
+            "inputAssetAddress": input_asset_address,
             "expectedAfterCostsWei": str(int(resolved_expected_after)),
             "realizedAfterGasWei": str(int(max(0, realized_after)) if int(status) == 1 else 0),
         }
