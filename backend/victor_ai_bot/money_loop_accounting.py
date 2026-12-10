@@ -18,6 +18,8 @@ class SettledReceiptEconomics:
     borrow_cost_usd: float
     signed_pnl_usd: float
     success: bool
+    amount_in_usd: float = 0.0
+    input_asset_address: str = ""
     source: str = "canonical_receipt_settlement"
 
     @property
@@ -63,6 +65,19 @@ class MoneyLoopAccounting:
         realized_after_gas_usd = cls._safe_float(meta.get("realized_after_gas_usd"), 0.0)
         gas_cost_usd = cls._safe_float(meta.get("gas_cost_usd"), 0.0)
         borrow_cost_usd = cls._safe_float(meta.get("borrow_cost_usd"), 0.0)
+        chain = meta.get("profitabilityChain") or meta.get("profitability_chain") or {}
+        chain = dict(chain) if isinstance(chain, Mapping) else {}
+        capital_admission = meta.get("capitalAdmission") or meta.get("capital_admission") or chain.get("capitalAdmission") or {}
+        capital_admission = dict(capital_admission) if isinstance(capital_admission, Mapping) else {}
+        amount_in_usd_value = meta.get("amount_in_usd")
+        if amount_in_usd_value is None:
+            amount_in_usd_value = capital_admission.get("requested_notional_usd")
+        if amount_in_usd_value is None:
+            amount_in_usd_value = capital_admission.get("base_notional_usd")
+        amount_in_usd = max(0.0, cls._safe_float(amount_in_usd_value, 0.0))
+        input_asset_address = str(
+            meta.get("input_asset_address") or chain.get("inputAssetAddress") or ""
+        ).strip().lower()
         net_value = meta.get("net_realized_usd")
         if net_value is None:
             signed_pnl_usd = realized_after_gas_usd - borrow_cost_usd
@@ -81,6 +96,8 @@ class MoneyLoopAccounting:
             borrow_cost_usd=round(borrow_cost_usd, 8),
             signed_pnl_usd=round(signed_pnl_usd, 8),
             success=bool(status == 1),
+            amount_in_usd=round(amount_in_usd, 8),
+            input_asset_address=input_asset_address,
         )
 
     @classmethod

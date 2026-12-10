@@ -27,6 +27,7 @@ class BankrollConfig:
     kelly_cap_fraction: float = 0.75
     kelly_min_fraction: float = 0.05
     volatility_downscale: float = 0.35
+    reinvest_asset_address: str = ""
 
 @dataclass
 class BankrollState:
@@ -45,6 +46,10 @@ class BankrollState:
     sizing_updated_ts_ms: int = 0
     recent_results: Deque[int] = field(default_factory=lambda: deque(maxlen=50))
     recent_returns: Deque[float] = field(default_factory=lambda: deque(maxlen=50))
+    recent_returns_basis_version: str = ""
+    reinvestable_profit_wei: int = 0
+    reinvestment_asset_address: str = ""
+    reinvestment_basis_available: bool = False
 
 class BankrollManager:
     def __init__(self, cfg: BankrollConfig, *, state_path: str | None = None, history_repo: BankrollEventRepository | None = None, capital_event_repo: CapitalEventRepository | None = None):
@@ -74,6 +79,9 @@ class BankrollManager:
             "realized_pnl_usd": float(self.state.realized_pnl_usd),
             "realized_loss_usd": float(self.state.realized_loss_usd),
             "reinvestable_profit_usd": float(self.state.reinvestable_profit_usd),
+            "reinvestable_profit_wei": int(self.state.reinvestable_profit_wei),
+            "reinvestment_asset_address": str(self.state.reinvestment_asset_address or ""),
+            "reinvestment_basis_available": bool(self.state.reinvestment_basis_available),
             "last_settled_receipt_id": str(self.state.last_settled_receipt_id or ""),
             "last_settled_transaction_id": str(self.state.last_settled_transaction_id or ""),
             "last_settled_pnl_usd": float(self.state.last_settled_pnl_usd),
@@ -85,6 +93,7 @@ class BankrollManager:
             "sizing_updated_ts_ms": int(self.state.sizing_updated_ts_ms or 0),
             "recent_results": [int(v) for v in list(self.state.recent_results)],
             "recent_returns": [float(v) for v in list(self.state.recent_returns)],
+            "recent_returns_basis_version": str(self.state.recent_returns_basis_version or ""),
         }
 
     def _load_state(self) -> BankrollState:
@@ -103,15 +112,25 @@ class BankrollManager:
             recent_results = deque([int(v) for v in list(payload.get("recent_results") or [])], maxlen=window)
         except _SAFE_BANKROLL_STATE_IO_EXCEPTIONS:
             recent_results = deque(maxlen=window)
+        basis_version = str(payload.get("recent_returns_basis_version") or "")
         try:
-            recent_returns = deque([float(v) for v in list(payload.get("recent_returns") or [])], maxlen=window)
+            recent_returns = deque(
+                [float(v) for v in list(payload.get("recent_returns") or [])]
+                if basis_version == "usd_return_v1"
+                else [],
+                maxlen=window,
+            )
         except _SAFE_BANKROLL_STATE_IO_EXCEPTIONS:
             recent_returns = deque(maxlen=window)
+            basis_version = ""
         return BankrollState(
             realized_profit_wei=int(payload.get("realized_profit_wei") or 0),
             realized_pnl_usd=float(payload.get("realized_pnl_usd") or 0.0),
             realized_loss_usd=float(payload.get("realized_loss_usd") or 0.0),
             reinvestable_profit_usd=float(payload.get("reinvestable_profit_usd") or 0.0),
+            reinvestable_profit_wei=int(payload.get("reinvestable_profit_wei") or 0),
+            reinvestment_asset_address=str(payload.get("reinvestment_asset_address") or "").strip().lower(),
+            reinvestment_basis_available=bool(payload.get("reinvestment_basis_available", False)),
             last_settled_receipt_id=str(payload.get("last_settled_receipt_id") or ""),
             last_settled_transaction_id=str(payload.get("last_settled_transaction_id") or ""),
             last_settled_pnl_usd=float(payload.get("last_settled_pnl_usd") or 0.0),
@@ -123,6 +142,7 @@ class BankrollManager:
             sizing_updated_ts_ms=max(0, int(payload.get("sizing_updated_ts_ms") or 0)) or now_ms,
             recent_results=recent_results,
             recent_returns=recent_returns,
+            recent_returns_basis_version=basis_version,
         )
 
     def _load_state_from_history(self) -> dict[str, Any]:
@@ -175,7 +195,7 @@ class BankrollManager:
             latest = {}
         latest_state = dict(latest.get("state") or {}) if isinstance(latest, dict) else {}
         state_payload = self._state_payload()
-        keys = ("realized_profit_wei", "realized_pnl_usd", "realized_loss_usd", "reinvestable_profit_usd", "last_settled_receipt_id", "last_settled_transaction_id", "last_settled_pnl_usd", "last_amount_in_wei", "success_streak", "fail_streak", "updated_ts_ms", "profit_updated_ts_ms", "sizing_updated_ts_ms")
+        keys = ("realized_profit_wei", "realized_pnl_usd", "realized_loss_usd", "reinvestable_profit_usd", "reinvestable_profit_wei", "reinvestment_asset_address", "reinvestment_basis_available", "recent_returns_basis_version", "last_settled_receipt_id", "last_settled_transaction_id", "last_settled_pnl_usd", "last_amount_in_wei", "success_streak", "fail_streak", "updated_ts_ms", "profit_updated_ts_ms", "sizing_updated_ts_ms")
         if latest_state and all(latest_state.get(key) == state_payload.get(key) for key in keys):
             return
         self._record_history(event_type="bootstrap")
@@ -208,23 +228,38 @@ class BankrollManager:
         results = [int(v) for v in list(self.state.recent_results)]
         returns = [float(v) for v in list(self.state.recent_returns)]
         results.append(1 if bool(success) else 0)
-        returns.append(float(max(0, int(realized_profit_after_gas_wei))) / float(amt_in) if bool(success) else 0.0)
         window = max(1, int(getattr(self.cfg, "kelly_window", 50) or 50))
         payload["recent_results"] = results[-window:]
-        payload["recent_returns"] = returns[-window:]
+        payload["recent_returns"] = (
+            returns[-window:]
+            if str(payload.get("recent_returns_basis_version") or "") == "usd_return_v1"
+            else []
+        )
         return payload
 
     def project_settled_outcome_state(self, economics: SettledReceiptEconomics) -> dict[str, Any]:
         payload = self._state_payload()
         pnl = float(economics.signed_pnl_usd)
         amount_in = max(1, int(economics.amount_in_wei or payload.get("last_amount_in_wei") or 0))
+        amount_in_usd = max(0.0, float(getattr(economics, "amount_in_usd", 0.0) or 0.0))
+        input_asset = str(getattr(economics, "input_asset_address", "") or "").strip().lower()
+        configured_asset = str(getattr(self.cfg, "reinvest_asset_address", "") or "").strip().lower()
         payload["last_amount_in_wei"] = amount_in
         payload["realized_pnl_usd"] = float(payload.get("realized_pnl_usd") or 0.0) + pnl
         payload["realized_loss_usd"] = float(payload.get("realized_loss_usd") or 0.0) + economics.loss_usd
-        payload["reinvestable_profit_usd"] = float(payload.get("reinvestable_profit_usd") or 0.0) + economics.reinvestable_profit_usd
+        payload["reinvestable_profit_usd"] = max(0.0, float(payload["realized_pnl_usd"]))
         payload["last_settled_receipt_id"] = str(economics.receipt_id or "")
         payload["last_settled_transaction_id"] = str(economics.transaction_id or "")
         payload["last_settled_pnl_usd"] = pnl
+        if configured_asset != str(payload.get("reinvestment_asset_address") or "").strip().lower():
+            payload["reinvestable_profit_wei"] = 0
+            payload["reinvestment_asset_address"] = configured_asset
+            payload["reinvestment_basis_available"] = False
+        if configured_asset and input_asset == configured_asset and amount_in_usd > 0.0:
+            net_profit_wei = int(round(float(amount_in) * (pnl / amount_in_usd)))
+            payload["reinvestable_profit_wei"] = int(payload.get("reinvestable_profit_wei") or 0) + net_profit_wei
+            payload["reinvestment_asset_address"] = configured_asset
+            payload["reinvestment_basis_available"] = True
         if economics.success and economics.realized_after_gas_wei > 0:
             payload["realized_profit_wei"] = int(payload.get("realized_profit_wei") or 0) + int(economics.realized_after_gas_wei)
         if pnl > 0:
@@ -240,7 +275,12 @@ class BankrollManager:
         results = [int(v) for v in list(self.state.recent_results)]
         returns = [float(v) for v in list(self.state.recent_returns)]
         results.append(1 if pnl > 0 else 0)
-        returns.append(float(pnl) / float(amount_in))
+        if amount_in_usd > 0.0:
+            returns.append(float(pnl) / amount_in_usd)
+            payload["recent_returns_basis_version"] = "usd_return_v1"
+        elif str(payload.get("recent_returns_basis_version") or "") != "usd_return_v1":
+            returns = []
+            payload["recent_returns_basis_version"] = ""
         window = max(1, int(getattr(self.cfg, "kelly_window", 50) or 50))
         payload["recent_results"] = results[-window:]
         payload["recent_returns"] = returns[-window:]
@@ -259,6 +299,9 @@ class BankrollManager:
             realized_pnl_usd=float(state_payload.get("realized_pnl_usd") or 0.0),
             realized_loss_usd=float(state_payload.get("realized_loss_usd") or 0.0),
             reinvestable_profit_usd=float(state_payload.get("reinvestable_profit_usd") or 0.0),
+            reinvestable_profit_wei=int(state_payload.get("reinvestable_profit_wei") or 0),
+            reinvestment_asset_address=str(state_payload.get("reinvestment_asset_address") or "").strip().lower(),
+            reinvestment_basis_available=bool(state_payload.get("reinvestment_basis_available", False)),
             last_settled_receipt_id=str(state_payload.get("last_settled_receipt_id") or ""),
             last_settled_transaction_id=str(state_payload.get("last_settled_transaction_id") or ""),
             last_settled_pnl_usd=float(state_payload.get("last_settled_pnl_usd") or 0.0),
@@ -269,7 +312,17 @@ class BankrollManager:
             profit_updated_ts_ms=int(state_payload.get("profit_updated_ts_ms") or self._now_ms()),
             sizing_updated_ts_ms=int(state_payload.get("sizing_updated_ts_ms") or self._now_ms()),
             recent_results=deque([int(v) for v in list(state_payload.get("recent_results") or [])], maxlen=window),
-            recent_returns=deque([float(v) for v in list(state_payload.get("recent_returns") or [])], maxlen=window),
+            recent_returns=deque(
+                [float(v) for v in list(state_payload.get("recent_returns") or [])]
+                if str(state_payload.get("recent_returns_basis_version") or "") == "usd_return_v1"
+                else [],
+                maxlen=window,
+            ),
+            recent_returns_basis_version=(
+                "usd_return_v1"
+                if str(state_payload.get("recent_returns_basis_version") or "") == "usd_return_v1"
+                else ""
+            ),
         )
         self._save_state()
 
@@ -278,23 +331,32 @@ class BankrollManager:
         self.state.recent_results = deque(list(self.state.recent_results), maxlen=max(1, w))
         self.state.recent_returns = deque(list(self.state.recent_returns), maxlen=max(1, w))
 
-    def apply_overrides(self, *, kelly_enabled: bool | None = None, auto_reinvest_enabled: bool | None = None) -> None:
+    def apply_overrides(
+        self,
+        *,
+        kelly_enabled: bool | None = None,
+        auto_reinvest_enabled: bool | None = None,
+        reinvest_asset_address: str | None = None,
+    ) -> None:
         try:
             if kelly_enabled is not None:
                 self.cfg.kelly_enabled = bool(kelly_enabled)
             if auto_reinvest_enabled is not None:
                 self.cfg.auto_reinvest_enabled = bool(auto_reinvest_enabled)
+            if reinvest_asset_address is not None:
+                asset = str(reinvest_asset_address or "").strip().lower()
+                if asset != str(self.cfg.reinvest_asset_address or "").strip().lower():
+                    self.cfg.reinvest_asset_address = asset
+                    self.state.reinvestable_profit_wei = 0
+                    self.state.reinvestment_asset_address = asset
+                    self.state.reinvestment_basis_available = False
             self._touch(); self._save_state()
-            self._record_history(event_type="override", payload={"kelly_enabled": None if kelly_enabled is None else bool(kelly_enabled), "auto_reinvest_enabled": None if auto_reinvest_enabled is None else bool(auto_reinvest_enabled)})
+            self._record_history(event_type="override", payload={"kelly_enabled": None if kelly_enabled is None else bool(kelly_enabled), "auto_reinvest_enabled": None if auto_reinvest_enabled is None else bool(auto_reinvest_enabled), "reinvest_asset_address": None if reinvest_asset_address is None else str(reinvest_asset_address or "").strip().lower()})
         except _SAFE_BANKROLL_OVERRIDE_EXCEPTIONS:
             pass
 
     def record_trade(self, *, success: bool, realized_profit_after_gas_wei: int, amount_in_wei: int | None = None) -> None:
         state_payload = self.project_trade_state(success=bool(success), realized_profit_after_gas_wei=int(realized_profit_after_gas_wei), amount_in_wei=amount_in_wei)
-        if bool(success):
-            legacy_profit = float(max(0, int(realized_profit_after_gas_wei)))
-            state_payload["realized_pnl_usd"] = float(state_payload.get("realized_pnl_usd") or 0.0) + legacy_profit
-            state_payload["reinvestable_profit_usd"] = float(state_payload.get("reinvestable_profit_usd") or 0.0) + legacy_profit
         self.apply_state_payload(state_payload)
         self._record_history(event_type="trade_recorded", payload={"success": bool(success), "realized_profit_after_gas_wei": int(realized_profit_after_gas_wei), "amount_in_wei": int(state_payload.get("last_amount_in_wei") or 0)})
 
@@ -303,28 +365,75 @@ class BankrollManager:
             return 0.0
         return 100.0 * (sum(self.state.recent_results) / len(self.state.recent_results))
 
+    def reinvestment_status(self) -> dict[str, Any]:
+        enabled = bool(self.cfg.auto_reinvest_enabled)
+        rate_pct = max(0, min(100, int(self.cfg.reinvest_rate_pct or 0)))
+        configured_asset = str(getattr(self.cfg, "reinvest_asset_address", "") or "").strip().lower()
+        state_asset = str(self.state.reinvestment_asset_address or "").strip().lower()
+        basis_available = bool(
+            configured_asset
+            and self.state.reinvestment_basis_available
+            and state_asset == configured_asset
+        )
+        reason = "ready"
+        if not enabled:
+            reason = "auto_reinvest_disabled"
+        elif rate_pct <= 0:
+            reason = "reinvest_rate_zero"
+        elif not configured_asset:
+            reason = "reinvestment_asset_unconfigured"
+        elif not basis_available:
+            reason = "reinvestment_asset_basis_unavailable"
+        elif float(self.state.realized_pnl_usd) <= 0.0:
+            reason = "net_realized_pnl_non_positive"
+        elif int(self.state.reinvestable_profit_wei) <= 0:
+            reason = "net_reinvestable_profit_non_positive"
+        return {
+            "enabled": enabled,
+            "rate_pct": rate_pct,
+            "asset_address": configured_asset,
+            "basis_available": basis_available,
+            "net_realized_pnl_usd": float(self.state.realized_pnl_usd),
+            "net_reinvestable_profit_wei": int(self.state.reinvestable_profit_wei),
+            "ready": reason == "ready",
+            "reason_code": reason,
+        }
+
     def next_amount_in(self) -> int:
         base = max(0, int(self.cfg.base_borrow_amount_wei))
         if base <= 0:
             return 0
         cap = max(0, int(self.cfg.max_borrow_amount_wei))
-        can_reinvest = float(self.state.realized_pnl_usd) > 0.0
-        if not self.cfg.auto_reinvest_enabled or self.cfg.reinvest_rate_pct <= 0 or not can_reinvest:
-            amt = int(base)
-        else:
-            reinvest = (int(self.state.realized_profit_wei) * int(self.cfg.reinvest_rate_pct)) // 100
-            amt = int(base + reinvest)
+        reinvestment = self.reinvestment_status()
+        reinvest = 0
+        if bool(reinvestment["ready"]):
+            reinvest = (
+                max(0, int(self.state.reinvestable_profit_wei))
+                * int(reinvestment["rate_pct"])
+            ) // 100
+        amt = int(base + reinvest)
         if bool(self.cfg.kelly_enabled) and len(self.state.recent_returns) >= int(getattr(self.cfg, "kelly_min_history", 20) or 20):
             kf = self._kelly_fraction()
             scale = max(0.25, min(3.0, 0.5 + 2.0 * float(kf)))
             amt = int(max(1, int(float(amt) * float(scale))))
-        if cap > 0:
-            amt = min(amt, cap)
         if self.state.fail_streak >= 2:
             amt = max(base, amt // 2)
+        # The configured maximum is the final authority after every sizing adjustment.
+        if cap > 0:
+            amt = min(amt, cap)
         self.state.last_amount_in_wei = amt
         self._touch(sizing=True); self._save_state()
-        self._record_history(event_type="sizing_decision", payload={"recommended_amount_in_wei": int(amt), "signed_realized_pnl_usd": float(self.state.realized_pnl_usd), "reinvestmentEligible": bool(can_reinvest)})
+        self._record_history(
+            event_type="sizing_decision",
+            payload={
+                "recommended_amount_in_wei": int(amt),
+                "signed_realized_pnl_usd": float(self.state.realized_pnl_usd),
+                "reinvestmentEligible": bool(reinvestment["ready"]),
+                "reinvestmentStatus": reinvestment,
+                "reinvested_amount_wei": int(reinvest),
+                "max_borrow_amount_wei": int(cap),
+            },
+        )
         return amt
 
     def _kelly_fraction(self) -> float:
