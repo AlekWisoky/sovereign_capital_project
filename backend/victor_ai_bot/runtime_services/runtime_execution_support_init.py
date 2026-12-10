@@ -157,6 +157,7 @@ def initialize_execution_support_stack(runtime: Any, cfg: Any, data_dir: str) ->
             runtime._bankroll.apply_overrides(
                 auto_reinvest_enabled=bool(getattr(controls, "auto_reinvest_enabled", False))
             )
+        cfg.execution.auto_reinvest_enabled = bool(runtime._bankroll.cfg.auto_reinvest_enabled)
         treasury_meta["auto_reinvest_enabled"] = bool(runtime._bankroll.cfg.auto_reinvest_enabled)
         treasury_meta["reinvest_rate_pct"] = int(runtime._bankroll.cfg.reinvest_rate_pct)
 

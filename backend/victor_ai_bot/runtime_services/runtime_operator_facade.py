@@ -96,7 +96,7 @@ class RuntimeOperatorFacade:
             self.metrics.send_mode = send_mode
         if auto_reinvest_enabled is not None:
             self.cfg.execution.auto_reinvest_enabled = bool(auto_reinvest_enabled)
-            self._bankroll.cfg.auto_reinvest_enabled = bool(auto_reinvest_enabled)
+            self._bankroll.apply_overrides(auto_reinvest_enabled=bool(auto_reinvest_enabled))
             treasury_meta = getattr(getattr(getattr(self, "_treasury", None), "cfg", None), "meta", None)
             if isinstance(treasury_meta, dict):
                 treasury_meta["auto_reinvest_enabled"] = bool(auto_reinvest_enabled)
