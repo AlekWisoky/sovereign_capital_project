@@ -1213,6 +1213,11 @@ class ExecutionService:
                         treasury_view.get("effective_aggressiveness_level") or level
                     ),
                     "approved_by_human": approved,
+                    "governance": {
+                        "blocked": True,
+                        "reason_code": reason,
+                        "effective_borrow_mult_target_cap": effective_borrow_cap,
+                    },
                     "suggested_next_action": str(
                         treasury_view.get("suggested_next_action") or "refresh_treasury_governance"
                     ),
