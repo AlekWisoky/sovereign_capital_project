@@ -8,6 +8,9 @@ from victor_ai_bot.runtime_services.capital_truth_service import CapitalTruthSer
 
 class _BankrollState:
     realized_profit_wei = 5 * 10**18
+    reinvestable_profit_wei = 5 * 10**18
+    reinvestment_asset_address = "0x" + "1" * 40
+    reinvestment_basis_available = True
     last_amount_in_wei = 25 * 10**18
     success_streak = 3
     fail_streak = 0
@@ -19,11 +22,21 @@ class _BankrollState:
 class _BankrollCfg:
     auto_reinvest_enabled = True
     reinvest_rate_pct = 40.0
+    reinvest_asset_address = "0x" + "1" * 40
 
 
 class _Bankroll:
     state = _BankrollState()
     cfg = _BankrollCfg()
+
+    def reinvestment_status(self):
+        return {
+            "enabled": True,
+            "rate_pct": 40.0,
+            "basis_available": True,
+            "ready": True,
+            "reason_code": "ready",
+        }
 
 
 def test_capital_truth_derived_state_kernel_computes_totals_exposure_and_family_rollups() -> None:
