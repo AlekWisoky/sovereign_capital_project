@@ -53,6 +53,8 @@ class RuntimeRoutesService:
         return True, value
 
     def validate_settings_patch(self, payload: Dict[str, Any]) -> Tuple[bool, Dict[str, Any]]:
+        if not isinstance(payload, dict):
+            return False, invalid_request_payload("invalid_settings_payload")
         if "auto_reinvest_enabled" in payload:
             return False, invalid_request_payload("auto_reinvest_controlled_by_command_center")
         extras = unexpected_request_fields(payload, allowed_fields=self._ALLOWED_SETTINGS_FIELDS)

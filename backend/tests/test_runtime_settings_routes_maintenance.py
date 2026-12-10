@@ -143,7 +143,6 @@ def test_multichain_settings_route_validates_and_normalizes_before_mutation(monk
                 "arbitrum",
                 {
                     "auto_trading": False,
-                    "auto_reinvest_enabled": True,
                     "reinvest_rate": 33,
                     "brain_mode": "suggest",
                     "dry_run": True,
