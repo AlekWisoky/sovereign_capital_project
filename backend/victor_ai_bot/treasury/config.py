@@ -28,6 +28,7 @@ class TreasuryConfig:
     enable_yield_deployment: bool = False
 
     # Borrow scaling limits
+    aggressiveness_base_borrow_mult: float = 1.0
     aggressiveness_max_borrow_mult: float = 3.0
     borrow_mult_min: float = 0.50
     # Logging

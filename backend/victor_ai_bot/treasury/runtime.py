@@ -283,7 +283,7 @@ class TreasuryRuntime:
         return out
 
     def _borrow_cap_target(self, *, aggressiveness_level: str, urgency_factor: float) -> float:
-        base_cap = float(self.cfg.borrow_mult_cap)
+        base_cap = float(self.cfg.aggressiveness_base_borrow_mult)
         level = str(aggressiveness_level or "LOW").upper()
         boost = 1.0
         if level == "MODERATE":
@@ -458,6 +458,11 @@ class TreasuryRuntime:
                 aggressiveness_level=str(effective_level),
                 auto_reinvest_enabled=bool(
                     (self.cfg.meta or {}).get("auto_reinvest_enabled", False)
+                ),
+                reinvest_rate_pct=(
+                    (self.cfg.meta or {}).get("reinvest_rate_pct")
+                    if "reinvest_rate_pct" in (self.cfg.meta or {})
+                    else None
                 ),
             )
         except (TypeError, ValueError, KeyError):

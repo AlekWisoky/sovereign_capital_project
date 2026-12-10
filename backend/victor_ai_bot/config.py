@@ -715,6 +715,7 @@ def load_config(path: str) -> AppConfig:
         goal=goal,
         liquidity_min_buffer_pct=float(trow.get("liquidity_min_buffer_pct", 25.0)),
         enable_yield_deployment=bool(trow.get("enable_yield_deployment", False)),
+        aggressiveness_base_borrow_mult=float(trow.get("aggressiveness_base_borrow_mult", 1.0)),
         aggressiveness_max_borrow_mult=float(trow.get("aggressiveness_max_borrow_mult", 2.0)),
         max_aggressiveness_without_approval=str(
             trow.get("max_aggressiveness_without_approval", "HIGH") or "HIGH"
