@@ -392,7 +392,9 @@ def choose_flashloan_size(
     )
     severe_distortion = max(reserve_distortion, avg_leg_distortion) >= 0.60
     selected_size = float(best.get("size_mult") or 0.0)
+    selected_borrow = float(best.get("borrow_mult") or 0.0)
     strict_caps = (
+        float(best.get("hard_cap", 0.0)),
         float(best.get("provider_limit", _provider_limit(selected_provider_final))),
         float(best.get("treasury_cap", treasury_cap)),
         float(best.get("wealth_cap", wealth_cap)),
@@ -403,7 +405,11 @@ def choose_flashloan_size(
         float(best.get("distortion_cap", 0.0)),
         float(best.get("fragility_cap", 0.0)),
     )
-    strict_cap_breach = any(selected_size > cap + 1e-6 for cap in strict_caps)
+    strict_cap_breach = any(
+        value > cap + 1e-6
+        for value in (selected_size, selected_borrow)
+        for cap in strict_caps
+    )
     candidate_selected = bool(best.get("candidate_selected", False))
     severe_structure_collapse = (
         requested > 0.0 and (selected_size / requested) < 0.50
@@ -463,7 +469,7 @@ def choose_flashloan_size(
         "requested_size_mult": requested,
         "size_mult": selected_size if candidate_selected and not strict_cap_breach else 0.0,
         "borrow_mult": (
-            float(best.get("borrow_mult") or 0.0)
+            selected_borrow
             if candidate_selected and not strict_cap_breach
             else 0.0
         ),
