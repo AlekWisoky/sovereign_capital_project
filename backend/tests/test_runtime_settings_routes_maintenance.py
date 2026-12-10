@@ -239,3 +239,17 @@ def test_runtime_settings_route_rejects_reinvest_rate_above_100(monkeypatch):
     assert response["ok"] is False
     assert response["reason_code"] == "reinvest_rate_out_of_range"
     assert runtime.calls == []
+
+
+
+def test_runtime_settings_route_rejects_invalid_unit_token_address(monkeypatch):
+    monkeypatch.setenv("VICTOR_ADMIN_KEY", "secret")
+    runtime = _RuntimeSettingsRuntime()
+    monkeypatch.setattr(app.state, "runtime", runtime, raising=False)
+    client = TestClient(app)
+    response = client.post(
+        "/api/settings", json={"unit_token_address": "not-an-address"}, headers={"X-Admin-Key": "secret"}
+    ).json()
+    assert response["ok"] is False
+    assert response["reason_code"] == "invalid_unit_token_address"
+    assert runtime.calls == []

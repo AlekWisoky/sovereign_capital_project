@@ -130,6 +130,11 @@ def test_runtime_operator_facade_updates_settings_and_safety():
     assert runtime._bankroll.cfg.reinvest_asset_address == "0x" + "1" * 40
     assert runtime.cfg.safety.max_borrow_amount == "22"
     assert runtime._bankroll.cfg.max_borrow_amount_wei == 22
+    assert runtime._bankroll.cfg.auto_reinvest_enabled is True
+    snapshot = runtime.settings_snapshot()
+    assert snapshot["unit_token_address"] == "0x" + "1" * 40
+    assert snapshot["reinvest_rate"] == 100
+    assert snapshot["max_borrow_amount"] == "22"
     assert runtime.cfg.execution.brain_mode == "off"
     assert runtime._decision.mode == "off"
     assert runtime.cfg.execution.base_borrow_amount == "0"
