@@ -66,7 +66,7 @@ class RuntimeExecuteDispatchFacade:
                             sm = float(1.0 if raw_sm is None else raw_sm)
                             bm = float(1.0 if raw_bm is None else raw_bm)
                             setattr(decision, "size_mult", min(max(0.0, sm), 0.5))
-                            setattr(decision, "borrow_mult", min(max(0.0, bm), 1.0)
+                            setattr(decision, "borrow_mult", min(max(0.0, bm), 1.0))
                     except _SAFE_EXECUTE_DISPATCH_EXCEPTIONS:
                         pass
         except _SAFE_EXECUTE_DISPATCH_EXCEPTIONS:
