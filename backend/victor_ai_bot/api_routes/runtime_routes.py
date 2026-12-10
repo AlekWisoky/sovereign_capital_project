@@ -73,7 +73,7 @@ async def stop_runtime(request: Request):
 
 @router.post("/api/settings", dependencies=[Depends(require_admin)])
 async def update_settings(request: Request, payload: dict = Body(...)):
-    rt = request.app.state.runtime  # type: ignore[attr-defined]
+    rt = get_runtime(request)
     ok, normalized = _service.validate_settings_patch(payload)
     if not ok:
         return json_safe(normalized)
