@@ -118,6 +118,7 @@ export function SetupScreen() {
   const [status, setStatus] = useState('');
   const [backendReachable, setBackendReachable] = useState(false);
   const [backendSettingsLoaded, setBackendSettingsLoaded] = useState(false);
+  const [backendSettings, setBackendSettings] = useState<Record<string, unknown> | null>(null);
   const [premiumRead, setPremiumRead] = useState((state.premiumRpcReadUrls ?? []).join('\n'));
   const [premiumSend, setPremiumSend] = useState((state.premiumRpcSendUrls ?? []).join('\n'));
   const [premiumPrivate, setPremiumPrivate] = useState((state.premiumRpcPrivateUrls ?? []).join('\n'));
@@ -212,15 +213,13 @@ export function SetupScreen() {
           if (!required.every((key) => Object.prototype.hasOwnProperty.call(settings, key))) {
             throw new Error('backend_settings_snapshot_incomplete');
           }
-          setReinvestRate(String(settings.reinvest_rate ?? 0));
-          setUnitTokenAddress(String(settings.unit_token_address ?? ''));
-          setBaseBorrowAmount(String(settings.base_borrow_amount ?? '0'));
-          setMaxBorrowAmount(String(settings.max_borrow_amount ?? '0'));
+          setBackendSettings(settings);
           setBackendSettingsLoaded(true);
         })
         .catch((error: unknown) => {
           if (active && requestId === backendSettingsRequestId.current) {
             setBackendSettingsLoaded(false);
+            setBackendSettings(null);
             setStatus(`Backend capital settings read unavailable: ${safeBackendError(error)}`);
           }
         });
@@ -394,11 +393,15 @@ export function SetupScreen() {
     }
   }
 
+  function loadBackendCapitalSettings() {
+    if (!backendSettingsLoaded || !backendSettings) return;
+    setReinvestRate(String(backendSettings.reinvest_rate ?? 0));
+    setUnitTokenAddress(String(backendSettings.unit_token_address ?? ''));
+    setBaseBorrowAmount(String(backendSettings.base_borrow_amount ?? '0'));
+    setMaxBorrowAmount(String(backendSettings.max_borrow_amount ?? '0'));
+  }
+
   async function save() {
-    if (isOperator && !backendSettingsLoaded) {
-      setStatus('Backend capital settings must be read successfully before operator settings can be saved.');
-      return;
-    }
     const url = safeBaseUrl;
     const key = adminKey.trim();
     const backendUrls = [url, ...(state.backendUrls ?? [])].map((x) => String(x || '').trim()).filter(Boolean).filter((x, i, arr) => arr.indexOf(x) === i).slice(0, 8);
@@ -411,6 +414,15 @@ export function SetupScreen() {
     const normalizedUnitToken = unitTokenAddress.trim().toLowerCase();
     const normalizedBaseBorrow = baseBorrowAmount.trim() || '0';
     const normalizedMaxBorrow = maxBorrowAmount.trim() || '0';
+    const reinvestRateChanged = parsedReinvestRate !== Number(state.reinvestRate ?? 0);
+    const unitTokenChanged = normalizedUnitToken !== String(state.unitTokenAddress ?? '').trim().toLowerCase();
+    const baseBorrowChanged = normalizedBaseBorrow !== (String(state.baseBorrowAmount ?? '0').trim() || '0');
+    const maxBorrowChanged = normalizedMaxBorrow !== (String(state.maxBorrowAmount ?? '0').trim() || '0');
+    const capitalSettingsChanged = reinvestRateChanged || unitTokenChanged || baseBorrowChanged || maxBorrowChanged;
+    if (isOperator && capitalSettingsChanged && !backendSettingsLoaded) {
+      setStatus('Backend settings readback is required before changing capital sizing controls.');
+      return;
+    }
     if (!Number.isInteger(parsedReinvestRate) || parsedReinvestRate < 0 || parsedReinvestRate > 100) {
       setStatus('Reinvest rate must be a whole percentage from 0 to 100.');
       return;
@@ -522,25 +534,26 @@ export function SetupScreen() {
     try {
       await guardedSelectChain(url, chain, key, context);
       await guardedSaveRpcPreferences(url, { read: readUrls, send: sendUrls, private: privateUrls }, key, context);
-      const settingsUpdate = await guardedSetSettings(url, {
-        gas_mode: gasMode,
-        reinvest_rate: parsedReinvestRate,
-        unit_token_address: normalizedUnitToken,
-        base_borrow_amount: normalizedBaseBorrow,
-        max_borrow_amount: normalizedMaxBorrow,
-      }, key, context);
+      const settingsPatch: Record<string, unknown> = { gas_mode: gasMode };
+      if (reinvestRateChanged) settingsPatch.reinvest_rate = parsedReinvestRate;
+      if (unitTokenChanged) settingsPatch.unit_token_address = normalizedUnitToken;
+      if (baseBorrowChanged) settingsPatch.base_borrow_amount = normalizedBaseBorrow;
+      if (maxBorrowChanged) settingsPatch.max_borrow_amount = normalizedMaxBorrow;
+      const settingsUpdate = await guardedSetSettings(url, settingsPatch, key, context);
       if (settingsUpdate.ok !== true) {
         throw new Error(String(settingsUpdate.reason_code ?? settingsUpdate.error ?? 'capital_settings_update_rejected'));
       }
       const settingsReadback = (settingsUpdate.settings ?? {}) as Record<string, unknown>;
       if (
-        Number(settingsReadback.reinvest_rate) !== parsedReinvestRate
-        || String(settingsReadback.unit_token_address ?? '').trim().toLowerCase() !== normalizedUnitToken
-        || String(settingsReadback.base_borrow_amount ?? '0') !== normalizedBaseBorrow
-        || String(settingsReadback.max_borrow_amount ?? '0') !== normalizedMaxBorrow
+        (reinvestRateChanged && Number(settingsReadback.reinvest_rate) !== parsedReinvestRate)
+        || (unitTokenChanged && String(settingsReadback.unit_token_address ?? '').trim().toLowerCase() !== normalizedUnitToken)
+        || (baseBorrowChanged && String(settingsReadback.base_borrow_amount ?? '0') !== normalizedBaseBorrow)
+        || (maxBorrowChanged && String(settingsReadback.max_borrow_amount ?? '0') !== normalizedMaxBorrow)
       ) {
         throw new Error('capital_settings_sync_mismatch');
       }
+      setBackendSettings(settingsReadback);
+      setBackendSettingsLoaded(true);
       const gasReadback = await gasPresets(url, key);
       const observedGasMode = String((gasReadback as Record<string, unknown>)?.current_mode ?? '').trim().toLowerCase();
       if (observedGasMode !== gasMode) {
@@ -780,6 +793,18 @@ export function SetupScreen() {
           <FieldLabel title="Reinvestment unit token address" subtitle="Only settled receipts whose input token matches this address contribute to the reinvestment balance." />
           <Input value={unitTokenAddress} onChangeText={setUnitTokenAddress} placeholder="0x..." />
         </View>
+        {backendSettingsLoaded && backendSettings ? (
+          <View style={{ marginTop: theme.spacing.sm, padding: 10, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border }}>
+            <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
+              Backend readback · rate {displayBackendValue(backendSettings.reinvest_rate)}% · base {displayBackendValue(backendSettings.base_borrow_amount)} · max {displayBackendValue(backendSettings.max_borrow_amount)} · unit {displayBackendValue(backendSettings.unit_token_address)}
+            </Text>
+            <Pressable onPress={loadBackendCapitalSettings} style={{ marginTop: 8, alignSelf: 'flex-start', paddingVertical: 6, paddingHorizontal: 10, borderRadius: theme.radii.pill, borderWidth: 1, borderColor: theme.colors.border }}>
+              <Text style={{ color: theme.colors.cyan, fontSize: 12, fontWeight: '800' }}>Load backend values into form</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Text style={{ color: theme.colors.textFaint, fontSize: 12, marginTop: 8 }}>Backend capital settings readback is unavailable; capital sizing changes are disabled until backend state can be verified.</Text>
+        )}
 
         <View style={{ marginTop: theme.spacing.md }}>
           <FieldLabel title="Command center data source" subtitle="Backend uses live contract APIs. Mock keeps the operator UI deterministic when backend is unavailable." />
