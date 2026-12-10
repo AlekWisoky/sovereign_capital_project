@@ -58,9 +58,10 @@ def test_flashloan_sizing_caps_fragile_large_trade():
         drawdown_state={'drawdownPct': 2.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
-    assert result['allowed'] is True
-    assert result['size_mult'] < 2.0
-    assert 'reserve_distortion_cap' in result['reason_codes']
+    assert result['allowed'] is False
+    assert result['size_mult'] == 0.0
+    assert result['borrow_mult'] == 0.0
+    assert 'no_candidate_within_hard_caps' in result['reason_codes']
 
 
 def test_flashloan_sizing_blocks_on_hard_stop():
@@ -86,7 +87,7 @@ def test_flashloan_sizing_caps_by_provider_and_pool_depth():
         route_plan={'score': 0.95},
         flashloan_resilience={'reserve_distortion': 0.15, 'provider_priority': ['uniswap_flash'], 'selected_provider': 'uniswap_flash', 'provider_scores': [{'provider': 'uniswap_flash', 'score': 0.8}], 'leg_states': [{'venue': 'univ3', 'distortion': 0.1, 'viable': True}, {'venue': 'curve', 'distortion': 0.12, 'viable': True}], 'route_viable': True},
         adversarial_state={'interference_probability': 0.1, 'stale_probability': 0.05, 'copy_risk': 0.05, 'post_ordering_realized_edge': 9.0},
-        treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.4}}},
+        treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.5}}},
         wealth_goal_state={'state': {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
         drawdown_state={'drawdownPct': 1.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
@@ -125,7 +126,8 @@ def test_flashloan_sizing_rejects_negative_net_ev_under_distortion():
         kill_switch_state={'suppressions': {}},
     )
     assert result['allowed'] is False
-    assert 'negative_net_ev' in result['reason_codes'] or 'fragility_too_high' in result['reason_codes']
+    assert result['size_mult'] == 0.0
+    assert 'no_candidate_within_hard_caps' in result['reason_codes']
 
 
 def test_flashloan_sizing_resolves_decorated_route_family_to_capital_family_target():
@@ -145,7 +147,9 @@ def test_flashloan_sizing_resolves_decorated_route_family_to_capital_family_targ
         drawdown_state={'drawdownPct': 1.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
-    assert result['allowed'] is True
+    assert result['allowed'] is False
+    assert result['size_mult'] == 0.0
+    assert 'no_candidate_within_hard_caps' in result['reason_codes']
     assert result['family_target_known'] is True
     assert result['resolved_family_target_key'] == 'flashloan_atomic'
     assert result['family_target_pct'] == 0.18
@@ -276,3 +280,122 @@ def test_flashloan_sizing_blocks_unavailable_wealth_goal_service():
     assert result["allowed"] is False
     assert result["size_mult"] == 0.0
     assert result["reason_code"] == "wealth_goal_state_failed"
+
+
+
+def test_flashloan_sizing_preserves_explicit_zero_treasury_cap():
+    result = choose_flashloan_size(
+        envelope=_env(), requested_size_mult=1.4, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.05, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 0.0},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["borrow_mult"] == 0.0
+    assert result["treasury_borrow_cap"] == 0.0
+    assert "no_candidate_within_hard_caps" in result["reason_codes"]
+
+
+def test_flashloan_sizing_never_raises_family_cap_to_minimum_candidate():
+    env = replace(
+        _env(), route_family="flash_arb|univ3>curve|WETH>USDC",
+        metadata={"strategy_family": "flash_arb"},
+    )
+    result = choose_flashloan_size(
+        envelope=env, requested_size_mult=1.4, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0, "capital_engine": {"family_targets": {"flashloan_atomic": 0.10}}},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["family_budget_cap"] == pytest.approx(0.18)
+    assert "no_candidate_within_hard_caps" in result["reason_codes"]
+
+
+def test_flashloan_sizing_never_raises_route_cap_to_minimum_candidate():
+    result = choose_flashloan_size(
+        envelope=_env(), requested_size_mult=1.4, route_plan={"score": 0.0},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"], "leg_states": [{"viable": True, "distortion": 0.50}]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["route_viability_cap"] < 0.8
+    assert "no_candidate_within_hard_caps" in result["reason_codes"]
+
+
+def test_flashloan_sizing_never_raises_distortion_cap_to_minimum_candidate():
+    result = choose_flashloan_size(
+        envelope=_env(), requested_size_mult=1.4, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.80, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["distortion_cap"] < 0.8
+    assert "no_candidate_within_hard_caps" in result["reason_codes"]
+
+
+def test_flashloan_sizing_never_raises_fragility_cap_to_minimum_candidate():
+    result = choose_flashloan_size(
+        envelope=_env(), requested_size_mult=1.4, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 1.0, "stale_probability": 0.0, "copy_risk": 0.0, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["fragility_cap"] < 0.8
+    assert "no_candidate_within_hard_caps" in result["reason_codes"]
+
+
+def test_flashloan_sizing_never_raises_wealth_cap_to_minimum_candidate():
+    result = choose_flashloan_size(
+        envelope=_env(), requested_size_mult=1.4, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 1.0}},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["hard_cap"] < 0.8
+    assert "no_candidate_within_hard_caps" in result["reason_codes"]
+
+
+def test_flashloan_sizing_no_candidate_never_returns_positive_fallback_size():
+    env = replace(_env(), safe_size_curve=[SafeSizePoint(0.8, 6.0, 0.5, 0.2, 0.1)])
+    result = choose_flashloan_size(
+        envelope=env, requested_size_mult=1.4, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 0.4},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["borrow_mult"] == 0.0
+    assert result["candidates"] == []
