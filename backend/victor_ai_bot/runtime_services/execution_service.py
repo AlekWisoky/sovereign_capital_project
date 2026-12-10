@@ -1083,8 +1083,12 @@ class ExecutionService:
             "reason_code": "ok",
             "reason_codes": reason_codes,
             "allowed": sizing.get("allowed"),
-            "size_mult": float(sizing.get("size_mult") or 1.0),
-            "borrow_mult": float(sizing.get("borrow_mult") or 1.0),
+            "size_mult": float(
+                sizing.get("size_mult") if sizing.get("size_mult") is not None else 0.0
+            ),
+            "borrow_mult": float(
+                sizing.get("borrow_mult") if sizing.get("borrow_mult") is not None else 0.0
+            ),
             "provider_limit": float(sizing.get("provider_limit") or 0.0),
             "family_target_known": bool(sizing.get("family_target_known", True)),
             "resolved_family_target_key": str(sizing.get("resolved_family_target_key") or ""),
@@ -1186,11 +1190,30 @@ class ExecutionService:
             or _safe_dict(state.get("governance")).get("approved_by_human")
         )
         urgency_factor = float(aggressiveness.get("urgency_factor") or 0.0)
-        raw_borrow_cap = float((state.get("borrow_mult_target_cap") or 1.0) or 1.0)
+        treasury_view = treasury_governance_view(state)
+        raw_borrow_cap = float(treasury_view.get("raw_borrow_mult_target_cap", 1.0))
+        effective_borrow_cap = float(
+            treasury_view.get("effective_borrow_mult_target_cap", raw_borrow_cap)
+        )
+        if effective_borrow_cap <= 0.0:
+            return ExecutionGateResult(
+                False,
+                "treasury_borrow_cap_zero",
+                {
+                    "applicable": True,
+                    "enabled": True,
+                    "blocked": True,
+                    "reason_code": "treasury_borrow_cap_zero",
+                    "reason_codes": ["treasury_borrow_cap_zero"],
+                    "borrow_mult_target_cap": raw_borrow_cap,
+                    "effective_borrow_mult_target_cap": effective_borrow_cap,
+                    "suggested_next_action": "raise_treasury_borrow_cap_or_keep_execution_disabled",
+                },
+            )
         try:
             gov = treasury.governance_contract(
                 aggressiveness_level=level,
-                borrow_mult_target_cap=raw_borrow_cap,
+                borrow_mult_target_cap=effective_borrow_cap,
                 urgency_factor=urgency_factor,
                 approved_by_human=approved,
             )
@@ -1267,7 +1290,9 @@ class ExecutionService:
             ).upper(),
             "borrow_mult_target_cap": raw_borrow_cap,
             "effective_borrow_mult_target_cap": float(
-                gov.get("effective_borrow_mult_target_cap") or raw_borrow_cap
+                gov.get("effective_borrow_mult_target_cap")
+                if gov.get("effective_borrow_mult_target_cap") is not None
+                else effective_borrow_cap
             ),
             "reason_code": reason,
             "reason_codes": list(gov.get("reason_codes") or ([] if reason == "ok" else [reason])),

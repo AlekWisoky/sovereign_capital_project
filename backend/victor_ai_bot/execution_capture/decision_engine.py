@@ -658,11 +658,12 @@ class ExecutionDecisionEngine:
             },
         )
         try:
-            borrow_mult = (
-                float(((flashloan.get("sizing") or {}).get("borrow_mult") or 1.0))
-                if flashloan
-                else 1.0
-            )
+            sizing = (flashloan.get("sizing") or {}) if flashloan else {}
+            if flashloan and sizing.get("allowed") is not True:
+                borrow_mult = 0.0
+            else:
+                raw_borrow_mult = sizing.get("borrow_mult")
+                borrow_mult = float(raw_borrow_mult) if raw_borrow_mult is not None else 1.0
             object.__setattr__(decision, "borrow_mult", borrow_mult)
         except (AttributeError, TypeError, ValueError):
             pass
