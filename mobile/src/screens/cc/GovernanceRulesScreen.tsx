@@ -283,7 +283,7 @@ export function GovernanceRulesScreen() {
       },
       {
         title: (rules.autoReinvestEnabled ?? false) ? "Disable auto-reinvest" : "Enable auto-reinvest",
-        body: "Auto-reinvest increases base notional using realized profits. Use with probation caps.",
+        body: "Adds the configured percentage of net, canonically settled profit only when the receipt input token matches the configured unit token. The backend blocks reinvestment until the asset basis and positive net-profit conditions are satisfied.",
         patch: { autoReinvestEnabled: !(rules.autoReinvestEnabled ?? false) },
       },
       {
