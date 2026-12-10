@@ -44,7 +44,7 @@ def test_bankroll_signed_loss_controls_reinvestment():
 
 
 def test_positive_settled_profit_can_compound():
-    b = BankrollManager(BankrollConfig(auto_reinvest_enabled=True, reinvest_rate_pct=100, base_borrow_amount_wei=1000, max_borrow_amount_wei=10000))
+    b = BankrollManager(BankrollConfig(auto_reinvest_enabled=True, reinvest_rate_pct=100, reinvest_asset_address="0x" + "1" * 40, base_borrow_amount_wei=1000, max_borrow_amount_wei=10000))
     b.record_settled_outcome(MoneyLoopAccounting.from_ledger_transaction(_tx("win", 1, 1.15)))
     assert b.state.realized_pnl_usd == 1.15
     assert b.state.reinvestable_profit_usd == 1.15
@@ -139,3 +139,22 @@ def test_settled_losses_reduce_net_reinvestment_basis():
     assert b.state.reinvestable_profit_wei == 65
     assert b.state.reinvestable_profit_usd == 0.65
     assert b.next_amount_in() == 1065
+
+
+
+def test_settlement_metadata_supplies_usd_notional_and_input_asset_basis():
+    economics = MoneyLoopAccounting.from_settlement_payload({
+        "receipt_id": "basis",
+        "transaction_id": "tx-basis",
+        "metadata": {
+            "status": 1,
+            "amount_in_wei": 1000,
+            "net_realized_usd": 1.15,
+            "profitabilityChain": {
+                "capitalAdmission": {"requested_notional_usd": 10.0},
+                "inputAssetAddress": "0x" + "1" * 40,
+            },
+        },
+    })
+    assert economics.amount_in_usd == 10.0
+    assert economics.input_asset_address == "0x" + "1" * 40
