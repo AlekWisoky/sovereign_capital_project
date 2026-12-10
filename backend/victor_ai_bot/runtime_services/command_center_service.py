@@ -63,6 +63,7 @@ class CommandCenterService:
         "full_system_enabled",
         "force_send_mode",
         "force_gas_mode",
+        "auto_reinvest_enabled",
     }
 
     def __init__(self, *, operator_summary: OperatorSummaryService | None = None) -> None:
@@ -198,6 +199,8 @@ class CommandCenterService:
                 if current_mode != "aggressive" and incoming_mode == "aggressive":
                     return True
             if key == "full_system_enabled" and not bool(current) and bool(incoming):
+                return True
+            if key == "auto_reinvest_enabled" and not bool(current) and bool(incoming):
                 return True
             if key in {"force_send_mode", "force_gas_mode"} and str(incoming or "").strip():
                 return True
@@ -379,6 +382,21 @@ class CommandCenterService:
         if "aggression_mode" in built.patch:
             # Treasury's borrow-cap policy and OMAR intent use one operator mode.
             self._sync_treasury_aggression_mode(runtime, controls)
+        if "auto_reinvest_enabled" in built.patch:
+            enabled = bool(getattr(controls, "auto_reinvest_enabled", False))
+            set_settings = getattr(runtime, "set_settings", None)
+            if callable(set_settings):
+                set_settings(auto_reinvest_enabled=enabled)
+            else:
+                bankroll = getattr(runtime, "_bankroll", None)
+                apply_overrides = getattr(bankroll, "apply_overrides", None)
+                if callable(apply_overrides):
+                    apply_overrides(auto_reinvest_enabled=enabled)
+                treasury_meta = getattr(
+                    getattr(getattr(runtime, "_treasury", None), "cfg", None), "meta", None
+                )
+                if isinstance(treasury_meta, dict):
+                    treasury_meta["auto_reinvest_enabled"] = enabled
         if "paused" in built.patch:
             # Assist resumes scanning but must never enable autonomous trading.
             # Auto is the only mode that may set the runtime auto_trading flag,
