@@ -29,6 +29,7 @@ class _CC:
             full_system_enabled=False,
             force_send_mode="",
             force_gas_mode="",
+            auto_reinvest_enabled=False,
         )
         self.audit = SimpleNamespace(tail=lambda limit=200: [])
 
@@ -342,3 +343,24 @@ def test_command_center_aggression_mode_updates_treasury_runtime_override():
     assert result.ok is True
     assert rt._cc.controls.aggression_mode == "aggressive"
     assert rt._treasury.cfg.meta["aggression_mode_override"] == "aggressive"
+
+
+
+def test_enabling_auto_reinvestment_requires_mutation_and_governance():
+    rt = _RT(mutation_enabled=False, governance_enabled=True)
+    result = CommandCenterService().apply_controls(
+        rt, {"patch": {"autoReinvestEnabled": True}, "reason": "enable compounding"}
+    )
+    assert result.ok is False
+    assert result.error == "mutation_disabled"
+    assert rt.calls == []
+
+
+def test_auto_reinvestment_toggle_syncs_to_bankroll_only_after_guarded_command_center_change():
+    rt = _RT(mutation_enabled=True, governance_enabled=True)
+    result = CommandCenterService().apply_controls(
+        rt, {"patch": {"autoReinvestEnabled": True}, "reason": "operator approved reinvestment"}
+    )
+    assert result.ok is True
+    assert rt._cc.controls.auto_reinvest_enabled is True
+    assert rt.calls == [{"auto_reinvest_enabled": True}]
