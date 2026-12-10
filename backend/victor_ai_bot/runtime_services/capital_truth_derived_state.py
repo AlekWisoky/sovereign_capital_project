@@ -25,6 +25,7 @@ class CapitalTruthDerivedStateBundle:
     prime_utilization: float
     prime_family_exposure: Dict[str, float]
     prime_open_loan_count: int
+    reinvestment_status: Dict[str, Any]
     reserved_collateral_usd: float
     collateralization_ratio: float
     prime_locked_wei_estimate: int
@@ -96,13 +97,34 @@ def build_capital_truth_derived_state(
     )
     auto_reinvest = bool(getattr(getattr(bankroll, "cfg", None), "auto_reinvest_enabled", False))
     reinvest_rate_pct = _float_like(
-        reinvestment.get("reinvest_pct")
-        or reinvestment.get("reinvestRatePct")
-        or getattr(getattr(bankroll, "cfg", None), "reinvest_rate_pct", 0.0)
+        getattr(getattr(bankroll, "cfg", None), "reinvest_rate_pct", 0.0)
     )
     reinvest_rate_pct = max(0.0, min(100.0, reinvest_rate_pct if auto_reinvest else 0.0))
-    retained_profit_wei = int(realized_profit_wei * (reinvest_rate_pct / 100.0))
-    withdrawable_balance_wei = max(0, realized_profit_wei - retained_profit_wei)
+    reinvestment_status = (
+        dict(bankroll.reinvestment_status())
+        if callable(getattr(bankroll, "reinvestment_status", None))
+        else {
+            "enabled": auto_reinvest,
+            "rate_pct": reinvest_rate_pct,
+            "basis_available": False,
+            "ready": False,
+            "reason_code": "reinvestment_status_unavailable",
+        }
+    )
+    net_reinvestable_profit_wei = max(
+        0, _int_like(getattr(bankroll_state, "reinvestable_profit_wei", 0))
+    )
+    basis_available = bool(reinvestment_status.get("basis_available", False))
+    retained_profit_wei = (
+        int(net_reinvestable_profit_wei * (reinvest_rate_pct / 100.0))
+        if auto_reinvest and basis_available
+        else 0
+    )
+    withdrawable_balance_wei = (
+        max(0, net_reinvestable_profit_wei - retained_profit_wei)
+        if basis_available
+        else 0
+    )
     locked_capital_wei = max(0, reserved_capital_wei)
     total_capital_wei = max(0, treasury_balance_wei + retained_profit_wei)
 
@@ -160,6 +182,7 @@ def build_capital_truth_derived_state(
         prime_utilization=prime_utilization,
         prime_family_exposure=prime_family_exposure,
         prime_open_loan_count=prime_open_loan_count,
+        reinvestment_status=reinvestment_status,
         reserved_collateral_usd=reserved_collateral_usd,
         collateralization_ratio=collateralization_ratio,
         prime_locked_wei_estimate=0,
