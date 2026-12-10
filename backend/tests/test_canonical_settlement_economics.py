@@ -17,6 +17,8 @@ def _tx(receipt_id: str, status: int, net: float) -> dict:
         "metadata": {
             "status": status,
             "amount_in_wei": 1_000,
+            "amount_in_usd": 10.0,
+            "input_asset_address": "0x" + "1" * 40,
             "realized_after_gas_wei": 250 if status == 1 else 0,
             "realized_after_gas_usd": 1.25 if status == 1 else 0.0,
             "gas_cost_usd": 0.25,
@@ -34,7 +36,7 @@ def test_settled_receipt_resolves_signed_pnl():
 
 
 def test_bankroll_signed_loss_controls_reinvestment():
-    b = BankrollManager(BankrollConfig(auto_reinvest_enabled=True, reinvest_rate_pct=100, base_borrow_amount_wei=1000, max_borrow_amount_wei=10000))
+    b = BankrollManager(BankrollConfig(auto_reinvest_enabled=True, reinvest_rate_pct=100, reinvest_asset_address="0x" + "1" * 40, base_borrow_amount_wei=1000, max_borrow_amount_wei=10000))
     b.record_settled_outcome(MoneyLoopAccounting.from_ledger_transaction(_tx("loss", 0, -0.35)))
     assert b.state.realized_pnl_usd == -0.35
     assert b.state.realized_loss_usd == 0.35
@@ -47,7 +49,8 @@ def test_positive_settled_profit_can_compound():
     assert b.state.realized_pnl_usd == 1.15
     assert b.state.reinvestable_profit_usd == 1.15
     assert b.state.realized_profit_wei == 250
-    assert b.next_amount_in() == 1250
+    assert b.state.reinvestable_profit_wei == 115
+    assert b.next_amount_in() == 1115
 
 
 def test_canonical_writer_passes_settled_economics_to_bankroll(monkeypatch):
@@ -118,3 +121,21 @@ def test_runtime_receipt_usd_net_preserves_losses():
         {"realized_profit_after_gas_usd_micro": "-30000000"},
         {"terminal_profitability_authority": {"profitability": {"profit_after_costs_usd_micro": "75000000"}}},
     ) == (-30.0, 75.0)
+
+
+
+def test_settled_kelly_return_uses_usd_over_usd_not_usd_over_wei():
+    economics = MoneyLoopAccounting.from_ledger_transaction(_tx("win", 1, 1.15))
+    b = BankrollManager(BankrollConfig(base_borrow_amount_wei=1000, kelly_enabled=True, kelly_min_history=1))
+    b.record_settled_outcome(economics)
+    assert list(b.state.recent_returns) == [0.115]
+    assert b.state.recent_returns_basis_version == "usd_return_v1"
+
+
+def test_settled_losses_reduce_net_reinvestment_basis():
+    b = BankrollManager(BankrollConfig(auto_reinvest_enabled=True, reinvest_rate_pct=100, reinvest_asset_address="0x" + "1" * 40, base_borrow_amount_wei=1000, max_borrow_amount_wei=10000))
+    b.record_settled_outcome(MoneyLoopAccounting.from_ledger_transaction(_tx("win", 1, 1.15)))
+    b.record_settled_outcome(MoneyLoopAccounting.from_ledger_transaction(_tx("loss", 0, -0.50)))
+    assert b.state.reinvestable_profit_wei == 65
+    assert b.state.reinvestable_profit_usd == 0.65
+    assert b.next_amount_in() == 1065

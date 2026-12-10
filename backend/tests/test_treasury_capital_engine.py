@@ -32,3 +32,30 @@ def test_capital_efficiency_metrics():
     )
     assert out["return_on_deployed_capital"] > 0
     assert out["idle_capital_ratio"] == 0.25
+
+
+
+def test_disabled_reinvestment_policy_allocates_zero_to_reinvestment():
+    out = reinvestment_policy(
+        realized_profit_wei=1_000_000, aggressiveness_level="HIGH", auto_reinvest_enabled=False
+    )
+    assert out["reinvest_pct"] == 0.0
+    assert out["reinvest_wei"] == 0
+
+
+def test_treasury_borrow_cap_tiers_are_distinct_and_bounded():
+    from victor_ai_bot.treasury.config import TreasuryConfig
+    from victor_ai_bot.treasury.runtime import TreasuryRuntime
+
+    runtime = TreasuryRuntime(cfg=TreasuryConfig(
+        enabled=True,
+        aggressiveness_base_borrow_mult=1.0,
+        aggressiveness_max_borrow_mult=3.0,
+    ))
+    caps = [
+        runtime._borrow_cap_target(aggressiveness_level=level, urgency_factor=0.0)
+        for level in ("LOW", "MODERATE", "HIGH", "MAXIMUM")
+    ]
+    assert caps == sorted(caps)
+    assert len(set(caps)) == 4
+    assert caps[-1] <= 3.0
