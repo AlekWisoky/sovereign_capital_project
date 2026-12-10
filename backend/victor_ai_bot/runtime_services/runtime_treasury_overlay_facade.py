@@ -42,6 +42,73 @@ class RuntimeTreasuryOverlayFacade:
         except _SAFE_TREASURY_OVERLAY_LOCAL_EXCEPTIONS:
             return {"cap": 0.0, "level": "LOW", "urgency": 0.0, "blocked": True, "reason": "treasury_state_unavailable"}
 
+    def _flashloan_sizing(self, decision: Any) -> Dict[str, Any] | None:
+        metadata = getattr(decision, "metadata", None)
+        metadata = metadata if isinstance(metadata, dict) else {}
+        flashloan = metadata.get("flashloan_resilience")
+        flashloan = flashloan if isinstance(flashloan, dict) else {}
+        sizing = flashloan.get("sizing")
+        return sizing if isinstance(sizing, dict) else None
+
+    def _zero_decision(self, decision: Any) -> Any:
+        if decision is not None:
+            try:
+                decision.size_mult = 0.0
+                decision.borrow_mult = 0.0
+            except (AttributeError, TypeError, ValueError):
+                pass
+        return decision
+
+    def _apply_flashloan_sizing(
+        self, *, decision: Any, sizing: Dict[str, Any], current: float
+    ) -> Any:
+        if sizing.get("allowed") is not True:
+            return self._zero_decision(decision)
+        authorized_borrow = sizing.get("borrow_mult")
+        if authorized_borrow is None:
+            decision.borrow_mult = 0.0
+            return decision
+        decision.borrow_mult = min(current, max(0.0, float(authorized_borrow)))
+        return decision
+
+    def _tier_borrow_bump(
+        self, *, current: float, guidance: Dict[str, float | str | bool]
+    ) -> float:
+        level = str(guidance.get("level", "LOW") or "LOW").upper()
+        urgency = float(guidance.get("urgency", 0.0) or 0.0)
+        tier_target = {
+            "MODERATE": 1.10,
+            "HIGH": 1.25,
+            "MAXIMUM": 1.40,
+        }.get(level, 1.0)
+        urgency_scale = max(1.0, min(1.25, 1.0 + max(0.0, urgency) * 0.08))
+        return max(current, tier_target) * urgency_scale
+
+    def _apply_non_flashloan_overlay(
+        self,
+        *,
+        decision: Any,
+        guidance: Dict[str, float | str | bool],
+        current: float,
+        cap: float,
+        regime_label: str,
+    ) -> Any:
+        if bool(guidance.get("blocked", False)):
+            return decision
+        if cap <= 0.0:
+            decision.borrow_mult = 0.0
+            return decision
+        if current > cap:
+            decision.borrow_mult = float(cap)
+            return decision
+        p_success = float(getattr(decision, "p_success", 0.0) or 0.0)
+        if current <= 0.0 or cap <= current or p_success < 0.85 or str(regime_label) == "unknown":
+            return decision
+        decision.borrow_mult = float(
+            min(cap, self._tier_borrow_bump(current=current, guidance=guidance))
+        )
+        return decision
+
     def _apply_treasury_borrow_overlay(
         self,
         *,
@@ -49,7 +116,7 @@ class RuntimeTreasuryOverlayFacade:
         treasury_state: Dict[str, Any] | None,
         regime_label: str,
     ) -> Any:
-        """Best-effort treasury-guided borrow scaling for a selected decision."""
+        """Apply only bounded, non-authoritative treasury borrow guidance."""
         try:
             if decision is None or getattr(decision, "action", "skip") != "trade":
                 return decision
@@ -57,60 +124,18 @@ class RuntimeTreasuryOverlayFacade:
             raw_cap = guidance.get("cap", 1.0)
             cap = max(0.0, min(5.0, float(1.0 if raw_cap is None else raw_cap)))
             raw_current = getattr(decision, "borrow_mult", None)
-            cur = max(0.0, float(1.0 if raw_current is None else raw_current))
-
-            # Flash-loan sizing is the authoritative intersection of provider,
-            # treasury, wealth, family, route, distortion, fragility, and pool
-            # ceilings. A later treasury overlay must never widen that result.
-            decision_meta = getattr(decision, "metadata", None)
-            decision_meta = decision_meta if isinstance(decision_meta, dict) else {}
-            flashloan = decision_meta.get("flashloan_resilience")
-            flashloan = flashloan if isinstance(flashloan, dict) else {}
-            sizing = flashloan.get("sizing")
-            if isinstance(sizing, dict):
-                if sizing.get("allowed") is not True:
-                    decision.size_mult = 0.0
-                    decision.borrow_mult = 0.0
-                    return decision
-                authorized_borrow = sizing.get("borrow_mult")
-                if authorized_borrow is None:
-                    decision.borrow_mult = 0.0
-                    return decision
-                decision.borrow_mult = min(cur, max(0.0, float(authorized_borrow)))
-                return decision
-
-            if bool(guidance.get("blocked", False)):
-                # The authoritative treasury gate handles approval failures;
-                # this compatibility overlay must not rewrite that decision.
-                return decision
-            if cap <= 0.0:
-                decision.borrow_mult = 0.0
-                return decision
-            if cur > cap:
-                decision.borrow_mult = float(cap)
-                return decision
-
-            p_success = float(getattr(decision, "p_success", 0.0) or 0.0)
-            if cur <= 0.0 or cap <= cur or p_success < 0.85 or str(regime_label) == "unknown":
-                return decision
-
-            bump = 1.0
-            level = str(guidance.get("level", "LOW") or "LOW").upper()
-            urgency = float(guidance.get("urgency", 0.0) or 0.0)
-            if level == "MODERATE":
-                bump = max(cur, 1.10)
-            elif level == "HIGH":
-                bump = max(cur, 1.25)
-            elif level == "MAXIMUM":
-                bump = max(cur, 1.40)
-            bump *= max(1.0, min(1.25, 1.0 + max(0.0, urgency) * 0.08))
-            decision.borrow_mult = float(min(cap, bump))
-            return decision
+            current = max(0.0, float(1.0 if raw_current is None else raw_current))
+            sizing = self._flashloan_sizing(decision)
+            if sizing is not None:
+                return self._apply_flashloan_sizing(
+                    decision=decision, sizing=sizing, current=current
+                )
+            return self._apply_non_flashloan_overlay(
+                decision=decision,
+                guidance=guidance,
+                current=current,
+                cap=cap,
+                regime_label=regime_label,
+            )
         except _SAFE_TREASURY_OVERLAY_EXCEPTIONS + (asyncio.QueueFull,):
-            if decision is not None:
-                try:
-                    decision.size_mult = 0.0
-                    decision.borrow_mult = 0.0
-                except (AttributeError, TypeError, ValueError):
-                    pass
-            return decision
+            return self._zero_decision(decision)
