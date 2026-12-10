@@ -400,3 +400,14 @@ Validation:
 - Preserved the research-universe versus execution-universe boundary.
 - Wired Slipstream into route construction, observed sizing/economics, gas pricing, canonical route identity, and guarded executor legs.
 - Added regression coverage for quote encoding, discovery verification, executor calldata, and the bumped executor implementation version.
+
+
+## 2026-12-10 — MoneyLoop / Bankroll economics hardening (in review)
+
+- Reinvestment is no longer calculated from gross positive wei receipts. Canonical settlement now binds USD notional and the route input-token address into MoneyLoop economics. Net signed USD PnL is translated into the configured unit token only when the settled input asset matches that configured token.
+- Losses reduce the net reinvestable token-equivalent balance. Missing USD notional, missing token identity, or an asset mismatch does not create reinvestable profit.
+- Kelly samples are dimensionless USD return ratios (`signed_pnl_usd / amount_in_usd`). Legacy USD/wei samples are discarded by a basis-version migration; legacy trade recording no longer fabricates USD PnL from raw wei.
+- The Bankroll max-borrow cap is enforced after Kelly and fail-streak adjustments.
+- Command Center Governance Rules is the sole auto-reinvestment enable switch. Setup synchronizes rate, unit token, base borrow, and maximum borrow to the backend and verifies the returned settings snapshot.
+- Treasury LOW/MODERATE/HIGH/MAXIMUM borrow tiers now start from a configurable base multiplier and rise only within the configured maximum. Disabled reinvestment policy reports a zero reinvest allocation.
+- No live execution, signing, deployment, or capital mutation is part of this change.

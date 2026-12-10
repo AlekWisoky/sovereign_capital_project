@@ -191,15 +191,20 @@ Patch live runtime settings. Request fields are optional.
   "auto_trading": true,
   "gas_mode": "fast",
   "send_mode": "private",
-  "auto_reinvest_enabled": true,
   "reinvest_rate": 25,
-  "brain_mode": "shadow",
-  "base_borrow_amount": "100000000000000000"
+  "unit_token_address": "0x0000000000000000000000000000000000000001",
+  "base_borrow_amount": "100000000000000000",
+  "max_borrow_amount": "2000000000000000000",
+  "brain_mode": "shadow"
 }
 ```
 
 Notes:
-- `base_borrow_amount` is a **raw integer string** (wei-like). Mobile may provide a display-only decimals helper to safely derive this number.
+- `base_borrow_amount` and `max_borrow_amount` are **raw integer strings** in the configured unit-token denomination. A zero `max_borrow_amount` means no explicit Bankroll cap.
+- `unit_token_address` is an optional 20-byte EVM address. Net reinvestment is only accumulated from canonical settled receipts whose input token matches this configured asset; missing/mismatched asset evidence blocks reinvestment.
+- `reinvest_rate` is an integer percentage in the range 0–100. Explicit zero is preserved.
+- `auto_reinvest_enabled` is **not** writable through `/api/settings`; it is a posture-widening Command Center control under Governance Rules and requires the Command Center mutation/governance guard plus an operator reason.
+- Reinvestment readiness is backend-derived. It requires the Command Center enable flag, a positive rate, a configured unit token, a matching settled receipt basis, positive cumulative signed USD PnL, and positive net reinvestable token-equivalent profit. The settings response returns authoritative readback including `reinvestment_status.reason_code`.
 
 Additive fields:
 - `dry_run` (boolean): toggle dry-run at runtime. In public deployments, the server may clamp this back to `true`.
