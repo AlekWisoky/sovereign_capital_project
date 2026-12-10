@@ -143,6 +143,20 @@ class RuntimeOperatorFacade:
             else:
                 self.cfg.execution.dry_run = bool(dry_run)
 
+    def settings_snapshot(self) -> dict:
+        bankroll_cfg = getattr(getattr(self, "_bankroll", None), "cfg", None)
+        execution_cfg = getattr(self.cfg, "execution", None)
+        safety_cfg = getattr(self.cfg, "safety", None)
+        reinvestment_status = getattr(self._bankroll, "reinvestment_status", None)
+        return {
+            "auto_reinvest_enabled": bool(getattr(bankroll_cfg, "auto_reinvest_enabled", False)),
+            "reinvest_rate": int(getattr(bankroll_cfg, "reinvest_rate_pct", 0) or 0),
+            "unit_token_address": str(getattr(execution_cfg, "unit_token_address", "") or "").strip().lower(),
+            "base_borrow_amount": str(getattr(execution_cfg, "base_borrow_amount", "0") or "0"),
+            "max_borrow_amount": str(getattr(safety_cfg, "max_borrow_amount", "0") or "0"),
+            "reinvestment_status": dict(reinvestment_status()) if callable(reinvestment_status) else {},
+        }
+
     async def snapshot(self) -> dict:
         async with self._state_lock:
             return await self._state_service.snapshot(self)

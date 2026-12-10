@@ -78,4 +78,5 @@ async def update_settings(request: Request, payload: dict = Body(...)):
     if not ok:
         return json_safe(normalized)
     rt.set_settings(**normalized)
-    return {"ok": True}
+    readback = rt.settings_snapshot() if callable(getattr(rt, "settings_snapshot", None)) else {}
+    return {"ok": True, "settings": json_safe(readback)}
