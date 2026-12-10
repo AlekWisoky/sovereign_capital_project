@@ -58,6 +58,8 @@ class RuntimeOperatorFacade:
         reinvest_rate: Optional[int] = None,
         brain_mode: Optional[str] = None,
         base_borrow_amount: Optional[str] = None,
+        max_borrow_amount: Optional[str] = None,
+        unit_token_address: Optional[str] = None,
         dry_run: Optional[bool] = None,
     ) -> None:
         if is_public_mode() and not public_broadcast_override_enabled():
@@ -95,10 +97,27 @@ class RuntimeOperatorFacade:
         if auto_reinvest_enabled is not None:
             self.cfg.execution.auto_reinvest_enabled = bool(auto_reinvest_enabled)
             self._bankroll.cfg.auto_reinvest_enabled = bool(auto_reinvest_enabled)
+            treasury_meta = getattr(getattr(getattr(self, "_treasury", None), "cfg", None), "meta", None)
+            if isinstance(treasury_meta, dict):
+                treasury_meta["auto_reinvest_enabled"] = bool(auto_reinvest_enabled)
         if reinvest_rate is not None:
             rr = max(0, min(100, int(reinvest_rate)))
             self.cfg.execution.reinvest_rate = rr
             self._bankroll.cfg.reinvest_rate_pct = rr
+            treasury_meta = getattr(getattr(getattr(self, "_treasury", None), "cfg", None), "meta", None)
+            if isinstance(treasury_meta, dict):
+                treasury_meta["reinvest_rate_pct"] = rr
+        if unit_token_address is not None:
+            asset = str(unit_token_address or "").strip().lower()
+            self.cfg.execution.unit_token_address = asset
+            self._bankroll.apply_overrides(reinvest_asset_address=asset)
+        if max_borrow_amount is not None:
+            try:
+                maximum = max(0, int(str(max_borrow_amount)))
+            except _SAFE_OPERATOR_EXCEPTIONS:
+                maximum = 0
+            self.cfg.safety.max_borrow_amount = str(maximum)
+            self._bankroll.cfg.max_borrow_amount_wei = maximum
         if base_borrow_amount is not None:
             try:
                 v = int(str(base_borrow_amount))

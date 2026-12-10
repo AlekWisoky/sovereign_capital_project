@@ -221,6 +221,7 @@ class ExecutionConfig:
     auto_reinvest_enabled: bool = False
     reinvest_rate: int = 0  # 0-100
     base_borrow_amount: str = "0"  # wei string (optional override)
+    unit_token_address: str = ""  # canonical asset used for net reinvestment accounting
     # Phase B7: Kelly fraction bankroll sizing
     # Backwards compatible default: OFF.
     # Enable explicitly once enough history exists for stable sizing.
@@ -812,6 +813,7 @@ def load_config(path: str) -> AppConfig:
         auto_reinvest_enabled=bool(eraw.get("auto_reinvest_enabled", False)),
         reinvest_rate=int(eraw.get("reinvest_rate", 0)),
         base_borrow_amount=str(eraw.get("base_borrow_amount", "0")),
+        unit_token_address=str(eraw.get("unit_token_address", "") or "").strip().lower(),
         # Kelly sizing is disabled by default until explicitly enabled.
         kelly_enabled=bool(eraw.get("kelly_enabled", False)),
         kelly_window=int(eraw.get("kelly_window", 50)),

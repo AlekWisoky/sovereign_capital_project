@@ -85,6 +85,7 @@ def initialize_execution_support_stack(runtime: Any, cfg: Any, data_dir: str) ->
             reinvest_rate_pct=int(getattr(cfg.execution, "reinvest_rate", 0)),
             max_borrow_amount_wei=max_borrow,
             base_borrow_amount_wei=base_override,
+            reinvest_asset_address=str(getattr(cfg.execution, "unit_token_address", "") or "").strip().lower(),
             kelly_enabled=bool(getattr(cfg.execution, "kelly_enabled", False)),
             kelly_window=int(getattr(cfg.execution, "kelly_window", 50) or 50),
             kelly_min_history=int(getattr(cfg.execution, "kelly_min_history", 20) or 20),
@@ -148,6 +149,17 @@ def initialize_execution_support_stack(runtime: Any, cfg: Any, data_dir: str) ->
     except _SAFE_RUNTIME_EXCEPTIONS:
         runtime._treasury = None
     _sync_initial_treasury_aggression_mode(runtime)
+    treasury_cfg = getattr(getattr(runtime, "_treasury", None), "cfg", None)
+    treasury_meta = getattr(treasury_cfg, "meta", None)
+    if isinstance(treasury_meta, dict):
+        controls = getattr(getattr(runtime, "_cc", None), "controls", None)
+        if controls is not None and hasattr(controls, "auto_reinvest_enabled"):
+            runtime._bankroll.apply_overrides(
+                auto_reinvest_enabled=bool(getattr(controls, "auto_reinvest_enabled", False))
+            )
+        treasury_meta["auto_reinvest_enabled"] = bool(runtime._bankroll.cfg.auto_reinvest_enabled)
+        treasury_meta["reinvest_rate_pct"] = int(runtime._bankroll.cfg.reinvest_rate_pct)
+
 
     try:
         runtime._gov = GovernanceRuntime(
