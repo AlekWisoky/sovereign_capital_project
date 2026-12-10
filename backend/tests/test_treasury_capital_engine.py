@@ -53,7 +53,7 @@ def test_treasury_borrow_cap_tiers_are_distinct_and_bounded():
         aggressiveness_max_borrow_mult=3.0,
     ))
     caps = [
-        runtime._borrow_cap_target(aggressiveness_level=level, urgency_factor=0.0)
+        runtime._borrow_cap_target(level=level, urgency_factor=0.0)
         for level in ("LOW", "MODERATE", "HIGH", "MAXIMUM")
     ]
     assert caps == sorted(caps)
