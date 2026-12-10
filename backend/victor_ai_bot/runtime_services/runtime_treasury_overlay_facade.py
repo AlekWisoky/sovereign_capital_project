@@ -103,4 +103,10 @@ class RuntimeTreasuryOverlayFacade:
             decision.borrow_mult = float(min(cap, bump))
             return decision
         except _SAFE_TREASURY_OVERLAY_EXCEPTIONS + (asyncio.QueueFull,):
+            if decision is not None:
+                try:
+                    decision.size_mult = 0.0
+                    decision.borrow_mult = 0.0
+                except (AttributeError, TypeError, ValueError):
+                    pass
             return decision

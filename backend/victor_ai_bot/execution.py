@@ -209,9 +209,9 @@ async def try_execute_opportunity(
             raw_borrow = bm.get("borrow_mult")
             size_mult = float(1.0 if raw_size is None else raw_size)
             borrow_mult = float(1.0 if raw_borrow is None else raw_borrow)
-    except (AttributeError, TypeError, ValueError):
-        size_mult = 1.0
-        borrow_mult = 1.0
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        size_mult = 0.0
+        borrow_mult = 0.0
 
     # A non-positive or non-finite sizing decision is a hard stop. Never
     # manufacture a minimum notional from a zero/invalid upstream cap.
