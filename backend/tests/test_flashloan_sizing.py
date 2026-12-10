@@ -2,6 +2,7 @@ from dataclasses import replace
 
 import pytest
 
+from victor_ai_bot.execution_capture import flashloan_sizing as flashloan_sizing_module
 from victor_ai_bot.execution_capture.flashloan_sizing import choose_flashloan_size
 from victor_ai_bot.execution_capture.models import OpportunityEnvelope, SafeSizePoint
 from victor_ai_bot.flashloan_capacity import (
@@ -399,3 +400,44 @@ def test_flashloan_sizing_no_candidate_never_returns_positive_fallback_size():
     assert result["size_mult"] == 0.0
     assert result["borrow_mult"] == 0.0
     assert result["candidates"] == []
+
+
+
+def test_flashloan_sizing_never_raises_provider_cap_to_minimum_candidate(monkeypatch):
+    monkeypatch.setitem(flashloan_sizing_module._PROVIDER_LIMITS, "aave", 0.4)
+    result = choose_flashloan_size(
+        envelope=_env(), requested_size_mult=1.4, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["borrow_mult"] == 0.0
+    assert result["provider_limit"] == pytest.approx(0.4)
+    assert "no_candidate_within_hard_caps" in result["reason_codes"]
+
+
+def test_flashloan_sizing_keeps_pool_depth_as_a_strict_ceiling():
+    env = replace(
+        _env(),
+        safe_size_curve=[
+            SafeSizePoint(0.8, 6.0, 0.5, 0.2, 0.1),
+            SafeSizePoint(0.2, 0.05, 0.5, 0.2, 0.1),
+        ],
+    )
+    result = choose_flashloan_size(
+        envelope=env, requested_size_mult=1.4, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["pool_depth_cap"] == pytest.approx(0.2)
+    assert result["size_mult"] <= result["pool_depth_cap"]
+    assert result["allowed"] is False
