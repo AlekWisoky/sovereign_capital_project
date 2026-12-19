@@ -2015,3 +2015,76 @@ def test_auto_trade_hold_gate_blocks_on_stale_capital_truth_health_even_when_hol
     assert gate.metadata["capitalTruthHealth"]["nextAction"] == "refresh_capital_truth_snapshot"
     assert gate.metadata["capitalTruthReasonCodes"] == ["capital_truth_freshness_stale"]
     assert gate.metadata["suggestedNextAction"] == "refresh_capital_truth_snapshot"
+
+
+
+def test_auto_trade_flashloan_gate_rejects_composite_notional_above_strict_caps():
+    sizing = {
+        "allowed": True,
+        "selected_provider": "aave",
+        "provider_priority": ["aave"],
+        "size_mult": 1.50,
+        "borrow_mult": 1.575,
+        "hard_cap": 2.0,
+        "provider_limit": 5.0,
+        "treasury_borrow_cap": 4.0,
+        "wealth_borrow_cap": 3.0,
+        "risk_borrow_cap": 2.0,
+        "family_budget_cap": 3.0,
+        "pool_depth_cap": 4.0,
+        "route_viability_cap": 2.0,
+        "distortion_cap": 2.0,
+        "fragility_cap": 2.0,
+    }
+    decision = SimpleNamespace(
+        metadata={
+            "route_family": "flash_arb",
+            "flashloan_resilience": {"sizing": sizing},
+        }
+    )
+    opportunity = SimpleNamespace(id="opp-composite-over-cap", meta={})
+
+    gate = ExecutionService().auto_trade_flashloan_gate(
+        SimpleNamespace(), opportunity, decision
+    )
+
+    assert gate.allowed is False
+    assert gate.reason == "flashloan_effective_notional_exceeds_hard_cap"
+    assert gate.metadata["effective_notional_mult"] == pytest.approx(2.3625)
+    assert gate.metadata["effective_hard_cap"] == pytest.approx(2.0)
+
+
+def test_auto_trade_flashloan_gate_accepts_composite_notional_within_strict_caps():
+    sizing = {
+        "allowed": True,
+        "selected_provider": "aave",
+        "provider_priority": ["aave"],
+        "size_mult": 0.80,
+        "borrow_mult": 0.90,
+        "hard_cap": 1.0,
+        "provider_limit": 5.0,
+        "treasury_borrow_cap": 1.0,
+        "wealth_borrow_cap": 1.0,
+        "risk_borrow_cap": 1.0,
+        "family_budget_cap": 1.0,
+        "pool_depth_cap": 1.0,
+        "route_viability_cap": 1.0,
+        "distortion_cap": 1.0,
+        "fragility_cap": 1.0,
+    }
+    decision = SimpleNamespace(
+        metadata={
+            "route_family": "flash_arb",
+            "flashloan_resilience": {"sizing": sizing},
+        }
+    )
+    opportunity = SimpleNamespace(id="opp-composite-under-cap", meta={})
+
+    gate = ExecutionService().auto_trade_flashloan_gate(
+        SimpleNamespace(), opportunity, decision
+    )
+
+    assert gate.allowed is True
+    assert gate.reason == "ok"
+    assert gate.metadata["effective_notional_mult"] == pytest.approx(0.72)
+    assert gate.metadata["effective_hard_cap"] == pytest.approx(1.0)

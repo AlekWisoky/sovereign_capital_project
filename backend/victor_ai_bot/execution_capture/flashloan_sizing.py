@@ -149,7 +149,7 @@ def choose_flashloan_size(
             "selected_provider": selected_provider, "fallback_provider": fallback_provider or selected_provider,
             "provider_choice_reason": "wealth_goal_gate_blocked", "reason_codes": [wealth_goal_block_reason],
             "candidates": [], "hard_cap": 0.0, "goal_aggressiveness_cap": aggressiveness_cap,
-            "goal_commitment_pct": goal_commitment, "pool_depth_cap": 0.0,
+            "goal_commitment_pct": goal_commitment, "effective_notional_mult": 0.0, "pool_depth_cap": 0.0,
             "route_viability_cap": 0.0, "distortion_cap": 0.0, "fragility_cap": 0.0,
             "family_budget_cap": 0.0, "family_target_pct": float(family_target),
             "family_target_known": bool(family_target_known), "resolved_family_target_key": resolved_family_target_key,
@@ -405,9 +405,10 @@ def choose_flashloan_size(
         float(best.get("distortion_cap", 0.0)),
         float(best.get("fragility_cap", 0.0)),
     )
+    effective_notional_mult = selected_size * selected_borrow
     strict_cap_breach = any(
         value > cap + 1e-6
-        for value in (selected_size, selected_borrow)
+        for value in (selected_size, selected_borrow, effective_notional_mult)
         for cap in strict_caps
     )
     candidate_selected = bool(best.get("candidate_selected", False))
@@ -470,6 +471,11 @@ def choose_flashloan_size(
         "size_mult": selected_size if candidate_selected and not strict_cap_breach else 0.0,
         "borrow_mult": (
             selected_borrow
+            if candidate_selected and not strict_cap_breach
+            else 0.0
+        ),
+        "effective_notional_mult": (
+            effective_notional_mult
             if candidate_selected and not strict_cap_breach
             else 0.0
         ),

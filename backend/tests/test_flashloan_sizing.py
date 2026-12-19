@@ -441,3 +441,45 @@ def test_flashloan_sizing_keeps_pool_depth_as_a_strict_ceiling():
     assert result["pool_depth_cap"] == pytest.approx(0.2)
     assert result["size_mult"] <= result["pool_depth_cap"]
     assert result["allowed"] is False
+
+
+
+def test_flashloan_sizing_exposes_effective_notional_under_every_strict_cap():
+    result = choose_flashloan_size(
+        envelope=_env(),
+        requested_size_mult=1.0,
+        route_plan={"score": 0.95},
+        flashloan_resilience={
+            "reserve_distortion": 0.02,
+            "provider_priority": ["aave"],
+            "selected_provider": "aave",
+        },
+        adversarial_state={
+            "interference_probability": 0.02,
+            "stale_probability": 0.02,
+            "post_ordering_realized_edge": 10.0,
+        },
+        treasury_state={"borrow_mult_target_cap": 3.0},
+        wealth_goal_state={
+            "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}
+        },
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+
+    expected = result["size_mult"] * result["borrow_mult"]
+    assert result["effective_notional_mult"] == pytest.approx(expected)
+    caps = [
+        result["hard_cap"],
+        result["provider_limit"],
+        result["treasury_borrow_cap"],
+        result["wealth_borrow_cap"],
+        result["risk_borrow_cap"],
+        result["family_budget_cap"],
+        result["pool_depth_cap"],
+        result["route_viability_cap"],
+        result["distortion_cap"],
+        result["fragility_cap"],
+    ]
+    if result["allowed"]:
+        assert expected <= min(caps) + 1e-6

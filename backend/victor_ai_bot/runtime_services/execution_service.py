@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import asyncio
+import math
 import time
 from typing import Any, Awaitable, Callable, Dict, List, Tuple
 
@@ -1090,6 +1091,8 @@ class ExecutionService:
                 sizing.get("borrow_mult") if sizing.get("borrow_mult") is not None else 0.0
             ),
             "provider_limit": float(sizing.get("provider_limit") or 0.0),
+            "effective_notional_mult": 0.0,
+            "hard_cap": 0.0,
             "family_target_known": bool(sizing.get("family_target_known", True)),
             "resolved_family_target_key": str(sizing.get("resolved_family_target_key") or ""),
             "suggested_next_action": "continue_auto_trade",
@@ -1125,6 +1128,80 @@ class ExecutionService:
                 }
             )
             return ExecutionGateResult(False, "flashloan_provider_unavailable", metadata)
+
+        strict_cap_fields = (
+            "hard_cap",
+            "provider_limit",
+            "treasury_borrow_cap",
+            "wealth_borrow_cap",
+            "risk_borrow_cap",
+            "family_budget_cap",
+            "pool_depth_cap",
+            "route_viability_cap",
+            "distortion_cap",
+            "fragility_cap",
+        )
+        try:
+            size_mult = float(sizing.get("size_mult"))
+            borrow_mult = float(sizing.get("borrow_mult"))
+            strict_caps = [float(sizing[field]) for field in strict_cap_fields]
+        except (KeyError, TypeError, ValueError, OverflowError):
+            reason = "flashloan_sizing_caps_incomplete"
+            metadata.update(
+                {
+                    "blocked": True,
+                    "reason_code": reason,
+                    "reason_codes": [reason],
+                    "suggested_next_action": "refresh_flashloan_eligibility_truth",
+                }
+            )
+            return ExecutionGateResult(False, reason, metadata)
+
+        if (
+            not math.isfinite(size_mult)
+            or not math.isfinite(borrow_mult)
+            or size_mult <= 0.0
+            or borrow_mult <= 0.0
+            or any(not math.isfinite(cap) or cap < 0.0 for cap in strict_caps)
+        ):
+            reason = "flashloan_sizing_contract_invalid"
+            metadata.update(
+                {
+                    "blocked": True,
+                    "reason_code": reason,
+                    "reason_codes": [reason],
+                    "suggested_next_action": "refresh_flashloan_eligibility_truth",
+                }
+            )
+            return ExecutionGateResult(False, reason, metadata)
+
+        effective_notional_mult = size_mult * borrow_mult
+        effective_hard_cap = min(strict_caps)
+        metadata.update(
+            {
+                "size_mult": size_mult,
+                "borrow_mult": borrow_mult,
+                "effective_notional_mult": effective_notional_mult,
+                "hard_cap": float(sizing["hard_cap"]),
+                "effective_hard_cap": effective_hard_cap,
+            }
+        )
+        if (
+            size_mult > effective_hard_cap + 1e-6
+            or borrow_mult > effective_hard_cap + 1e-6
+            or effective_notional_mult > effective_hard_cap + 1e-6
+        ):
+            reason = "flashloan_effective_notional_exceeds_hard_cap"
+            metadata.update(
+                {
+                    "blocked": True,
+                    "reason_code": reason,
+                    "reason_codes": [reason],
+                    "suggested_next_action": "refresh_flashloan_eligibility_truth",
+                }
+            )
+            return ExecutionGateResult(False, reason, metadata)
+
         return ExecutionGateResult(True, "ok", metadata)
 
     def auto_trade_treasury_gate(self, runtime: Any) -> ExecutionGateResult:
