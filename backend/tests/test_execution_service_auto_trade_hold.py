@@ -1153,9 +1153,18 @@ def test_auto_trade_flashloan_gate_allows_when_flashloan_sizing_truth_is_ready()
                         "allowed": True,
                         "selected_provider": "aave",
                         "provider_priority": ["aave", "balancer"],
-                        "size_mult": 1.25,
-                        "borrow_mult": 1.4,
-                        "provider_limit": 4.0,
+                        "size_mult": 0.8,
+                        "borrow_mult": 0.9,
+                        "hard_cap": 1.0,
+                        "provider_limit": 5.0,
+                        "treasury_borrow_cap": 1.0,
+                        "wealth_borrow_cap": 1.0,
+                        "risk_borrow_cap": 1.0,
+                        "family_budget_cap": 1.0,
+                        "pool_depth_cap": 1.0,
+                        "route_viability_cap": 1.0,
+                        "distortion_cap": 1.0,
+                        "fragility_cap": 1.0,
                         "family_target_known": True,
                         "resolved_family_target_key": "flashloan_atomic",
                     },
@@ -1168,6 +1177,8 @@ def test_auto_trade_flashloan_gate_allows_when_flashloan_sizing_truth_is_ready()
     assert gate.reason == "ok"
     assert gate.metadata["selected_provider"] == "aave"
     assert gate.metadata["family"] == "flash_arb"
+    assert gate.metadata["effective_notional_mult"] == pytest.approx(0.72)
+    assert gate.metadata["effective_hard_cap"] == pytest.approx(1.0)
 
 
 def test_auto_trade_flashloan_gate_is_not_applicable_for_non_flash_family_without_sizing():
