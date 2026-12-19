@@ -109,7 +109,7 @@ def test_flashloan_sizing_can_select_fallback_provider_for_better_limit():
         drawdown_state={'drawdownPct': 1.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
-    assert result['selected_provider'] in {'uniswap_flash', 'aave'}
+    assert result['selected_provider'] in {'balancer', 'aave'}
     assert result['provider_choice_reason']
     assert result['provider_candidates']
 
@@ -483,3 +483,35 @@ def test_flashloan_sizing_exposes_effective_notional_under_every_strict_cap():
     ]
     if result["allowed"]:
         assert expected <= min(caps) + 1e-6
+
+
+
+def test_flashloan_sizing_blocks_unregistered_provider_without_fallback():
+    result = choose_flashloan_size(
+        envelope=_env(),
+        requested_size_mult=1.0,
+        route_plan={"score": 0.95},
+        flashloan_resilience={
+            "reserve_distortion": 0.02,
+            "provider_priority": ["uniswap_flash"],
+            "selected_provider": "uniswap_flash",
+        },
+        adversarial_state={
+            "interference_probability": 0.02,
+            "stale_probability": 0.02,
+            "post_ordering_realized_edge": 10.0,
+        },
+        treasury_state={"borrow_mult_target_cap": 3.0},
+        wealth_goal_state={
+            "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}
+        },
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+
+    assert result["allowed"] is False
+    assert result["reason_code"] == "flashloan_provider_unavailable"
+    assert result["selected_provider"] == ""
+    assert result["size_mult"] == 0.0
+    assert result["borrow_mult"] == 0.0
+    assert result["effective_notional_mult"] == 0.0

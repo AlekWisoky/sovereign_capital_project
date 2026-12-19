@@ -4,6 +4,7 @@ from typing import Any, Dict, List
 
 from ..capital_family_policy import family_alias_candidates, resolve_family_target as resolve_canonical_family_target
 from ..runtime_services.treasury_governance_truth import treasury_governance_view
+from ..flashloan_providers import filter_executable_flashloan_providers, normalize_flashloan_provider
 from .models import OpportunityEnvelope, SafeSizePoint
 
 
@@ -14,8 +15,6 @@ def _clip(x: float, lo: float, hi: float) -> float:
 _PROVIDER_LIMITS = {
     "aave": 5.0,
     "balancer": 4.0,
-    "maker": 3.5,
-    "uniswap_flash": 2.5,
     "default": 3.0,
 }
 
@@ -123,16 +122,39 @@ def choose_flashloan_size(
     )
     capital_truth_requires_match = bool(family_targets)
     family_target_unresolved = bool(capital_truth_requires_match and not family_target_known)
-    providers = [
+    requested_providers = [
         str(x) for x in list(flashloan_resilience.get("provider_priority") or []) if str(x)
     ] or ["aave"]
+    providers = filter_executable_flashloan_providers(requested_providers)
     provider_scores = {
         str(x.get("provider") or ""): float(x.get("score") or 0.0)
         for x in list(flashloan_resilience.get("provider_scores") or [])
         if isinstance(x, dict)
     }
-    selected_provider = str(flashloan_resilience.get("selected_provider") or providers[0])
-    fallback_provider = str(flashloan_resilience.get("fallback_provider") or "")
+    requested_selected_provider = normalize_flashloan_provider(
+        flashloan_resilience.get("selected_provider")
+    )
+    requested_fallback_provider = normalize_flashloan_provider(
+        flashloan_resilience.get("fallback_provider")
+    )
+    selected_provider = (
+        requested_selected_provider
+        if requested_selected_provider in providers
+        else (
+            requested_fallback_provider
+            if requested_fallback_provider in providers
+            else (providers[0] if providers else "")
+        )
+    )
+    fallback_provider = (
+        requested_fallback_provider
+        if requested_fallback_provider in providers
+        and requested_fallback_provider != selected_provider
+        else ""
+    )
+    preferred_provider_filtered = bool(
+        requested_selected_provider and requested_selected_provider not in providers
+    )
     wealth_goal_block_reason = ""
     if wealth_status == "unavailable":
         wealth_goal_block_reason = str(wealth_root.get("_wealth_goal_reason_code") or wealth_root.get("reason_code") or "wealth_goal_unavailable")
@@ -181,6 +203,41 @@ def choose_flashloan_size(
         risk_cap = 0.85
     if hard_stop or kill_active:
         risk_cap = min(risk_cap, 0.75)
+
+    if not providers:
+        return {
+            "allowed": False,
+            "reason_code": "flashloan_provider_unavailable",
+            "requested_size_mult": requested,
+            "size_mult": 0.0,
+            "borrow_mult": 0.0,
+            "effective_notional_mult": 0.0,
+            "net_edge": 0.0,
+            "fragility": 1.0,
+            "provider_limit": 0.0,
+            "provider_priority": [],
+            "provider_candidates": [],
+            "provider_score": 0.0,
+            "selected_provider": "",
+            "fallback_provider": "",
+            "provider_choice_reason": "no_executable_provider",
+            "reason_codes": ["flashloan_provider_unavailable"],
+            "candidates": [],
+            "hard_cap": 0.0,
+            "goal_aggressiveness_cap": float(aggressiveness_cap),
+            "goal_commitment_pct": float(goal_commitment),
+            "treasury_borrow_cap": float(treasury_cap),
+            "wealth_borrow_cap": float(wealth_cap),
+            "risk_borrow_cap": float(risk_cap),
+            "pool_depth_cap": 0.0,
+            "route_viability_cap": 0.0,
+            "distortion_cap": 0.0,
+            "fragility_cap": 0.0,
+            "family_budget_cap": float(family_cap),
+            "family_target_pct": float(family_target),
+            "family_target_known": bool(family_target_known),
+            "resolved_family_target_key": resolved_family_target_key,
+        }
 
     density_reference = max(
         0.01, float(safe_curve[0].expected_profit_usd) / max(0.10, float(safe_curve[0].size_mult))
@@ -376,9 +433,13 @@ def choose_flashloan_size(
     best = dict(winner.get("best") or {})
     selected_provider_final = str(winner.get("provider") or selected_provider)
     provider_choice_reason = (
-        "preferred_provider_selected"
-        if selected_provider_final == selected_provider
-        else "fallback_provider_selected_for_higher_realized_ev"
+        "executable_provider_fallback_selected"
+        if preferred_provider_filtered and selected_provider_final == selected_provider
+        else (
+            "preferred_provider_selected"
+            if selected_provider_final == selected_provider
+            else "fallback_provider_selected_for_higher_realized_ev"
+        )
     )
     enforce_execution_floor = requested > 1.0 or float(best.get("size_mult") or 1.0) > 1.0
     min_edge_floor = (

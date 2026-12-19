@@ -25,6 +25,7 @@ from .family_hardening_service import family_hardening_unavailable_summary
 from .capital_truth_health_contract import runtime_capital_truth_health
 from .route_runtime_truth import execution_route_runtime_reason_codes, execution_route_truth
 from .treasury_governance_truth import treasury_governance_view
+from ..flashloan_providers import is_executable_flashloan_provider
 from ..fund_os.family_identity import family_identity, is_core_launch_family
 
 _SAFE_RUNTIME_EXCEPTIONS = (
@@ -1128,6 +1129,17 @@ class ExecutionService:
                 }
             )
             return ExecutionGateResult(False, "flashloan_provider_unavailable", metadata)
+        if not is_executable_flashloan_provider(selected_provider):
+            reason = "flashloan_provider_unsupported"
+            metadata.update(
+                {
+                    "blocked": True,
+                    "reason_code": reason,
+                    "reason_codes": [reason],
+                    "suggested_next_action": "select_an_executable_flashloan_provider",
+                }
+            )
+            return ExecutionGateResult(False, reason, metadata)
 
         strict_cap_fields = (
             "hard_cap",

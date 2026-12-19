@@ -2088,3 +2088,38 @@ def test_auto_trade_flashloan_gate_accepts_composite_notional_within_strict_caps
     assert gate.reason == "ok"
     assert gate.metadata["effective_notional_mult"] == pytest.approx(0.72)
     assert gate.metadata["effective_hard_cap"] == pytest.approx(1.0)
+
+
+
+def test_auto_trade_flashloan_gate_rejects_unregistered_provider_even_when_sizing_claims_allowed():
+    sizing = {
+        "allowed": True,
+        "selected_provider": "uniswap_flash",
+        "provider_priority": ["uniswap_flash"],
+        "size_mult": 0.8,
+        "borrow_mult": 0.9,
+        "hard_cap": 1.0,
+        "provider_limit": 2.5,
+        "treasury_borrow_cap": 1.0,
+        "wealth_borrow_cap": 1.0,
+        "risk_borrow_cap": 1.0,
+        "family_budget_cap": 1.0,
+        "pool_depth_cap": 1.0,
+        "route_viability_cap": 1.0,
+        "distortion_cap": 1.0,
+        "fragility_cap": 1.0,
+    }
+    decision = SimpleNamespace(
+        metadata={
+            "route_family": "flash_arb",
+            "flashloan_resilience": {"sizing": sizing},
+        }
+    )
+    opportunity = SimpleNamespace(id="opp-unsupported-provider", meta={})
+
+    gate = ExecutionService().auto_trade_flashloan_gate(
+        SimpleNamespace(), opportunity, decision
+    )
+
+    assert gate.allowed is False
+    assert gate.reason == "flashloan_provider_unsupported"
