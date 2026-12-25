@@ -112,6 +112,51 @@ def _unique_strings(values: List[Any]) -> List[str]:
     return out
 
 
+_FLASHLOAN_STRICT_CAP_FIELDS = (
+    "hard_cap",
+    "provider_limit",
+    "treasury_borrow_cap",
+    "wealth_borrow_cap",
+    "risk_borrow_cap",
+    "family_budget_cap",
+    "pool_depth_cap",
+    "route_viability_cap",
+    "distortion_cap",
+    "fragility_cap",
+)
+
+
+def _flashloan_sizing_values(sizing: Dict[str, Any]) -> Tuple[float, float, Tuple[float, ...]] | None:
+    try:
+        size_mult = float(sizing.get("size_mult"))
+        borrow_mult = float(sizing.get("borrow_mult"))
+        strict_caps = tuple(float(sizing[field]) for field in _FLASHLOAN_STRICT_CAP_FIELDS)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+    return size_mult, borrow_mult, strict_caps
+
+
+def _finite_positive_multiplier(value: float) -> bool:
+    return math.isfinite(value) and value > 0.0
+
+
+def _valid_flashloan_sizing_values(
+    size_mult: float, borrow_mult: float, strict_caps: Tuple[float, ...]
+) -> bool:
+    multipliers_valid = _finite_positive_multiplier(size_mult) and _finite_positive_multiplier(
+        borrow_mult
+    )
+    caps_valid = all(math.isfinite(cap) and cap >= 0.0 for cap in strict_caps)
+    return multipliers_valid and caps_valid
+
+
+def _flashloan_notional_exceeds_cap(
+    size_mult: float, borrow_mult: float, effective_notional_mult: float, hard_cap: float
+) -> bool:
+    tested_amounts = (size_mult, borrow_mult, effective_notional_mult)
+    return any(amount > hard_cap + 1e-6 for amount in tested_amounts)
+
+
 def _profit_after_costs_gate_info(opp: Any) -> Tuple[int, bool, str, Dict[str, Any]]:
     truth = inspect_profit_after_costs_truth(getattr(opp, "meta", None))
     return (
@@ -1141,23 +1186,8 @@ class ExecutionService:
             )
             return ExecutionGateResult(False, reason, metadata)
 
-        strict_cap_fields = (
-            "hard_cap",
-            "provider_limit",
-            "treasury_borrow_cap",
-            "wealth_borrow_cap",
-            "risk_borrow_cap",
-            "family_budget_cap",
-            "pool_depth_cap",
-            "route_viability_cap",
-            "distortion_cap",
-            "fragility_cap",
-        )
-        try:
-            size_mult = float(sizing.get("size_mult"))
-            borrow_mult = float(sizing.get("borrow_mult"))
-            strict_caps = [float(sizing[field]) for field in strict_cap_fields]
-        except (KeyError, TypeError, ValueError, OverflowError):
+        sizing_values = _flashloan_sizing_values(sizing)
+        if sizing_values is None:
             reason = "flashloan_sizing_caps_incomplete"
             metadata.update(
                 {
@@ -1169,13 +1199,8 @@ class ExecutionService:
             )
             return ExecutionGateResult(False, reason, metadata)
 
-        if (
-            not math.isfinite(size_mult)
-            or not math.isfinite(borrow_mult)
-            or size_mult <= 0.0
-            or borrow_mult <= 0.0
-            or any(not math.isfinite(cap) or cap < 0.0 for cap in strict_caps)
-        ):
+        size_mult, borrow_mult, strict_caps = sizing_values
+        if not _valid_flashloan_sizing_values(size_mult, borrow_mult, strict_caps):
             reason = "flashloan_sizing_contract_invalid"
             metadata.update(
                 {
@@ -1198,10 +1223,8 @@ class ExecutionService:
                 "effective_hard_cap": effective_hard_cap,
             }
         )
-        if (
-            size_mult > effective_hard_cap + 1e-6
-            or borrow_mult > effective_hard_cap + 1e-6
-            or effective_notional_mult > effective_hard_cap + 1e-6
+        if _flashloan_notional_exceeds_cap(
+            size_mult, borrow_mult, effective_notional_mult, effective_hard_cap
         ):
             reason = "flashloan_effective_notional_exceeds_hard_cap"
             metadata.update(

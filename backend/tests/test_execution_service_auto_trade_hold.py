@@ -2134,3 +2134,64 @@ def test_auto_trade_flashloan_gate_rejects_unregistered_provider_even_when_sizin
 
     assert gate.allowed is False
     assert gate.reason == "flashloan_provider_unsupported"
+
+def _valid_flashloan_gate_sizing():
+    return {
+        "allowed": True,
+        "selected_provider": "aave",
+        "provider_priority": ["aave"],
+        "size_mult": 0.8,
+        "borrow_mult": 0.9,
+        "hard_cap": 1.0,
+        "provider_limit": 1.0,
+        "treasury_borrow_cap": 1.0,
+        "wealth_borrow_cap": 1.0,
+        "risk_borrow_cap": 1.0,
+        "family_budget_cap": 1.0,
+        "pool_depth_cap": 1.0,
+        "route_viability_cap": 1.0,
+        "distortion_cap": 1.0,
+        "fragility_cap": 1.0,
+    }
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("size_mult", float("nan")),
+        ("borrow_mult", float("inf")),
+        ("hard_cap", float("nan")),
+        ("fragility_cap", -0.01),
+    ],
+)
+def test_auto_trade_flashloan_gate_rejects_non_finite_or_negative_sizing_contract(field, value):
+    sizing = _valid_flashloan_gate_sizing()
+    sizing[field] = value
+    decision = SimpleNamespace(
+        metadata={"route_family": "flash_arb", "flashloan_resilience": {"sizing": sizing}}
+    )
+    opportunity = SimpleNamespace(id="opp-invalid-sizing-contract", meta={})
+
+    gate = ExecutionService().auto_trade_flashloan_gate(
+        SimpleNamespace(), opportunity, decision
+    )
+
+    assert gate.allowed is False
+    assert gate.reason == "flashloan_sizing_contract_invalid"
+
+
+def test_auto_trade_flashloan_gate_rejects_incomplete_strict_cap_contract():
+    sizing = _valid_flashloan_gate_sizing()
+    sizing.pop("fragility_cap")
+    decision = SimpleNamespace(
+        metadata={"route_family": "flash_arb", "flashloan_resilience": {"sizing": sizing}}
+    )
+    opportunity = SimpleNamespace(id="opp-incomplete-sizing-contract", meta={})
+
+    gate = ExecutionService().auto_trade_flashloan_gate(
+        SimpleNamespace(), opportunity, decision
+    )
+
+    assert gate.allowed is False
+    assert gate.reason == "flashloan_sizing_caps_incomplete"
+
