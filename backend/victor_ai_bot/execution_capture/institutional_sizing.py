@@ -88,6 +88,8 @@ class WealthGoalSizingContext:
     drawdown_pct: float = 0.0
     timeframe_days: int = 30
     goal_status: str = "active"
+    availability_status: str = "available"
+    availability_reason_code: str = ""
     pacing: str = "steady"
     goal_horizon_compatibility: float = 1.0
 
@@ -245,8 +247,14 @@ def _validate_economics(economics: EconomicsSizingContext) -> list[str]:
 
 def _validate_wealth_goal(goal: WealthGoalSizingContext) -> list[str]:
     errors: list[str] = []
+    if goal.availability_status == "unavailable":
+        errors.append("wealth_goal_unavailable")
+    elif goal.availability_status not in {"available", "unconfigured"}:
+        errors.append("wealth_goal_availability_status_invalid")
     if goal.aggressiveness_cap <= 0 or not math.isfinite(goal.aggressiveness_cap):
         errors.append("aggressiveness_cap_invalid")
+    if not math.isfinite(goal.capital_commitment_pct) or goal.capital_commitment_pct < 0 or goal.capital_commitment_pct > 100:
+        errors.append("capital_commitment_pct_invalid")
     if goal.max_drawdown_pct < 0 or goal.drawdown_pct < 0:
         errors.append("drawdown_invalid")
     return errors
@@ -328,15 +336,18 @@ def _build_capital_context(
 
 
 def _build_wealth_goal_context(goal: Mapping[str, Any]) -> WealthGoalSizingContext:
+    commitment_value = _finite_float(_present(goal, "capitalCommitmentPct", "capital_commitment_pct"), 25.0)
     return WealthGoalSizingContext(
         target_return_pct=float(_finite_float(goal.get("targetReturnPct") or goal.get("target_return_percentage"), 0.0) or 0.0),
         current_return_pct=float(_finite_float(goal.get("currentReturnPct") or goal.get("current_return_pct"), 0.0) or 0.0),
-        capital_commitment_pct=float(_finite_float(goal.get("capitalCommitmentPct") or goal.get("capital_commitment_pct"), 25.0) or 25.0),
+        capital_commitment_pct=float(25.0 if commitment_value is None else commitment_value),
         aggressiveness_cap=float(_finite_float(goal.get("aggressivenessCap") or goal.get("aggressiveness_cap"), 1.0) or 1.0),
         max_drawdown_pct=float(_finite_float(goal.get("maxDrawdownPct") or goal.get("max_drawdown_pct"), 10.0) or 10.0),
         drawdown_pct=float(_finite_float(goal.get("drawdownPct") or goal.get("drawdown_pct"), 0.0) or 0.0),
         timeframe_days=max(1, int(goal.get("timeframeDays") or goal.get("timeframe_days") or 30)),
         goal_status=str(goal.get("goalStatus") or goal.get("goal_status") or "active"),
+        availability_status=str(goal.get("_wealth_goal_status") or "available"),
+        availability_reason_code=str(goal.get("_wealth_goal_reason_code") or ""),
         pacing=str(goal.get("pacing") or "steady"),
         goal_horizon_compatibility=float(_finite_float(goal.get("goalHorizonCompatibility") or goal.get("goal_horizon_compatibility"), 1.0) or 1.0),
     )
@@ -395,6 +406,9 @@ def build_institutional_sizing_contract(
     prime = _dict(internal_prime_state)
     goal_root = _dict(wealth_goal_state)
     goal = _dict(goal_root.get("state") or goal_root)
+    for marker in ("_wealth_goal_status", "_wealth_goal_reason_code"):
+        if marker in goal_root:
+            goal[marker] = goal_root[marker]
     capture = _dict(execution_capture)
     latency = _dict(latency_state)
     econ = _dict(economics)

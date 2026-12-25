@@ -89,7 +89,10 @@ def calculate_institutional_size(
     caps: list[tuple[str, float]] = [("requested_notional", requested)]
 
     goal = contract.wealth_goal
-    commitment_factor = max(0.70, float(goal.capital_commitment_pct) / 30.0)
+    commitment_factor = (
+        0.0 if float(goal.capital_commitment_pct) <= 0.0
+        else max(0.70, float(goal.capital_commitment_pct) / 30.0)
+    )
     wealth_cap = (
         requested * max(0.0, float(goal.aggressiveness_cap)) * commitment_factor
     )

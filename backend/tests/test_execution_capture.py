@@ -122,3 +122,20 @@ def test_edge_learning_runtime_error_is_not_swallowed(tmp_path):
 
     with pytest.raises(RuntimeError, match='edge learning failure'):
         engine.evaluate(make_opp(mev=0.2, profit_usd=25.0, gas_usd=1.0), chain_id=1, regime='balanced')
+
+def test_flashloan_zero_size_multiplier_is_preserved_as_a_drop(tmp_path, monkeypatch):
+    store = ExecutionTelemetryStore(data_dir=str(tmp_path), chain="eth")
+    engine = ExecutionDecisionEngine(
+        telemetry=store, template_cache=RouteTemplateCache(data_dir=str(tmp_path), chain="eth")
+    )
+    monkeypatch.setattr(
+        decision_engine_module, "choose_flashloan_size",
+        lambda **kwargs: {"allowed": False, "size_mult": 0.0, "borrow_mult": 0.0,
+                          "reason_codes": ["wealth_goal_commitment_zero"]},
+    )
+    opportunity = make_opp(mev=0.2, profit_usd=25.0, gas_usd=1.0)
+    opportunity.meta["wealth_goal"] = {"state": {"capitalCommitmentPct": 0.0, "aggressivenessCap": 1.0}}
+    decision = engine.evaluate(opportunity, chain_id=1, regime="balanced")
+    assert decision.action == "drop"
+    assert decision.size_mult == 0.0
+    assert "wealth_goal_commitment_zero" in decision.metadata["adversarial_state"]["route_invalid_causes"]
