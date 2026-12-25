@@ -325,6 +325,17 @@ class CommandCenterService:
     async def explain(self, runtime: Any) -> Dict[str, Any]:
         return await self.operator_summary.explain(runtime)
 
+    @staticmethod
+    def _sync_treasury_aggression_mode(runtime: Any, controls: Any) -> None:
+        """Apply the guarded operator mode to Treasury's existing bounded policy."""
+        treasury = getattr(runtime, "_treasury", None)
+        treasury_cfg = getattr(treasury, "cfg", None)
+        treasury_meta = getattr(treasury_cfg, "meta", None)
+        if isinstance(treasury_meta, dict):
+            treasury_meta["aggression_mode_override"] = str(
+                getattr(controls, "aggression_mode", "balanced") or "balanced"
+            )
+
     def apply_controls(
         self, runtime: Any, payload: Mapping[str, Any] | None
     ) -> CommandCenterResult:
@@ -365,6 +376,9 @@ class CommandCenterService:
             )
             return CommandCenterResult(ok=False, payload=result, error=error)
         controls = getattr(cc, "controls", None)
+        if "aggression_mode" in built.patch:
+            # Treasury's borrow-cap policy and OMAR intent use one operator mode.
+            self._sync_treasury_aggression_mode(runtime, controls)
         if "paused" in built.patch:
             # Assist resumes scanning but must never enable autonomous trading.
             # Auto is the only mode that may set the runtime auto_trading flag,

@@ -40,7 +40,7 @@ function MarketplaceHeader({ snapshot, freshness, itemCount, refresh }: { snapsh
       <AuthorityMetric label="Promotion authority" value={display(snapshot?.contract?.canonicalPromotionAuthority)} />
       <AuthorityMetric label="Execution authority" value={display(snapshot?.contract?.executionAuthority)} />
     </View>
-    <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.body }}>Read-only operator surface. Strategy identity is strategyId; it is not decisionId. Review, promotion, retirement and capital commitment remain backend-owned.</Text>
+    <Text style={{ color: theme.colors.textFaint, marginTop: theme.spacing.md, ...theme.typography.body }}>Read-only operator surface. Strategy identity is strategyId; it is not decisionId. Review, promotion, retirement and capital commitment remain backend-owned. The current backend exposes no direct marketplace-to-Auto candidate ingestion. A future strategy must pass canonical promotion, engine registration and separate backend admission; a marketplace submission never executes directly.</Text>
     <Pressable onPress={refresh} style={{ marginTop: theme.spacing.md, paddingVertical: 11, borderRadius: theme.radii.md, backgroundColor: theme.colors.surface2, alignItems: "center" }}>
       <Text style={{ color: theme.colors.text, fontWeight: "900" }}>Refresh canonical snapshot</Text>
     </Pressable>

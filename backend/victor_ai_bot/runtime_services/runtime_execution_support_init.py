@@ -26,6 +26,37 @@ _SAFE_RUNTIME_EXCEPTIONS = (
 )
 
 
+_VALID_AGGRESSION_MODES = {"conservative", "balanced", "aggressive"}
+
+
+def _sync_initial_treasury_aggression_mode(runtime: Any) -> None:
+    """Reconcile persisted Command Center posture with Treasury's runtime override."""
+    cc = getattr(runtime, "_cc", None)
+    controls = getattr(cc, "controls", None)
+    treasury = getattr(runtime, "_treasury", None)
+    treasury_cfg = getattr(treasury, "cfg", None)
+    meta = getattr(treasury_cfg, "meta", None)
+    if controls is None or not isinstance(meta, dict):
+        return
+
+    load_status = getattr(cc, "_controls_load_status", {})
+    reason_code = str(load_status.get("reasonCode") or "") if isinstance(load_status, dict) else ""
+    control_mode = str(getattr(controls, "aggression_mode", "balanced") or "balanced").lower()
+    configured_mode = str(meta.get("aggression_mode_override") or "").strip().lower()
+
+    if reason_code == "controls_loaded" and control_mode in _VALID_AGGRESSION_MODES:
+        meta["aggression_mode_override"] = control_mode
+        return
+    if reason_code != "controls_missing_defaults_loaded":
+        return
+
+    selected = configured_mode if configured_mode in _VALID_AGGRESSION_MODES else control_mode
+    if selected not in _VALID_AGGRESSION_MODES:
+        selected = "balanced"
+    controls.aggression_mode = selected
+    meta["aggression_mode_override"] = selected
+
+
 def initialize_execution_support_stack(runtime: Any, cfg: Any, data_dir: str) -> None:
     """Initialize execution-support overlays on an existing RuntimeBundle.
 
@@ -116,6 +147,7 @@ def initialize_execution_support_stack(runtime: Any, cfg: Any, data_dir: str) ->
         )
     except _SAFE_RUNTIME_EXCEPTIONS:
         runtime._treasury = None
+    _sync_initial_treasury_aggression_mode(runtime)
 
     try:
         runtime._gov = GovernanceRuntime(

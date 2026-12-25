@@ -10,9 +10,9 @@ import { SegmentedTabs } from '../../components/v2/SegmentedTabs';
 import { getTheme, type ThemeName } from '../../utils/theme';
 import { useTheme } from '../../utils/useTheme';
 import { pageContentContainerStyle, pageShellStyle } from '../../utils/layout';
-import { health, deployInfo, rpcPreferences, launchState, listPresets } from '../../api/client';
+import { health, deployInfo, rpcPreferences, launchState, listPresets, gasPresets } from '../../api/client';
 import { getMultichainSummary, getMultichainState, type MultichainSummaryResponse, type MultichainStateResponse } from '../../api/multichain';
-import { guardedApplyPreset, guardedSaveRpcPreferences, guardedSelectChain, guardedSetLaunchMode } from '../../api/guardedMutations';
+import { guardedApplyPreset, guardedSaveRpcPreferences, guardedSelectChain, guardedSetLaunchMode, guardedSetSettings } from '../../api/guardedMutations';
 import { sanitizeDiagnosticText } from '../../api/diagnosticSanitizer';
 import { guardMutation, type MutationGuardContext } from '../../api/mutationGuard';
 import { deleteSecureString, setSecureString } from '../../utils/secureStore';
@@ -30,10 +30,6 @@ type Role = typeof ROLES[number];
 
 function sanitizeUrl(value: string): string {
   return value.trim().replace(/\/$/, '');
-}
-
-function boolLabel(value: boolean, enabled: string, disabled: string): string {
-  return value ? enabled : disabled;
 }
 
 function parseList(text: string): string[] {
@@ -129,8 +125,8 @@ export function SetupScreen() {
   const [presetList, setPresetList] = useState<string[]>([]);
   const [chain, setChainLocal] = useState(state.activeChain ?? state.chain ?? 'ethereum');
   const [preset, setPresetLocal] = useState(state.preset || 'default');
-  const [autoTrading, setAutoTrading] = useState(state.autoTrading);
   const [gasMode, setGasMode] = useState<typeof GAS[number]>(state.gasMode);
+  const [backendGasMode, setBackendGasMode] = useState<string | null>(null);
   const [sendMode, setSendMode] = useState<typeof SEND[number]>(state.sendMode);
   const [autoReinvestEnabled, setAutoReinvestEnabled] = useState(state.autoReinvestEnabled);
   const [reinvestRate, setReinvestRate] = useState(String(state.reinvestRate));
@@ -340,7 +336,18 @@ export function SetupScreen() {
       const info = await deployInfo(safeBaseUrl, isOperator ? adminKey.trim() : undefined);
       const mode = Boolean((info as Record<string, unknown>)?.public_mode) ? 'public_mode' : 'private_mode';
       setBackendReachable(true);
-      setStatus(`Connected · health=${String((h as any)?.ok ?? true)} · ${mode}`);
+      let observedGasMode: string | null = null;
+      try {
+        const gas = await gasPresets(safeBaseUrl, isOperator ? adminKey.trim() : undefined);
+        const value = String((gas as Record<string, unknown>)?.current_mode ?? '').trim().toLowerCase();
+        if ((GAS as readonly string[]).includes(value)) {
+          observedGasMode = value;
+          setBackendGasMode(value);
+        }
+      } catch {
+        setBackendGasMode(null);
+      }
+      setStatus('Connected · health=' + String((h as any)?.ok ?? true) + ' · ' + mode + ' · backend gas=' + (observedGasMode ?? 'unavailable'));
     } catch (e: unknown) {
       setBackendReachable(false);
       setStatus(e instanceof Error ? `Failed · ${e.message}` : `Failed · ${String(e)}`);
@@ -399,7 +406,6 @@ export function SetupScreen() {
       chain,
       activeChain: chain,
       preset,
-      autoTrading,
       gasMode,
       sendMode,
       autoReinvestEnabled,
@@ -456,6 +462,16 @@ export function SetupScreen() {
     try {
       await guardedSelectChain(url, chain, key, context);
       await guardedSaveRpcPreferences(url, { read: readUrls, send: sendUrls, private: privateUrls }, key, context);
+      const gasUpdate = await guardedSetSettings(url, { gas_mode: gasMode }, key, context);
+      if (gasUpdate.ok !== true) {
+        throw new Error(String(gasUpdate.reason_code ?? gasUpdate.error ?? 'gas_mode_update_rejected'));
+      }
+      const gasReadback = await gasPresets(url, key);
+      const observedGasMode = String((gasReadback as Record<string, unknown>)?.current_mode ?? '').trim().toLowerCase();
+      if (observedGasMode !== gasMode) {
+        throw new Error('gas_mode_sync_mismatch');
+      }
+      setBackendGasMode(observedGasMode);
       await guardedSetLaunchMode(url, launchModeLocal, key, context);
       if (preset) await guardedApplyPreset(url, chain, preset, key, context);
       setStatus('Saved and synchronized. Live authority remains disabled.');
@@ -609,20 +625,20 @@ export function SetupScreen() {
       <View style={{ height: theme.spacing.lg }} />
       <SurfaceCard glow="none">
         <Text style={{ color: theme.colors.text, ...theme.typography.h1 }}>Execution Profile</Text>
-        <Text style={{ color: theme.colors.textMuted, marginTop: 6, ...theme.typography.body }}>Set the mobile-side operator profile that mirrors backend trading posture, gas behavior, routing preference, and simulation policy.</Text>
+        <Text style={{ color: theme.colors.textMuted, marginTop: 6, ...theme.typography.body }}>Gas preset changes are sent through the guarded backend settings route and read back before synchronization is reported. Auto execution authority is controlled separately by the Command Center and backend admission policy.</Text>
 
-        <View style={{ marginTop: theme.spacing.md }}>
-          <FieldLabel title="Trading posture" />
-          <ToggleLine title="Auto trading" subtitle={boolLabel(autoTrading, 'Mobile profile favors active autonomy.', 'Mobile profile favors supervised / disabled autonomy.')} value={autoTrading} onValueChange={setAutoTrading} />
+        <View style={{ marginTop: theme.spacing.md, padding: 12, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>
+          <FieldLabel title="Autonomous execution authority" />
+          <Text style={{ color: theme.colors.textMuted, ...theme.typography.body }}>Controlled in Home / Command Center from backend-reported state. This setup profile cannot enable Auto trading; backend live-authority and admission gates remain mandatory.</Text>
         </View>
 
         <View style={{ marginTop: theme.spacing.md }}>
-          <FieldLabel title="Gas mode" />
+          <FieldLabel title="Backend gas preset" subtitle={"Current backend value: " + (backendGasMode ?? "not checked") + " · Save Setup writes and verifies this setting."} />
           <SegmentedTabs options={GAS} value={gasMode} onChange={setGasMode} />
         </View>
 
         <View style={{ marginTop: theme.spacing.md }}>
-          <FieldLabel title="Send mode" subtitle="Public, private, or protected RPC preference for human/operator posture." />
+          <FieldLabel title="Send mode" subtitle="Local ticket preference only; backend send overrides remain governed in Command Center." />
           <SegmentedTabs options={SEND} value={sendMode} onChange={setSendMode} />
         </View>
 
