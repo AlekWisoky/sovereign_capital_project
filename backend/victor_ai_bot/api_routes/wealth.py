@@ -197,7 +197,7 @@ def _build_fallback_goal_read_payload(rt: Any, goal: Any) -> Dict[str, Any]:
             "timeframeDays": timeframe_days,
             "riskTolerance": str(goal_payload.get("risk_tolerance") or "moderate"),
             "maxDrawdownPct": float(goal_payload.get("max_drawdown_pct") or 10.0),
-            "capitalCommitmentPct": float(goal_payload.get("capital_commitment_pct") or 25.0),
+            "capitalCommitmentPct": float(goal_payload.get("capital_commitment_pct", 25.0)),
             "suggestedNextTargetPct": float(rec.get("target_return_pct") or target_return_pct),
             "nextGoalAllowed": True,
             "goalUrgency": "steady" if goal_status == "active" else "unlock_next_goal",

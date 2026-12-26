@@ -475,7 +475,8 @@ class ExecutionDecisionEngine:
                 adversarial["route_invalid_causes"] = list(
                     adversarial.get("route_invalid_causes") or []
                 ) + list(flashloan_size.get("reason_codes") or [])
-            size_mult = float(flashloan_size.get("size_mult") or size_mult)
+            resolved_size_mult = flashloan_size.get("size_mult")
+            size_mult = float(size_mult if resolved_size_mult is None else resolved_size_mult)
 
         execution_route_plan = build_execution_route_plan(
             opp=opp,
