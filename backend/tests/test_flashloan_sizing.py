@@ -402,6 +402,79 @@ def test_flashloan_sizing_no_candidate_never_returns_positive_fallback_size():
     assert result["candidates"] == []
 
 
+@pytest.mark.parametrize("requested_size", [0.0, -0.1, float("nan"), float("inf")])
+def test_flashloan_sizing_rejects_invalid_requested_size_without_defaulting_to_one(requested_size):
+    result = choose_flashloan_size(
+        envelope=_env(), requested_size_mult=requested_size, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["borrow_mult"] == 0.0
+    assert "requested_size_invalid" in result["reason_codes"]
+
+
+def test_flashloan_sizing_empty_safe_curve_has_no_synthetic_positive_candidate():
+    env = replace(_env(), safe_size_curve=[])
+    result = choose_flashloan_size(
+        envelope=env, requested_size_mult=1.0, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["borrow_mult"] == 0.0
+    assert result["pool_depth_cap"] == 0.0
+    assert result["candidates"] == []
+    assert "no_candidate_within_hard_caps" in result["reason_codes"]
+
+
+def test_flashloan_pool_depth_cap_uses_actual_sub_tenth_curve_multiplier():
+    env = replace(
+        _env(),
+        safe_size_curve=[
+            SafeSizePoint(0.05, 5.0, 0.1, 0.05, 0.02),
+            SafeSizePoint(0.08, 1.0, 0.1, 0.05, 0.02),
+        ],
+    )
+    result = choose_flashloan_size(
+        envelope=env, requested_size_mult=1.4, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["pool_depth_cap"] == pytest.approx(0.08)
+    assert result["size_mult"] <= result["pool_depth_cap"]
+
+
+def test_flashloan_sizing_missing_wealth_goal_state_fails_closed():
+    result = choose_flashloan_size(
+        envelope=_env(), requested_size_mult=1.0, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["borrow_mult"] == 0.0
+    assert result["reason_code"] == "wealth_goal_unavailable"
+
+
 
 def test_flashloan_sizing_never_raises_provider_cap_to_minimum_candidate(monkeypatch):
     monkeypatch.setitem(flashloan_sizing_module._PROVIDER_LIMITS, "aave", 0.4)

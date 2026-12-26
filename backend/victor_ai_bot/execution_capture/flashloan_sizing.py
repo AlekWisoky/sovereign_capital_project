@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Any, Dict, List
 
 from ..capital_family_policy import family_alias_candidates, resolve_family_target as resolve_canonical_family_target
@@ -61,8 +62,6 @@ def _resolve_family_target(
 
 def _safe_curve_candidates(curve: List[SafeSizePoint]) -> List[SafeSizePoint]:
     items = list(curve or [])[:10]
-    if not items:
-        items = [SafeSizePoint(1.0, 0.0, 0.0, 0.0, 0.0)]
     return items
 
 
@@ -78,7 +77,12 @@ def choose_flashloan_size(
     drawdown_state: Dict[str, Any] | None = None,
     kill_switch_state: Dict[str, Any] | None = None,
 ) -> Dict[str, Any]:
-    requested = max(0.10, float(requested_size_mult or 1.0))
+    try:
+        requested_input = float(requested_size_mult)
+    except (TypeError, ValueError, OverflowError):
+        requested_input = 0.0
+    requested_valid = math.isfinite(requested_input) and requested_input > 0.0
+    requested = requested_input if requested_valid else 0.0
     safe_curve = _safe_curve_candidates(list(envelope.safe_size_curve or []))
     route_score = float(route_plan.get("score") or 0.0)
     reserve_distortion = float(flashloan_resilience.get("reserve_distortion") or 0.0)
@@ -98,7 +102,7 @@ def choose_flashloan_size(
     )
     kill_active = bool((kill_switch_state or {}).get("suppressions"))
     wealth_root = dict(wealth_goal_state or {})
-    wealth_status = str(wealth_root.get("_wealth_goal_status") or "available")
+    wealth_status = str(wealth_root.get("_wealth_goal_status") or "unavailable")
     if wealth_root.get("ok") is False and not wealth_root.get("_wealth_goal_status"):
         reason = str(wealth_root.get("reason_code") or wealth_root.get("error") or "")
         wealth_status = "unconfigured" if reason == "treasury_goal_unavailable" else "unavailable"
@@ -239,21 +243,23 @@ def choose_flashloan_size(
             "resolved_family_target_key": resolved_family_target_key,
         }
 
-    density_reference = max(
-        0.01, float(safe_curve[0].expected_profit_usd) / max(0.10, float(safe_curve[0].size_mult))
-    )
-    pool_depth_cap = 5.0
-    prior_density = density_reference
-    for point in safe_curve[1:]:
-        mult = max(0.10, float(point.size_mult))
-        density = float(point.expected_profit_usd) / mult
-        if (
-            density < prior_density * 0.72
-            or float(point.slippage_cost_usd) > float(point.expected_profit_usd) * 0.42
-        ):
-            pool_depth_cap = min(pool_depth_cap, max(0.0, mult))
-            break
-        prior_density = density
+    pool_depth_cap = 0.0
+    if safe_curve:
+        density_reference = max(
+            0.01, float(safe_curve[0].expected_profit_usd) / max(0.10, float(safe_curve[0].size_mult))
+        )
+        pool_depth_cap = 5.0
+        prior_density = density_reference
+        for point in safe_curve[1:]:
+            mult = max(0.0, float(point.size_mult))
+            density = float(point.expected_profit_usd) / max(0.10, mult)
+            if (
+                density < prior_density * 0.72
+                or float(point.slippage_cost_usd) > float(point.expected_profit_usd) * 0.42
+            ):
+                pool_depth_cap = min(pool_depth_cap, mult)
+                break
+            prior_density = density
 
     provider_candidates: List[Dict[str, Any]] = []
     for provider in providers:
@@ -472,7 +478,8 @@ def choose_flashloan_size(
         for value in (selected_size, selected_borrow, effective_notional_mult)
         for cap in strict_caps
     )
-    candidate_selected = bool(best.get("candidate_selected", False))
+    candidate_exists = bool(best.get("candidate_selected", False))
+    candidate_selected = candidate_exists and requested_valid
     severe_structure_collapse = (
         requested > 0.0 and (selected_size / requested) < 0.50
     )
@@ -489,8 +496,10 @@ def choose_flashloan_size(
         and not (severe_distortion and severe_structure_collapse)
     )
     reason_codes: List[str] = []
-    if not candidate_selected:
+    if not candidate_exists:
         reason_codes.append("no_candidate_within_hard_caps")
+    if not requested_valid:
+        reason_codes.append("requested_size_invalid")
     if strict_cap_breach:
         reason_codes.append("strict_hard_cap_breach")
     if selected_size < requested:
