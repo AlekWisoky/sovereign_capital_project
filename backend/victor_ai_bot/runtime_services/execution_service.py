@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import asyncio
+import math
 import time
 from typing import Any, Awaitable, Callable, Dict, List, Tuple
 
@@ -24,6 +25,7 @@ from .family_hardening_service import family_hardening_unavailable_summary
 from .capital_truth_health_contract import runtime_capital_truth_health
 from .route_runtime_truth import execution_route_runtime_reason_codes, execution_route_truth
 from .treasury_governance_truth import treasury_governance_view
+from ..flashloan_providers import is_executable_flashloan_provider
 from ..fund_os.family_identity import family_identity, is_core_launch_family
 
 _SAFE_RUNTIME_EXCEPTIONS = (
@@ -108,6 +110,51 @@ def _unique_strings(values: List[Any]) -> List[str]:
         if sval and sval not in out:
             out.append(sval)
     return out
+
+
+_FLASHLOAN_STRICT_CAP_FIELDS = (
+    "hard_cap",
+    "provider_limit",
+    "treasury_borrow_cap",
+    "wealth_borrow_cap",
+    "risk_borrow_cap",
+    "family_budget_cap",
+    "pool_depth_cap",
+    "route_viability_cap",
+    "distortion_cap",
+    "fragility_cap",
+)
+
+
+def _flashloan_sizing_values(sizing: Dict[str, Any]) -> Tuple[float, float, Tuple[float, ...]] | None:
+    try:
+        size_mult = float(sizing.get("size_mult"))
+        borrow_mult = float(sizing.get("borrow_mult"))
+        strict_caps = tuple(float(sizing[field]) for field in _FLASHLOAN_STRICT_CAP_FIELDS)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+    return size_mult, borrow_mult, strict_caps
+
+
+def _finite_positive_multiplier(value: float) -> bool:
+    return math.isfinite(value) and value > 0.0
+
+
+def _valid_flashloan_sizing_values(
+    size_mult: float, borrow_mult: float, strict_caps: Tuple[float, ...]
+) -> bool:
+    multipliers_valid = _finite_positive_multiplier(size_mult) and _finite_positive_multiplier(
+        borrow_mult
+    )
+    caps_valid = all(math.isfinite(cap) and cap >= 0.0 for cap in strict_caps)
+    return multipliers_valid and caps_valid
+
+
+def _flashloan_notional_exceeds_cap(
+    size_mult: float, borrow_mult: float, effective_notional_mult: float, hard_cap: float
+) -> bool:
+    tested_amounts = (size_mult, borrow_mult, effective_notional_mult)
+    return any(amount > hard_cap + 1e-6 for amount in tested_amounts)
 
 
 def _profit_after_costs_gate_info(opp: Any) -> Tuple[int, bool, str, Dict[str, Any]]:
@@ -1083,9 +1130,15 @@ class ExecutionService:
             "reason_code": "ok",
             "reason_codes": reason_codes,
             "allowed": sizing.get("allowed"),
-            "size_mult": float(sizing.get("size_mult") or 1.0),
-            "borrow_mult": float(sizing.get("borrow_mult") or 1.0),
+            "size_mult": float(
+                sizing.get("size_mult") if sizing.get("size_mult") is not None else 0.0
+            ),
+            "borrow_mult": float(
+                sizing.get("borrow_mult") if sizing.get("borrow_mult") is not None else 0.0
+            ),
             "provider_limit": float(sizing.get("provider_limit") or 0.0),
+            "effective_notional_mult": 0.0,
+            "hard_cap": 0.0,
             "family_target_known": bool(sizing.get("family_target_known", True)),
             "resolved_family_target_key": str(sizing.get("resolved_family_target_key") or ""),
             "suggested_next_action": "continue_auto_trade",
@@ -1121,6 +1174,69 @@ class ExecutionService:
                 }
             )
             return ExecutionGateResult(False, "flashloan_provider_unavailable", metadata)
+        if not is_executable_flashloan_provider(selected_provider):
+            reason = "flashloan_provider_unsupported"
+            metadata.update(
+                {
+                    "blocked": True,
+                    "reason_code": reason,
+                    "reason_codes": [reason],
+                    "suggested_next_action": "select_an_executable_flashloan_provider",
+                }
+            )
+            return ExecutionGateResult(False, reason, metadata)
+
+        sizing_values = _flashloan_sizing_values(sizing)
+        if sizing_values is None:
+            reason = "flashloan_sizing_caps_incomplete"
+            metadata.update(
+                {
+                    "blocked": True,
+                    "reason_code": reason,
+                    "reason_codes": [reason],
+                    "suggested_next_action": "refresh_flashloan_eligibility_truth",
+                }
+            )
+            return ExecutionGateResult(False, reason, metadata)
+
+        size_mult, borrow_mult, strict_caps = sizing_values
+        if not _valid_flashloan_sizing_values(size_mult, borrow_mult, strict_caps):
+            reason = "flashloan_sizing_contract_invalid"
+            metadata.update(
+                {
+                    "blocked": True,
+                    "reason_code": reason,
+                    "reason_codes": [reason],
+                    "suggested_next_action": "refresh_flashloan_eligibility_truth",
+                }
+            )
+            return ExecutionGateResult(False, reason, metadata)
+
+        effective_notional_mult = size_mult * borrow_mult
+        effective_hard_cap = min(strict_caps)
+        metadata.update(
+            {
+                "size_mult": size_mult,
+                "borrow_mult": borrow_mult,
+                "effective_notional_mult": effective_notional_mult,
+                "hard_cap": float(sizing["hard_cap"]),
+                "effective_hard_cap": effective_hard_cap,
+            }
+        )
+        if _flashloan_notional_exceeds_cap(
+            size_mult, borrow_mult, effective_notional_mult, effective_hard_cap
+        ):
+            reason = "flashloan_effective_notional_exceeds_hard_cap"
+            metadata.update(
+                {
+                    "blocked": True,
+                    "reason_code": reason,
+                    "reason_codes": [reason],
+                    "suggested_next_action": "refresh_flashloan_eligibility_truth",
+                }
+            )
+            return ExecutionGateResult(False, reason, metadata)
+
         return ExecutionGateResult(True, "ok", metadata)
 
     def auto_trade_treasury_gate(self, runtime: Any) -> ExecutionGateResult:
@@ -1186,11 +1302,58 @@ class ExecutionService:
             or _safe_dict(state.get("governance")).get("approved_by_human")
         )
         urgency_factor = float(aggressiveness.get("urgency_factor") or 0.0)
-        raw_borrow_cap = float((state.get("borrow_mult_target_cap") or 1.0) or 1.0)
+        treasury_view = treasury_governance_view(state)
+        raw_borrow_cap = float(treasury_view.get("raw_borrow_mult_target_cap", 1.0))
+        effective_borrow_cap = float(
+            treasury_view.get("effective_borrow_mult_target_cap", raw_borrow_cap)
+        )
+        if bool(treasury_view.get("blocked", False)) and not approved:
+            reason = str(treasury_view.get("reason") or "treasury_governance_blocked")
+            return ExecutionGateResult(
+                False,
+                reason,
+                {
+                    "applicable": True,
+                    "enabled": True,
+                    "blocked": True,
+                    "reason_code": reason,
+                    "reason_codes": list(treasury_view.get("reason_codes") or [reason]),
+                    "borrow_mult_target_cap": raw_borrow_cap,
+                    "effective_borrow_mult_target_cap": effective_borrow_cap,
+                    "aggressiveness_level": level,
+                    "effective_aggressiveness_level": str(
+                        treasury_view.get("effective_aggressiveness_level") or level
+                    ),
+                    "approved_by_human": approved,
+                    "governance": {
+                        "blocked": True,
+                        "reason_code": reason,
+                        "effective_borrow_mult_target_cap": effective_borrow_cap,
+                    },
+                    "suggested_next_action": str(
+                        treasury_view.get("suggested_next_action") or "refresh_treasury_governance"
+                    ),
+                },
+            )
+        if effective_borrow_cap <= 0.0:
+            return ExecutionGateResult(
+                False,
+                "treasury_borrow_cap_zero",
+                {
+                    "applicable": True,
+                    "enabled": True,
+                    "blocked": True,
+                    "reason_code": "treasury_borrow_cap_zero",
+                    "reason_codes": ["treasury_borrow_cap_zero"],
+                    "borrow_mult_target_cap": raw_borrow_cap,
+                    "effective_borrow_mult_target_cap": effective_borrow_cap,
+                    "suggested_next_action": "raise_treasury_borrow_cap_or_keep_execution_disabled",
+                },
+            )
         try:
             gov = treasury.governance_contract(
                 aggressiveness_level=level,
-                borrow_mult_target_cap=raw_borrow_cap,
+                borrow_mult_target_cap=effective_borrow_cap,
                 urgency_factor=urgency_factor,
                 approved_by_human=approved,
             )
@@ -1267,7 +1430,9 @@ class ExecutionService:
             ).upper(),
             "borrow_mult_target_cap": raw_borrow_cap,
             "effective_borrow_mult_target_cap": float(
-                gov.get("effective_borrow_mult_target_cap") or raw_borrow_cap
+                gov.get("effective_borrow_mult_target_cap")
+                if gov.get("effective_borrow_mult_target_cap") is not None
+                else effective_borrow_cap
             ),
             "reason_code": reason,
             "reason_codes": list(gov.get("reason_codes") or ([] if reason == "ok" else [reason])),

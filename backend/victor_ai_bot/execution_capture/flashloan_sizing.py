@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import math
 from typing import Any, Dict, List
 
 from ..capital_family_policy import family_alias_candidates, resolve_family_target as resolve_canonical_family_target
 from ..runtime_services.treasury_governance_truth import treasury_governance_view
+from ..flashloan_providers import filter_executable_flashloan_providers, normalize_flashloan_provider
 from .models import OpportunityEnvelope, SafeSizePoint
 
 
@@ -14,8 +16,6 @@ def _clip(x: float, lo: float, hi: float) -> float:
 _PROVIDER_LIMITS = {
     "aave": 5.0,
     "balancer": 4.0,
-    "maker": 3.5,
-    "uniswap_flash": 2.5,
     "default": 3.0,
 }
 
@@ -62,8 +62,6 @@ def _resolve_family_target(
 
 def _safe_curve_candidates(curve: List[SafeSizePoint]) -> List[SafeSizePoint]:
     items = list(curve or [])[:10]
-    if not items:
-        items = [SafeSizePoint(1.0, 0.0, 0.0, 0.0, 0.0)]
     return items
 
 
@@ -79,7 +77,12 @@ def choose_flashloan_size(
     drawdown_state: Dict[str, Any] | None = None,
     kill_switch_state: Dict[str, Any] | None = None,
 ) -> Dict[str, Any]:
-    requested = max(0.10, float(requested_size_mult or 1.0))
+    try:
+        requested_input = float(requested_size_mult)
+    except (TypeError, ValueError, OverflowError):
+        requested_input = 0.0
+    requested_valid = math.isfinite(requested_input) and requested_input > 0.0
+    requested = requested_input if requested_valid else 0.0
     safe_curve = _safe_curve_candidates(list(envelope.safe_size_curve or []))
     route_score = float(route_plan.get("score") or 0.0)
     reserve_distortion = float(flashloan_resilience.get("reserve_distortion") or 0.0)
@@ -99,7 +102,7 @@ def choose_flashloan_size(
     )
     kill_active = bool((kill_switch_state or {}).get("suppressions"))
     wealth_root = dict(wealth_goal_state or {})
-    wealth_status = str(wealth_root.get("_wealth_goal_status") or "available")
+    wealth_status = str(wealth_root.get("_wealth_goal_status") or "unavailable")
     if wealth_root.get("ok") is False and not wealth_root.get("_wealth_goal_status"):
         reason = str(wealth_root.get("reason_code") or wealth_root.get("error") or "")
         wealth_status = "unconfigured" if reason == "treasury_goal_unavailable" else "unavailable"
@@ -109,7 +112,9 @@ def choose_flashloan_size(
     aggressiveness_cap = float(1.0 if aggressiveness_raw is None else aggressiveness_raw)
     goal_commitment = float(25.0 if commitment_raw is None else commitment_raw)
     treasury_governance = treasury_governance_view(dict(treasury_state or {}))
-    treasury_cap = float(treasury_governance.get("effective_borrow_mult_target_cap") or 1.0)
+    treasury_cap = max(
+        0.0, float(treasury_governance.get("effective_borrow_mult_target_cap", 1.0))
+    )
     family_targets = (
         dict((treasury_state or {}).get("capital_engine", {}).get("family_targets") or {})
         if isinstance(treasury_state, dict)
@@ -121,16 +126,39 @@ def choose_flashloan_size(
     )
     capital_truth_requires_match = bool(family_targets)
     family_target_unresolved = bool(capital_truth_requires_match and not family_target_known)
-    providers = [
+    requested_providers = [
         str(x) for x in list(flashloan_resilience.get("provider_priority") or []) if str(x)
     ] or ["aave"]
+    providers = filter_executable_flashloan_providers(requested_providers)
     provider_scores = {
         str(x.get("provider") or ""): float(x.get("score") or 0.0)
         for x in list(flashloan_resilience.get("provider_scores") or [])
         if isinstance(x, dict)
     }
-    selected_provider = str(flashloan_resilience.get("selected_provider") or providers[0])
-    fallback_provider = str(flashloan_resilience.get("fallback_provider") or "")
+    requested_selected_provider = normalize_flashloan_provider(
+        flashloan_resilience.get("selected_provider")
+    )
+    requested_fallback_provider = normalize_flashloan_provider(
+        flashloan_resilience.get("fallback_provider")
+    )
+    selected_provider = (
+        requested_selected_provider
+        if requested_selected_provider in providers
+        else (
+            requested_fallback_provider
+            if requested_fallback_provider in providers
+            else (providers[0] if providers else "")
+        )
+    )
+    fallback_provider = (
+        requested_fallback_provider
+        if requested_fallback_provider in providers
+        and requested_fallback_provider != selected_provider
+        else ""
+    )
+    preferred_provider_filtered = bool(
+        requested_selected_provider and requested_selected_provider not in providers
+    )
     wealth_goal_block_reason = ""
     if wealth_status == "unavailable":
         wealth_goal_block_reason = str(wealth_root.get("_wealth_goal_reason_code") or wealth_root.get("reason_code") or "wealth_goal_unavailable")
@@ -147,7 +175,7 @@ def choose_flashloan_size(
             "selected_provider": selected_provider, "fallback_provider": fallback_provider or selected_provider,
             "provider_choice_reason": "wealth_goal_gate_blocked", "reason_codes": [wealth_goal_block_reason],
             "candidates": [], "hard_cap": 0.0, "goal_aggressiveness_cap": aggressiveness_cap,
-            "goal_commitment_pct": goal_commitment, "pool_depth_cap": 0.0,
+            "goal_commitment_pct": goal_commitment, "effective_notional_mult": 0.0, "pool_depth_cap": 0.0,
             "route_viability_cap": 0.0, "distortion_cap": 0.0, "fragility_cap": 0.0,
             "family_budget_cap": 0.0, "family_target_pct": float(family_target),
             "family_target_known": bool(family_target_known), "resolved_family_target_key": resolved_family_target_key,
@@ -167,9 +195,9 @@ def choose_flashloan_size(
     )
     route_viable = bool(flashloan_resilience.get("route_viable", True)) and leg_viability > 0.0
 
-    wealth_cap = max(0.35, min(1.8, aggressiveness_cap * max(0.70, goal_commitment / 30.0)))
+    wealth_cap = min(1.8, aggressiveness_cap * max(0.70, goal_commitment / 30.0))
     if family_target_known:
-        family_cap = _clip(max(0.35, family_target * 1.8), 0.35, 1.8)
+        family_cap = min(1.8, max(0.0, family_target * 1.8))
     elif capital_truth_requires_match:
         family_cap = 0.50
     else:
@@ -180,21 +208,60 @@ def choose_flashloan_size(
     if hard_stop or kill_active:
         risk_cap = min(risk_cap, 0.75)
 
-    density_reference = max(
-        0.01, float(safe_curve[0].expected_profit_usd) / max(0.10, float(safe_curve[0].size_mult))
-    )
-    pool_depth_cap = 5.0
-    prior_density = density_reference
-    for point in safe_curve[1:]:
-        mult = max(0.10, float(point.size_mult))
-        density = float(point.expected_profit_usd) / mult
-        if (
-            density < prior_density * 0.72
-            or float(point.slippage_cost_usd) > float(point.expected_profit_usd) * 0.42
-        ):
-            pool_depth_cap = min(pool_depth_cap, max(0.75, mult))
-            break
-        prior_density = density
+    if not providers:
+        return {
+            "allowed": False,
+            "reason_code": "flashloan_provider_unavailable",
+            "requested_size_mult": requested,
+            "size_mult": 0.0,
+            "borrow_mult": 0.0,
+            "effective_notional_mult": 0.0,
+            "net_edge": 0.0,
+            "fragility": 1.0,
+            "provider_limit": 0.0,
+            "provider_priority": [],
+            "provider_candidates": [],
+            "provider_score": 0.0,
+            "selected_provider": "",
+            "fallback_provider": "",
+            "provider_choice_reason": "no_executable_provider",
+            "reason_codes": ["flashloan_provider_unavailable"],
+            "candidates": [],
+            "hard_cap": 0.0,
+            "goal_aggressiveness_cap": float(aggressiveness_cap),
+            "goal_commitment_pct": float(goal_commitment),
+            "treasury_borrow_cap": float(treasury_cap),
+            "wealth_borrow_cap": float(wealth_cap),
+            "risk_borrow_cap": float(risk_cap),
+            "pool_depth_cap": 0.0,
+            "route_viability_cap": 0.0,
+            "distortion_cap": 0.0,
+            "fragility_cap": 0.0,
+            "family_budget_cap": float(family_cap),
+            "family_target_pct": float(family_target),
+            "family_target_known": bool(family_target_known),
+            "resolved_family_target_key": resolved_family_target_key,
+        }
+
+    pool_depth_cap = 0.0
+    if safe_curve:
+        first_mult = max(0.0, float(safe_curve[0].size_mult))
+        density_reference = max(
+            0.01,
+            float(safe_curve[0].expected_profit_usd) / first_mult if first_mult > 0.0 else 0.01,
+        )
+        pool_depth_cap = 5.0
+        prior_density = density_reference
+        for point in safe_curve[1:]:
+            mult = max(0.0, float(point.size_mult))
+            density = float(point.expected_profit_usd) / mult if mult > 0.0 else 0.0
+            if (
+                density < prior_density * 0.72
+                or float(point.slippage_cost_usd) > float(point.expected_profit_usd) * 0.42
+            ):
+                pool_depth_cap = min(pool_depth_cap, mult)
+                break
+            prior_density = density
 
     provider_candidates: List[Dict[str, Any]] = []
     for provider in providers:
@@ -202,35 +269,41 @@ def choose_flashloan_size(
         provider_score = float(provider_scores.get(provider) or 0.75)
         provider_hard_cap = min(
             5.0,
-            max(0.5, provider_cap),
-            max(0.5, treasury_cap),
-            wealth_cap,
-            risk_cap,
-            family_cap,
-            pool_depth_cap,
+            max(0.0, provider_cap),
+            max(0.0, treasury_cap),
+            max(0.0, wealth_cap),
+            max(0.0, risk_cap),
+            max(0.0, family_cap),
+            max(0.0, pool_depth_cap),
         )
-        route_viability_cap = _clip(
-            provider_hard_cap
-            * (0.75 + 0.30 * max(0.0, route_score))
-            * (0.75 + 0.25 * leg_viability)
-            * (0.75 + 0.20 * provider_score),
-            0.50,
+        route_viability_cap = min(
             provider_hard_cap,
+            max(
+                0.0,
+                provider_hard_cap
+                * (0.75 + 0.30 * max(0.0, route_score))
+                * (0.75 + 0.25 * leg_viability)
+                * (0.75 + 0.20 * provider_score),
+            ),
         )
-        distortion_cap = _clip(
-            provider_hard_cap * (1.0 - max(reserve_distortion, avg_leg_distortion) * 0.60),
-            0.50,
+        distortion_cap = min(
             provider_hard_cap,
+            max(
+                0.0,
+                provider_hard_cap
+                * (1.0 - max(reserve_distortion, avg_leg_distortion) * 0.60),
+            ),
         )
-        fragility_cap = _clip(
-            provider_hard_cap * (1.0 - (0.45 * interference + 0.30 * stale + 0.20 * copy_risk)),
-            0.50,
+        fragility_cap = min(
             provider_hard_cap,
+            max(
+                0.0,
+                provider_hard_cap
+                * (1.0 - (0.45 * interference + 0.30 * stale + 0.20 * copy_risk)),
+            ),
         )
-        min_safe_candidate = min([max(0.5, float(pt.size_mult)) for pt in safe_curve] or [0.5])
-        hard_cap = max(
-            min_safe_candidate,
-            min(provider_hard_cap, route_viability_cap, distortion_cap, fragility_cap),
+        hard_cap = min(
+            provider_hard_cap, route_viability_cap, distortion_cap, fragility_cap
         )
         candidates: List[Dict[str, Any]] = []
         for idx, point in enumerate(safe_curve):
@@ -270,10 +343,9 @@ def choose_flashloan_size(
                 )
                 if marginal_edge < 0.0:
                     net_edge -= abs(marginal_edge) * 0.35
-            borrow_mult = _clip(
-                min(hard_cap, max(0.5, point_mult * (1.05 if provider_score >= 0.75 else 1.0))),
-                0.50,
+            borrow_mult = min(
                 hard_cap,
+                point_mult * (1.05 if provider_score >= 0.75 else 1.0),
             )
             candidates.append(
                 {
@@ -284,6 +356,11 @@ def choose_flashloan_size(
                     "fragility": round(fragility, 6),
                     "provider_score": round(provider_score, 6),
                     "provider_limit": float(provider_cap),
+                    "treasury_cap": float(treasury_cap),
+                    "wealth_cap": float(wealth_cap),
+                    "risk_cap": float(risk_cap),
+                    "family_budget_cap": float(family_cap),
+                    "candidate_selected": True,
                     "reason": "safe_curve_candidate",
                     "hard_cap": float(hard_cap),
                     "route_viability_cap": float(route_viability_cap),
@@ -305,12 +382,17 @@ def choose_flashloan_size(
             if candidates
             else {
                 "provider": provider,
-                "size_mult": 1.0,
-                "borrow_mult": 1.0,
-                "net_edge": min(post_edge, envelope.expected_profit_usd),
+                "size_mult": 0.0,
+                "borrow_mult": 0.0,
+                "net_edge": 0.0,
                 "fragility": 1.0,
                 "provider_score": provider_score,
                 "provider_limit": provider_cap,
+                "treasury_cap": treasury_cap,
+                "wealth_cap": wealth_cap,
+                "risk_cap": risk_cap,
+                "family_budget_cap": family_cap,
+                "candidate_selected": False,
                 "hard_cap": hard_cap,
                 "route_viability_cap": route_viability_cap,
                 "distortion_cap": distortion_cap,
@@ -341,12 +423,13 @@ def choose_flashloan_size(
         else {
             "provider": selected_provider,
             "best": {
-                "size_mult": 1.0,
-                "borrow_mult": 1.0,
-                "net_edge": min(post_edge, envelope.expected_profit_usd),
+                "size_mult": 0.0,
+                "borrow_mult": 0.0,
+                "net_edge": 0.0,
                 "fragility": 1.0,
                 "provider_limit": _provider_limit(selected_provider),
-                "hard_cap": 1.0,
+                "candidate_selected": False,
+                "hard_cap": 0.0,
                 "route_viability_cap": 1.0,
                 "distortion_cap": 1.0,
                 "fragility_cap": 1.0,
@@ -358,9 +441,13 @@ def choose_flashloan_size(
     best = dict(winner.get("best") or {})
     selected_provider_final = str(winner.get("provider") or selected_provider)
     provider_choice_reason = (
-        "preferred_provider_selected"
-        if selected_provider_final == selected_provider
-        else "fallback_provider_selected_for_higher_realized_ev"
+        "executable_provider_fallback_selected"
+        if preferred_provider_filtered and selected_provider_final == selected_provider
+        else (
+            "preferred_provider_selected"
+            if selected_provider_final == selected_provider
+            else "fallback_provider_selected_for_higher_realized_ev"
+        )
     )
     enforce_execution_floor = requested > 1.0 or float(best.get("size_mult") or 1.0) > 1.0
     min_edge_floor = (
@@ -373,11 +460,35 @@ def choose_flashloan_size(
         else 0.0
     )
     severe_distortion = max(reserve_distortion, avg_leg_distortion) >= 0.60
+    selected_size = float(best.get("size_mult") or 0.0)
+    selected_borrow = float(best.get("borrow_mult") or 0.0)
+    strict_caps = (
+        float(best.get("hard_cap", 0.0)),
+        float(best.get("provider_limit", _provider_limit(selected_provider_final))),
+        float(best.get("treasury_cap", treasury_cap)),
+        float(best.get("wealth_cap", wealth_cap)),
+        float(best.get("risk_cap", risk_cap)),
+        float(best.get("family_budget_cap", family_cap)),
+        float(best.get("pool_depth_cap", pool_depth_cap)),
+        float(best.get("route_viability_cap", 0.0)),
+        float(best.get("distortion_cap", 0.0)),
+        float(best.get("fragility_cap", 0.0)),
+    )
+    effective_notional_mult = selected_size * selected_borrow
+    strict_cap_breach = any(
+        value > cap + 1e-6
+        for value in (selected_size, selected_borrow, effective_notional_mult)
+        for cap in strict_caps
+    )
+    candidate_exists = bool(best.get("candidate_selected", False))
+    candidate_selected = candidate_exists and requested_valid
     severe_structure_collapse = (
-        requested > 0.0 and (float(best.get("size_mult") or 0.0) / requested) < 0.50
+        requested > 0.0 and (selected_size / requested) < 0.50
     )
     allowed = bool(
-        route_viable
+        candidate_selected
+        and not strict_cap_breach
+        and route_viable
         and float(best.get("net_edge") or 0.0) >= min_edge_floor
         and float(best.get("fragility") or 1.0) < 0.82
         and not hard_stop
@@ -387,7 +498,13 @@ def choose_flashloan_size(
         and not (severe_distortion and severe_structure_collapse)
     )
     reason_codes: List[str] = []
-    if float(best.get("size_mult") or 1.0) < requested:
+    if not candidate_exists:
+        reason_codes.append("no_candidate_within_hard_caps")
+    if not requested_valid:
+        reason_codes.append("requested_size_invalid")
+    if strict_cap_breach:
+        reason_codes.append("strict_hard_cap_breach")
+    if selected_size < requested:
         reason_codes.append("size_capped_for_net_ev")
     if float(best.get("hard_cap") or 0.0) < requested:
         reason_codes.append("hard_cap_applied")
@@ -423,8 +540,17 @@ def choose_flashloan_size(
     return {
         "allowed": allowed,
         "requested_size_mult": requested,
-        "size_mult": float(best.get("size_mult") or 1.0),
-        "borrow_mult": float(best.get("borrow_mult") or 1.0),
+        "size_mult": selected_size if candidate_selected and not strict_cap_breach else 0.0,
+        "borrow_mult": (
+            selected_borrow
+            if candidate_selected and not strict_cap_breach
+            else 0.0
+        ),
+        "effective_notional_mult": (
+            effective_notional_mult
+            if candidate_selected and not strict_cap_breach
+            else 0.0
+        ),
         "net_edge": float(best.get("net_edge") or 0.0),
         "fragility": float(best.get("fragility") or 0.0),
         "provider_limit": float(
@@ -438,13 +564,16 @@ def choose_flashloan_size(
         "provider_choice_reason": provider_choice_reason,
         "reason_codes": reason_codes,
         "candidates": list(winner.get("candidates") or [])[:5],
-        "hard_cap": float(best.get("hard_cap") or 1.0),
+        "hard_cap": float(best.get("hard_cap", 0.0)),
         "goal_aggressiveness_cap": float(aggressiveness_cap),
         "goal_commitment_pct": float(goal_commitment),
-        "pool_depth_cap": float(best.get("pool_depth_cap") or pool_depth_cap),
-        "route_viability_cap": float(best.get("route_viability_cap") or 1.0),
-        "distortion_cap": float(best.get("distortion_cap") or 1.0),
-        "fragility_cap": float(best.get("fragility_cap") or 1.0),
+        "treasury_borrow_cap": float(best.get("treasury_cap", treasury_cap)),
+        "wealth_borrow_cap": float(best.get("wealth_cap", wealth_cap)),
+        "risk_borrow_cap": float(best.get("risk_cap", risk_cap)),
+        "pool_depth_cap": float(best.get("pool_depth_cap", pool_depth_cap)),
+        "route_viability_cap": float(best.get("route_viability_cap", 0.0)),
+        "distortion_cap": float(best.get("distortion_cap", 0.0)),
+        "fragility_cap": float(best.get("fragility_cap", 0.0)),
         "family_budget_cap": float(family_cap),
         "family_target_pct": float(family_target),
         "family_target_known": bool(family_target_known),

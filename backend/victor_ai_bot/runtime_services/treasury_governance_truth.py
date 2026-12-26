@@ -44,25 +44,33 @@ def treasury_governance_view(treasury_state: Dict[str, Any] | None) -> Dict[str,
         or raw_level
     ).upper()
 
-    raw_cap = _safe_float(
-        governance.get("raw_borrow_mult_target_cap"),
-        _safe_float(
-            state.get("borrow_mult_target_cap"),
-            _safe_float(aggressiveness.get("borrow_mult_target_cap"), 1.0),
+    raw_cap_value = next(
+        (
+            mapping[key]
+            for mapping, key in (
+                (governance, "raw_borrow_mult_target_cap"),
+                (state, "borrow_mult_target_cap"),
+                (aggressiveness, "borrow_mult_target_cap"),
+            )
+            if key in mapping and mapping[key] is not None
         ),
+        1.0,
     )
-    if raw_cap <= 0:
-        raw_cap = 1.0
+    raw_cap = max(0.0, _safe_float(raw_cap_value, 1.0))
 
-    effective_cap = _safe_float(
-        governance.get("effective_borrow_mult_target_cap"),
-        _safe_float(
-            state.get("effective_borrow_mult_target_cap"),
-            _safe_float(aggressiveness.get("effective_borrow_mult_target_cap"), raw_cap),
+    effective_cap_value = next(
+        (
+            mapping[key]
+            for mapping, key in (
+                (governance, "effective_borrow_mult_target_cap"),
+                (state, "effective_borrow_mult_target_cap"),
+                (aggressiveness, "effective_borrow_mult_target_cap"),
+            )
+            if key in mapping and mapping[key] is not None
         ),
+        raw_cap,
     )
-    if effective_cap <= 0:
-        effective_cap = raw_cap
+    effective_cap = min(raw_cap, max(0.0, _safe_float(effective_cap_value, raw_cap)))
 
     blocked = _safe_bool(governance.get("blocked", False))
     ok = _safe_bool(governance.get("ok", not blocked))

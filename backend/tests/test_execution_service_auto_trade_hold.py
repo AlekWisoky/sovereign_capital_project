@@ -1153,9 +1153,18 @@ def test_auto_trade_flashloan_gate_allows_when_flashloan_sizing_truth_is_ready()
                         "allowed": True,
                         "selected_provider": "aave",
                         "provider_priority": ["aave", "balancer"],
-                        "size_mult": 1.25,
-                        "borrow_mult": 1.4,
-                        "provider_limit": 4.0,
+                        "size_mult": 0.8,
+                        "borrow_mult": 0.9,
+                        "hard_cap": 1.0,
+                        "provider_limit": 5.0,
+                        "treasury_borrow_cap": 1.0,
+                        "wealth_borrow_cap": 1.0,
+                        "risk_borrow_cap": 1.0,
+                        "family_budget_cap": 1.0,
+                        "pool_depth_cap": 1.0,
+                        "route_viability_cap": 1.0,
+                        "distortion_cap": 1.0,
+                        "fragility_cap": 1.0,
                         "family_target_known": True,
                         "resolved_family_target_key": "flashloan_atomic",
                     },
@@ -1168,6 +1177,8 @@ def test_auto_trade_flashloan_gate_allows_when_flashloan_sizing_truth_is_ready()
     assert gate.reason == "ok"
     assert gate.metadata["selected_provider"] == "aave"
     assert gate.metadata["family"] == "flash_arb"
+    assert gate.metadata["effective_notional_mult"] == pytest.approx(0.72)
+    assert gate.metadata["effective_hard_cap"] == pytest.approx(1.0)
 
 
 def test_auto_trade_flashloan_gate_is_not_applicable_for_non_flash_family_without_sizing():
@@ -2015,3 +2026,172 @@ def test_auto_trade_hold_gate_blocks_on_stale_capital_truth_health_even_when_hol
     assert gate.metadata["capitalTruthHealth"]["nextAction"] == "refresh_capital_truth_snapshot"
     assert gate.metadata["capitalTruthReasonCodes"] == ["capital_truth_freshness_stale"]
     assert gate.metadata["suggestedNextAction"] == "refresh_capital_truth_snapshot"
+
+
+
+def test_auto_trade_flashloan_gate_rejects_composite_notional_above_strict_caps():
+    sizing = {
+        "allowed": True,
+        "selected_provider": "aave",
+        "provider_priority": ["aave"],
+        "size_mult": 1.50,
+        "borrow_mult": 1.575,
+        "hard_cap": 2.0,
+        "provider_limit": 5.0,
+        "treasury_borrow_cap": 4.0,
+        "wealth_borrow_cap": 3.0,
+        "risk_borrow_cap": 2.0,
+        "family_budget_cap": 3.0,
+        "pool_depth_cap": 4.0,
+        "route_viability_cap": 2.0,
+        "distortion_cap": 2.0,
+        "fragility_cap": 2.0,
+    }
+    decision = SimpleNamespace(
+        metadata={
+            "route_family": "flash_arb",
+            "flashloan_resilience": {"sizing": sizing},
+        }
+    )
+    opportunity = SimpleNamespace(id="opp-composite-over-cap", meta={})
+
+    gate = ExecutionService().auto_trade_flashloan_gate(
+        SimpleNamespace(), opportunity, decision
+    )
+
+    assert gate.allowed is False
+    assert gate.reason == "flashloan_effective_notional_exceeds_hard_cap"
+    assert gate.metadata["effective_notional_mult"] == pytest.approx(2.3625)
+    assert gate.metadata["effective_hard_cap"] == pytest.approx(2.0)
+
+
+def test_auto_trade_flashloan_gate_accepts_composite_notional_within_strict_caps():
+    sizing = {
+        "allowed": True,
+        "selected_provider": "aave",
+        "provider_priority": ["aave"],
+        "size_mult": 0.80,
+        "borrow_mult": 0.90,
+        "hard_cap": 1.0,
+        "provider_limit": 5.0,
+        "treasury_borrow_cap": 1.0,
+        "wealth_borrow_cap": 1.0,
+        "risk_borrow_cap": 1.0,
+        "family_budget_cap": 1.0,
+        "pool_depth_cap": 1.0,
+        "route_viability_cap": 1.0,
+        "distortion_cap": 1.0,
+        "fragility_cap": 1.0,
+    }
+    decision = SimpleNamespace(
+        metadata={
+            "route_family": "flash_arb",
+            "flashloan_resilience": {"sizing": sizing},
+        }
+    )
+    opportunity = SimpleNamespace(id="opp-composite-under-cap", meta={})
+
+    gate = ExecutionService().auto_trade_flashloan_gate(
+        SimpleNamespace(), opportunity, decision
+    )
+
+    assert gate.allowed is True
+    assert gate.reason == "ok"
+    assert gate.metadata["effective_notional_mult"] == pytest.approx(0.72)
+    assert gate.metadata["effective_hard_cap"] == pytest.approx(1.0)
+
+
+
+def test_auto_trade_flashloan_gate_rejects_unregistered_provider_even_when_sizing_claims_allowed():
+    sizing = {
+        "allowed": True,
+        "selected_provider": "uniswap_flash",
+        "provider_priority": ["uniswap_flash"],
+        "size_mult": 0.8,
+        "borrow_mult": 0.9,
+        "hard_cap": 1.0,
+        "provider_limit": 2.5,
+        "treasury_borrow_cap": 1.0,
+        "wealth_borrow_cap": 1.0,
+        "risk_borrow_cap": 1.0,
+        "family_budget_cap": 1.0,
+        "pool_depth_cap": 1.0,
+        "route_viability_cap": 1.0,
+        "distortion_cap": 1.0,
+        "fragility_cap": 1.0,
+    }
+    decision = SimpleNamespace(
+        metadata={
+            "route_family": "flash_arb",
+            "flashloan_resilience": {"sizing": sizing},
+        }
+    )
+    opportunity = SimpleNamespace(id="opp-unsupported-provider", meta={})
+
+    gate = ExecutionService().auto_trade_flashloan_gate(
+        SimpleNamespace(), opportunity, decision
+    )
+
+    assert gate.allowed is False
+    assert gate.reason == "flashloan_provider_unsupported"
+
+def _valid_flashloan_gate_sizing():
+    return {
+        "allowed": True,
+        "selected_provider": "aave",
+        "provider_priority": ["aave"],
+        "size_mult": 0.8,
+        "borrow_mult": 0.9,
+        "hard_cap": 1.0,
+        "provider_limit": 1.0,
+        "treasury_borrow_cap": 1.0,
+        "wealth_borrow_cap": 1.0,
+        "risk_borrow_cap": 1.0,
+        "family_budget_cap": 1.0,
+        "pool_depth_cap": 1.0,
+        "route_viability_cap": 1.0,
+        "distortion_cap": 1.0,
+        "fragility_cap": 1.0,
+    }
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("size_mult", float("nan")),
+        ("borrow_mult", float("inf")),
+        ("hard_cap", float("nan")),
+        ("fragility_cap", -0.01),
+    ],
+)
+def test_auto_trade_flashloan_gate_rejects_non_finite_or_negative_sizing_contract(field, value):
+    sizing = _valid_flashloan_gate_sizing()
+    sizing[field] = value
+    decision = SimpleNamespace(
+        metadata={"route_family": "flash_arb", "flashloan_resilience": {"sizing": sizing}}
+    )
+    opportunity = SimpleNamespace(id="opp-invalid-sizing-contract", meta={})
+
+    gate = ExecutionService().auto_trade_flashloan_gate(
+        SimpleNamespace(), opportunity, decision
+    )
+
+    assert gate.allowed is False
+    assert gate.reason == "flashloan_sizing_contract_invalid"
+
+
+def test_auto_trade_flashloan_gate_rejects_incomplete_strict_cap_contract():
+    sizing = _valid_flashloan_gate_sizing()
+    sizing.pop("fragility_cap")
+    decision = SimpleNamespace(
+        metadata={"route_family": "flash_arb", "flashloan_resilience": {"sizing": sizing}}
+    )
+    opportunity = SimpleNamespace(id="opp-incomplete-sizing-contract", meta={})
+
+    gate = ExecutionService().auto_trade_flashloan_gate(
+        SimpleNamespace(), opportunity, decision
+    )
+
+    assert gate.allowed is False
+    assert gate.reason == "flashloan_sizing_caps_incomplete"
+
