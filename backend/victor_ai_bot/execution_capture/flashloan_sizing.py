@@ -245,14 +245,16 @@ def choose_flashloan_size(
 
     pool_depth_cap = 0.0
     if safe_curve:
+        first_mult = max(0.0, float(safe_curve[0].size_mult))
         density_reference = max(
-            0.01, float(safe_curve[0].expected_profit_usd) / max(0.10, float(safe_curve[0].size_mult))
+            0.01,
+            float(safe_curve[0].expected_profit_usd) / first_mult if first_mult > 0.0 else 0.01,
         )
         pool_depth_cap = 5.0
         prior_density = density_reference
         for point in safe_curve[1:]:
             mult = max(0.0, float(point.size_mult))
-            density = float(point.expected_profit_usd) / max(0.10, mult)
+            density = float(point.expected_profit_usd) / mult if mult > 0.0 else 0.0
             if (
                 density < prior_density * 0.72
                 or float(point.slippage_cost_usd) > float(point.expected_profit_usd) * 0.42
