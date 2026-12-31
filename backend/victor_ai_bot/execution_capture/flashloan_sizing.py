@@ -213,7 +213,7 @@ def choose_flashloan_size(
     )
     route_viable = bool(flashloan_resilience.get("route_viable", True)) and leg_viability > 0.0
 
-    wealth_cap = min(1.8, aggressiveness_cap * max(0.70, goal_commitment / 30.0))
+    wealth_cap = min(1.8, aggressiveness_cap * (goal_commitment / 30.0))
     if family_target_known:
         family_cap = min(1.8, max(0.0, family_target * 1.8))
     elif capital_truth_requires_match:

@@ -330,3 +330,38 @@ def test_institutional_sizing_kernel_does_not_change_live_authority():
     assert contract.governance.live_authority is False
     assert contract.governance.execution_allowed is False
     assert result.approved_notional_usd > 0
+
+
+
+@pytest.mark.parametrize(
+    ("commitment_pct", "expected"),
+    [
+        (0.0, 0.0),
+        (1.0, 1_000_000.0 / 30.0),
+        (10.0, 1_000_000.0 / 3.0),
+        (25.0, 1_000_000.0 * 25.0 / 30.0),
+        (30.0, 1_000_000.0),
+        (100.0, 1_000_000.0),
+    ],
+)
+def test_institutional_wealth_commitment_is_proportional_without_hidden_floor(commitment_pct, expected):
+    result = calculate_institutional_size(
+        _sizing_contract(
+            wealth_goal=WealthGoalSizingContext(
+                capital_commitment_pct=commitment_pct,
+                aggressiveness_cap=1.0,
+                max_drawdown_pct=10.0,
+                drawdown_pct=1.0,
+            ),
+            governance=GovernanceSizingContext(
+                admitted=True,
+                reason_code="ok",
+                strategy_family="flash_arb",
+                capital_source="flashloan",
+                live_authority=False,
+                execution_allowed=False,
+                max_deployable_pct=1.0,
+            ),
+        )
+    )
+    assert result.approved_notional_usd == pytest.approx(expected)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import os
 import time
@@ -54,18 +55,20 @@ class WealthGoalService:
             pass
         return default
 
-    def _save_json(self, path: str, payload: Any) -> None:
+    def _save_json(self, path: str, payload: Any) -> bool:
         tmp = path + ".tmp"
         try:
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(payload, f, indent=2, sort_keys=True)
             os.replace(tmp, path)
+            return True
         except (OSError, ValueError, TypeError):
             try:
                 if os.path.exists(tmp):
                     os.unlink(tmp)
             except OSError:
                 pass
+            return False
 
     def _goal_dict(self, runtime: Any) -> Dict[str, Any]:
         treasury = getattr(runtime, "_treasury", None)
@@ -114,6 +117,9 @@ class WealthGoalService:
             sig.false_drop_rate,
             int(meta.get("goal_revision") or 1),
             int(meta.get("achieved_at_ms") or 0),
+            bool(sig.settled_pnl_available),
+            round(float(sig.settled_pnl_usd), 8),
+            str(sig.capital_base_source or ""),
         )
 
     def _goal_horizon_days(self, goal: Dict[str, Any]) -> int:
@@ -187,6 +193,10 @@ class WealthGoalService:
         blocked_reasons: List[str] = []
         reasons: List[str] = []
 
+        if not sig.settled_pnl_available:
+            blocked_reasons.append("settled_usd_pnl_unavailable")
+        if sig.capital_base_usd <= 0.0:
+            blocked_reasons.append("capital_base_usd_unavailable")
         if sig.hard_stop:
             blocked_reasons.append("drawdown_hard_stop_active")
         if sig.kill_switch:
@@ -336,6 +346,10 @@ class WealthGoalService:
             aggressiveness_cap = 0.78
             pacing = "measured"
             reasons.append("stability_execution_or_risk_limited")
+        elif not sig.settled_pnl_available or sig.capital_base_usd <= 0.0:
+            aggressiveness_cap = 1.0
+            pacing = "unverified"
+            reasons.append("settled_usd_performance_unavailable")
         elif (
             progress < 50.0
             and risk in {"moderate", "aggressive"}
@@ -393,7 +407,14 @@ class WealthGoalService:
                     "status": "achieved",
                 }
             )
-            self._save_json(self._history_path, self._history)
+            if not self._save_json(self._history_path, self._history):
+                self._history.pop()
+                meta.pop("achieved_at_ms", None)
+                return unavailable_state(
+                    "wealth_goal_history_persistence_failed",
+                    include_error=True,
+                    extra={"goal": goal, "state": {}, "recommendation": {}, "explanation": {}, "history": []},
+                )
 
         suggestion = self._next_goal_suggestion(
             goal=goal, meta=meta, sig=sig, history=self._history
@@ -426,6 +447,9 @@ class WealthGoalService:
                 "activeSinceMs": int(meta.get("active_since_ms") or 0),
                 "achievedAtMs": int(meta.get("achieved_at_ms") or 0) if achieved else 0,
                 "currentReturnPct": sig.current_return_pct,
+                "settledPnlUsd": sig.settled_pnl_usd,
+                "settledPnlAvailable": bool(sig.settled_pnl_available),
+                "capitalBaseSource": sig.capital_base_source,
                 "progressPct": float(posture["progress_pct"]),
                 "goalAchieved": achieved,
                 "goalStatus": goal_status,
@@ -476,7 +500,15 @@ class WealthGoalService:
         }
         self._state["meta"] = meta
         self._state["goal"] = state["goal"]
-        self._save_json(self._state_path, self._state)
+        if not self._save_json(self._state_path, self._state):
+            self._cache_key = None
+            self._cache_state = None
+            return unavailable_state(
+                "wealth_goal_state_persistence_failed",
+                include_error=True,
+                extra={"goal": goal, "state": {}, "recommendation": {}, "explanation": {}, "history": []},
+            )
+        state["persistenceStatus"] = "persisted"
         self._cache_key = cache_sig
         self._cache_state = dict(state)
         return state
@@ -495,6 +527,16 @@ class WealthGoalService:
         if goal is None:
             return {"ok": False, "error": "goal_missing", "reason_code": "goal_missing", "goal": None}
         current_goal = self._goal_dict(runtime)
+        original_goal_values = {
+            attr: getattr(goal, attr)
+            for attr in (
+                "target_return_percentage",
+                "time_horizon_seconds",
+                "risk_tolerance",
+                "max_drawdown_pct",
+                "capital_commitment_pct",
+            )
+        }
         resolved = resolve_goal_patch_payload(payload, current_goal=current_goal)
         changed = goal_patch_changes_state(resolved, current_goal=current_goal)
         for src, attr in [
@@ -514,10 +556,28 @@ class WealthGoalService:
             return state
 
         treasury.cfg.goal = goal
-        treasury._save_goal()
+        try:
+            save_result = treasury._save_goal()
+        except (OSError, ValueError, TypeError, AttributeError):
+            save_result = False
+        if save_result is False:
+            for attr, value in original_goal_values.items():
+                setattr(goal, attr, value)
+            treasury.cfg.goal = goal
+            try:
+                treasury._save_goal()
+            except (OSError, ValueError, TypeError, AttributeError):
+                pass
+            return unavailable_state(
+                "wealth_goal_config_persistence_failed",
+                include_error=True,
+                extra={"goal": current_goal, "state": {}, "recommendation": {}, "explanation": {}, "history": []},
+            )
         meta = self._goal_meta()
         if changed:
             ts = int(time.time() * 1000)
+            previous_state = copy.deepcopy(self._state)
+            previous_history = list(self._history)
             previous_goal = (
                 dict(self._state.get("goal") or {}) if isinstance(self._state, dict) else {}
             )
@@ -545,10 +605,26 @@ class WealthGoalService:
                 "reason": reason,
             }
             self._state["meta"] = meta
-            self._save_json(self._history_path, self._history)
+            if not self._save_json(self._history_path, self._history):
+                self._state = previous_state
+                self._history = previous_history
+                for attr, value in original_goal_values.items():
+                    setattr(goal, attr, value)
+                treasury.cfg.goal = goal
+                try:
+                    treasury._save_goal()
+                except (OSError, ValueError, TypeError, AttributeError):
+                    pass
+                return unavailable_state(
+                    "wealth_goal_history_persistence_failed",
+                    include_error=True,
+                    extra={"goal": current_goal, "state": {}, "recommendation": {}, "explanation": {}, "history": []},
+                )
             self._cache_key = None
             self._cache_state = None
         state = self.state(runtime)
+        if not bool(state.get("ok")):
+            return state
         state["changed"] = True
         return state
 

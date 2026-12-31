@@ -167,6 +167,9 @@ class WealthGoalSignals:
     hard_stop: bool
     kill_switch: bool
     capital_base_usd: float
+    settled_pnl_usd: float
+    settled_pnl_available: bool
+    capital_base_source: str
     stability_score: float
     execution_realism_score: float
     risk_score: float
@@ -318,31 +321,65 @@ def build_wealth_goal_signals(runtime: Any) -> WealthGoalSignals:
     false_drop = float(health.get("falseDropRate") or 0.0)
     fund_stage = str(health.get("fundStage") or health.get("fund_stage") or "unknown")
     risk_posture = str(health.get("riskPosture") or health.get("risk_posture") or "balanced")
+    settled_pnl_usd = 0.0
+    settled_pnl_available = False
     current_return_pct = 0.0
     try:
-        snap = getattr(runtime, "_treasury", None)
-        snap = snap.snapshot() if snap is not None and hasattr(snap, "snapshot") else {}
-        ag = _safe_dict(_safe_dict(snap).get("aggressiveness"))
-        current_return_pct = float(ag.get("current_return_pct") or 0.0)
-    except (AttributeError, KeyError, TypeError, ValueError):
-        current_return_pct = 0.0
+        bankroll = getattr(runtime, "_bankroll", None)
+        bankroll_state = getattr(bankroll, "state", None)
+        raw_pnl = getattr(bankroll_state, "realized_pnl_usd", None)
+        receipt_id = str(
+            getattr(bankroll_state, "last_settled_receipt_id", "")
+            or getattr(bankroll_state, "last_settled_tx_hash", "")
+            or ""
+        ).strip()
+        parsed_pnl = float(raw_pnl)
+        if receipt_id and parsed_pnl == parsed_pnl and parsed_pnl not in {
+            float("inf"), float("-inf")
+        }:
+            settled_pnl_usd = parsed_pnl
+            settled_pnl_available = True
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        settled_pnl_available = False
+        settled_pnl_usd = 0.0
     drawdown_pct = float(_safe_dict(drawdown).get("drawdownPct") or 0.0)
     hard_stop = bool(_safe_dict(_safe_dict(drawdown).get("hardStop")).get("active"))
     kill_active = bool(_safe_dict(kill_switch).get("suppressions"))
 
     capital_base_usd = 0.0
+    capital_base_source = ""
     try:
         engine = _safe_dict(_safe_dict(capital).get("capital_engine"))
-        for key in ("deployable_usd", "deployableUsd", "available_usd", "availableUsd"):
-            value = engine.get(key)
+        summary = _safe_dict(_safe_dict(capital).get("capital_summary"))
+        candidates = (
+            (engine, "capital_base_usd"),
+            (engine, "capitalBaseUsd"),
+            (engine, "estimated_capital_usd"),
+            (engine, "estimatedCapitalUsd"),
+            (summary, "capitalBaseUsd"),
+            (summary, "estimatedCapitalUsd"),
+        )
+        for source, key in candidates:
+            value = source.get(key)
             if value is None or value == "":
                 continue
             parsed = float(value)
-            if parsed >= 0.0 and parsed == parsed and parsed not in {float("inf"), float("-inf")}:
+            if parsed > 0.0 and parsed == parsed and parsed not in {
+                float("inf"), float("-inf")
+            }:
                 capital_base_usd = parsed
+                capital_base_source = key
                 break
-    except (AttributeError, KeyError, TypeError, ValueError):
-        pass
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        capital_base_usd = 0.0
+        capital_base_source = ""
+    if settled_pnl_available and capital_base_usd > 0.0:
+        current_return_pct = (settled_pnl_usd / capital_base_usd) * 100.0
+        if current_return_pct != current_return_pct or current_return_pct in {
+            float("inf"), float("-inf")
+        }:
+            current_return_pct = 0.0
+            settled_pnl_available = False
 
     stability = 0.75
     stability -= min(0.25, false_adm * 0.20)
@@ -394,6 +431,9 @@ def build_wealth_goal_signals(runtime: Any) -> WealthGoalSignals:
         hard_stop=hard_stop,
         kill_switch=kill_active,
         capital_base_usd=round(capital_base_usd, 6),
+        settled_pnl_usd=round(settled_pnl_usd, 8),
+        settled_pnl_available=bool(settled_pnl_available and capital_base_usd > 0.0),
+        capital_base_source=capital_base_source,
         stability_score=round(stability, 6),
         execution_realism_score=round(realism, 6),
         risk_score=round(risk_score, 6),

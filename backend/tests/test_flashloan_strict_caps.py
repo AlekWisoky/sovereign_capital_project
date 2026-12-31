@@ -211,3 +211,25 @@ def test_flashloan_sizing_blocks_unregistered_provider_without_fallback():
     assert result["allowed"] is False
     assert result["size_mult"] == 0.0
     assert result["reason_code"] == "flashloan_provider_unavailable"
+
+
+
+@pytest.mark.parametrize(
+    ("commitment_pct", "expected_cap"),
+    [
+        (1.0, 1.0 / 30.0),
+        (10.0, 10.0 / 30.0),
+        (25.0, 25.0 / 30.0),
+        (30.0, 1.0),
+    ],
+)
+def test_flashloan_wealth_cap_is_proportional_for_positive_commitments(commitment_pct, expected_cap):
+    result = _choose_sizing(
+        requested_size_mult=1.0,
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={
+            "_wealth_goal_status": "available",
+            "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": commitment_pct},
+        },
+    )
+    assert result["wealth_borrow_cap"] == pytest.approx(expected_cap)
