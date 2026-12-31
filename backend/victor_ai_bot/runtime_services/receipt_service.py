@@ -456,6 +456,10 @@ class ReceiptService:
             )
             return {"ok": False, "reason_code": reason_code, "reason_codes": [reason_code], "verified": False}
         if int(status) != 1:
+            gas_usd = self._usd_from_micro(decoded.get("realized_gas_cost_usd_micro"))
+            if gas_usd is None:
+                reason_code = "settled_gas_cost_usd_unavailable"
+                return {"ok": False, "reason_code": reason_code, "reason_codes": [reason_code], "verified": False}
             return {"ok": True, "reason_code": "ok", "reason_codes": [], "verified": True}
         raw_usd = decoded.get("realized_profit_after_gas_usd_micro")
         usd_value = self._usd_from_micro(raw_usd)

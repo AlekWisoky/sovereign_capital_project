@@ -129,3 +129,14 @@ def test_canonical_receipt_blocks_base_settlement_without_observed_l1_fee():
     assert truth["ok"] is False
     assert truth["verified"] is False
     assert truth["reason_code"] == "base_l1_fee_receipt_unavailable"
+
+
+
+def test_failed_receipt_requires_verified_usd_gas_cost():
+    from victor_ai_bot.runtime_services.receipt_service import ReceiptService
+
+    for svc in (ReceiptService(), CanonicalReceiptService()):
+        truth = svc.settled_outcome_truth(status=0, decoded={})
+        assert truth["ok"] is False
+        assert truth["verified"] is False
+        assert truth["reason_code"] == "settled_gas_cost_usd_unavailable"

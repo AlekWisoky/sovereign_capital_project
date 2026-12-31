@@ -1,3 +1,8 @@
+import asyncio
+from types import SimpleNamespace
+
+from victor_ai_bot import executor_events
+from victor_ai_bot.pnl import PnLStore
 from victor_ai_bot.runtime_services.runtime_receipt_facade import RuntimeReceiptFacade
 
 
@@ -38,3 +43,37 @@ def test_non_base_receipt_does_not_require_l1_fee_extension():
     )
     assert costs["complete"] is True
     assert costs["total_gas_cost_wei"] == 21000 * 1_000_000_000
+
+
+
+def test_pnl_store_persists_base_l1_fee_and_signed_after_gas_profit(tmp_path, monkeypatch):
+    token = "0x" + "11" * 20
+    monkeypatch.setattr(
+        executor_events,
+        "decode_arb_executed",
+        lambda _log: SimpleNamespace(token=token, profit=2, provider=1),
+    )
+    store = PnLStore(str(tmp_path / "pnl.sqlite"))
+
+    async def run():
+        await store.add_trade(
+            {"chain": "base", "opportunity_id": "opp-l1", "tx_hash": "0xreceipt-l1"}
+        )
+        return await store.update_receipt(
+            "0xreceipt-l1",
+            {
+                "status": "0x1",
+                "gasUsed": "0x1",
+                "effectiveGasPrice": "0x2",
+                "l1Fee": "0x3",
+                "logs": [{"address": "0xexecutor"}],
+            },
+            executor_address="0xexecutor",
+            chain_weth=token,
+            realized_gas_cost_in_profit_token_wei=5,
+        )
+
+    decoded = asyncio.run(run())
+    assert decoded["realized_l1_fee_wei"] == "3"
+    assert decoded["realized_gas_cost_wei"] == "5"
+    assert decoded["realized_profit_after_gas_wei"] == "-3"

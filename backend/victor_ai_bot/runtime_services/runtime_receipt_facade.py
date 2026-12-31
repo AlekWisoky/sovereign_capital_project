@@ -308,8 +308,13 @@ class RuntimeReceiptFacade:
                             int(usd_net) if usd_net is not None else None
                         ),
                     )
-                    decoded["receipt_cost_truth_verified"] = bool(receipt_costs["complete"])
-                    decoded["receipt_cost_truth_reason_code"] = str(receipt_costs["reason_code"])
+                    cost_truth_ok = bool(receipt_costs["complete"]) and usd_gas is not None
+                    decoded["receipt_cost_truth_verified"] = cost_truth_ok
+                    decoded["receipt_cost_truth_reason_code"] = (
+                        str(receipt_costs["reason_code"])
+                        if not bool(receipt_costs["complete"])
+                        else ("ok" if usd_gas is not None else "receipt_gas_cost_usd_unavailable")
+                    )
 
                 status_hex = receipt.get("status")
                 status = int(status_hex, 16) if isinstance(status_hex, str) else 0
