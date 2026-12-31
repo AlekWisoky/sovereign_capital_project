@@ -142,7 +142,7 @@ def test_reinvestable_usd_reserve_is_reduced_by_settled_losses():
     b.record_settled_outcome(MoneyLoopAccounting.from_ledger_transaction(_tx("profit", 1, 1.15)))
     assert b.state.reinvestable_profit_usd == 1.15
     b.record_settled_outcome(MoneyLoopAccounting.from_ledger_transaction(_tx("loss", 0, -0.75)))
-    assert b.state.reinvestable_profit_usd == 0.40
+    assert round(b.state.reinvestable_profit_usd, 8) == 0.40
     b.record_settled_outcome(MoneyLoopAccounting.from_ledger_transaction(_tx("larger-loss", 0, -0.60)))
     assert b.state.reinvestable_profit_usd == 0.0
 
