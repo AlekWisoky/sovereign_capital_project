@@ -61,7 +61,7 @@ def _cap_borrow_multiplier(
     return float(min(requested, max(0.0, float(maximum) / float(base))))
 
 
-def _canonical_decision_id_from_extra(extra: Dict[str, Any]) -> str
+def _canonical_decision_id_from_extra(extra: Dict[str, Any]) -> str:
     lineage = extra.get("canonical_lineage")
     lineage = lineage if isinstance(lineage, dict) else {}
     pending_context = extra.get("pending_context")
