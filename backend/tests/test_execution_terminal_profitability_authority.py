@@ -84,6 +84,15 @@ def test_build_pending_submission_preserves_terminal_authority_and_capital_admis
         meta={
             "brain": {},
             "pending_context": {"summary": {"count": 2}},
+            "canonical_lineage": {"decision_id": "decision-1", "sizing_id": "sizing-1"},
+            "b4_execution_quote": {
+                "quote_id": "quote-1",
+                "token": "0x" + "11" * 20,
+                "raw_amount": 100_000_000,
+                "asset_decimals": 6,
+                "asset_price_usd": 2.0,
+                "approved_notional_usd": 200.0,
+            },
             "route_family": "flashloan_atomic",
             "strategy_family": "flashloan_atomic",
             "capital_admission": {"allowed": True, "reason_code": "ok", "details": {}},
@@ -115,6 +124,9 @@ def test_build_pending_submission_preserves_terminal_authority_and_capital_admis
     svc._sync_terminal_profitability_authority(opp, result)
     pending = svc._build_pending_submission(runtime, result, opp, latency_ms=44, mode="auto")
 
+    assert pending["canonical_lineage"]["sizing_id"] == "sizing-1"
+    assert pending["b4_execution_quote"]["quote_id"] == "quote-1"
+    assert pending["approved_notional_usd"] == 200.0
     assert pending["terminal_profitability_authority"]["stage"] == "execution_preflight"
     assert pending["terminal_profitability_authority"]["live_gas_derived"] is True
     assert (
