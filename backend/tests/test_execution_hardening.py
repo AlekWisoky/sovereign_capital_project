@@ -356,3 +356,17 @@ async def test_private_execution_routes_through_relay_client(monkeypatch):
     assert _Relay.calls == [
         {"raw": "0x7369676e6564", "max_block": 102, "quality_store": quality_store}
     ]
+
+
+@pytest.mark.asyncio
+async def test_zero_sizing_multiplier_is_a_hard_execution_stop(monkeypatch):
+    monkeypatch.setattr(execution, "suggest_gas", _fake_suggest_gas)
+    monkeypatch.setattr(execution, "check_profit_and_repay", _fake_safety)
+    result = await try_execute_opportunity(
+        DummyRpc(), DummyRpc(), make_cfg(dry_run=True), DummyOpp(),
+        current_block=10, last_submitted_block=9,
+        decision=SimpleNamespace(size_mult=0.0, borrow_mult=1.0),
+    )
+    assert result.ok is False
+    assert result.reason == "non_positive_notional_multiplier"
+    assert result.attempted is False

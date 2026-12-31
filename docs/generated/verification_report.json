@@ -2,7 +2,7 @@
   "backend": {
     "pytest_command": "cd backend && pytest -q",
     "runtime_legacy_lines": 203,
-    "test_file_count": 383,
+    "test_file_count": 385,
     "test_files": [
       "backend/tests/test_95plus_realism.py",
       "backend/tests/test_adaptation_maintenance.py",
@@ -112,8 +112,10 @@
       "backend/tests/test_fioa_runtime_maintenance.py",
       "backend/tests/test_flashloan_borrowing_lifecycle_proof.py",
       "backend/tests/test_flashloan_closed_loop_family_sync_maintenance.py",
+      "backend/tests/test_flashloan_provider_contract.py",
       "backend/tests/test_flashloan_providers.py",
       "backend/tests/test_flashloan_sizing.py",
+      "backend/tests/test_flashloan_strict_caps.py",
       "backend/tests/test_frontend_routes_maintenance.py",
       "backend/tests/test_fund_os_upgrade.py",
       "backend/tests/test_fund_research_read_surface_maintenance.py",

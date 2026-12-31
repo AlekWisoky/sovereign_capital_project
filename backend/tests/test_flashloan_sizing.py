@@ -2,48 +2,9 @@ from dataclasses import replace
 
 import pytest
 
+from victor_ai_bot.execution_capture import flashloan_sizing as flashloan_sizing_module
 from victor_ai_bot.execution_capture.flashloan_sizing import choose_flashloan_size
-from victor_ai_bot.execution_capture.models import OpportunityEnvelope, SafeSizePoint
-from victor_ai_bot.flashloan_capacity import (
-    observe_flashloan_asset_capacity,
-    provider_address_from_config,
-    raw_capacity_to_usd,
-)
-from victor_ai_bot.flashloan_providers import (
-    EXECUTABLE_FLASHLOAN_PROVIDERS,
-    filter_executable_flashloan_providers,
-    is_executable_flashloan_provider,
-    normalize_flashloan_provider,
-)
-
-
-def _env():
-    return OpportunityEnvelope(
-        opportunity_id='opp-1',
-        route_id='route-1',
-        route_family='flashloan_atomic',
-        expected_profit_usd=12.0,
-        gas_estimate_usd=1.0,
-        slippage_sensitivity=0.3,
-        liquidity_fragility=0.4,
-        latency_half_life_ms=900,
-        mempool_copy_risk=0.3,
-        venue_reliability_score=0.9,
-        simulation_confidence=0.92,
-        safe_size_curve=[
-            SafeSizePoint(0.8, 6.0, 0.5, 0.2, 0.1),
-            SafeSizePoint(1.0, 8.5, 0.8, 0.3, 0.2),
-            SafeSizePoint(1.4, 12.0, 1.4, 0.7, 0.4),
-            SafeSizePoint(2.0, 10.5, 2.8, 1.6, 0.9),
-        ],
-        failure_cost_estimate=2.0,
-        freshness_score=0.95,
-        private_send_preference=True,
-        chain_id=1,
-        token_path=['WETH', 'USDC'],
-        venues=['univ3', 'curve'],
-        metadata={},
-    )
+from tests._flashloan_sizing_support import _env
 
 
 def test_flashloan_sizing_caps_fragile_large_trade():
@@ -54,13 +15,14 @@ def test_flashloan_sizing_caps_fragile_large_trade():
         flashloan_resilience={'reserve_distortion': 0.55, 'provider_priority': ['aave', 'balancer'], 'selected_provider': 'aave'},
         adversarial_state={'interference_probability': 0.45, 'stale_probability': 0.3, 'post_ordering_realized_edge': 6.0},
         treasury_state={'borrow_mult_target_cap': 3.0},
-        wealth_goal_state={'state': {'aggressivenessCap': 1.1, 'capitalCommitmentPct': 35.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 1.1, 'capitalCommitmentPct': 35.0}},
         drawdown_state={'drawdownPct': 2.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
-    assert result['allowed'] is True
-    assert result['size_mult'] < 2.0
-    assert 'reserve_distortion_cap' in result['reason_codes']
+    assert result['allowed'] is False
+    assert result['size_mult'] == 0.0
+    assert result['borrow_mult'] == 0.0
+    assert 'no_candidate_within_hard_caps' in result['reason_codes']
 
 
 def test_flashloan_sizing_blocks_on_hard_stop():
@@ -71,7 +33,7 @@ def test_flashloan_sizing_blocks_on_hard_stop():
         flashloan_resilience={'reserve_distortion': 0.2, 'provider_priority': ['aave'], 'selected_provider': 'aave'},
         adversarial_state={'interference_probability': 0.1, 'stale_probability': 0.05, 'post_ordering_realized_edge': 8.0},
         treasury_state={'borrow_mult_target_cap': 3.0},
-        wealth_goal_state={'state': {'aggressivenessCap': 1.2, 'capitalCommitmentPct': 35.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 1.2, 'capitalCommitmentPct': 35.0}},
         drawdown_state={'drawdownPct': 9.0, 'hardStop': {'active': True}},
         kill_switch_state={'suppressions': {}},
     )
@@ -86,8 +48,8 @@ def test_flashloan_sizing_caps_by_provider_and_pool_depth():
         route_plan={'score': 0.95},
         flashloan_resilience={'reserve_distortion': 0.15, 'provider_priority': ['uniswap_flash'], 'selected_provider': 'uniswap_flash', 'provider_scores': [{'provider': 'uniswap_flash', 'score': 0.8}], 'leg_states': [{'venue': 'univ3', 'distortion': 0.1, 'viable': True}, {'venue': 'curve', 'distortion': 0.12, 'viable': True}], 'route_viable': True},
         adversarial_state={'interference_probability': 0.1, 'stale_probability': 0.05, 'copy_risk': 0.05, 'post_ordering_realized_edge': 9.0},
-        treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.4}}},
-        wealth_goal_state={'state': {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
+        treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.5}}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
         drawdown_state={'drawdownPct': 1.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
@@ -103,11 +65,11 @@ def test_flashloan_sizing_can_select_fallback_provider_for_better_limit():
         flashloan_resilience={'reserve_distortion': 0.12, 'provider_priority': ['uniswap_flash', 'aave'], 'selected_provider': 'uniswap_flash', 'fallback_provider': 'aave', 'provider_scores': [{'provider': 'uniswap_flash', 'score': 0.72}, {'provider': 'aave', 'score': 0.84}], 'leg_states': [{'venue': 'univ3', 'distortion': 0.08, 'viable': True}, {'venue': 'curve', 'distortion': 0.10, 'viable': True}], 'route_viable': True},
         adversarial_state={'interference_probability': 0.08, 'stale_probability': 0.04, 'copy_risk': 0.04, 'post_ordering_realized_edge': 9.5},
         treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.45}}},
-        wealth_goal_state={'state': {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
         drawdown_state={'drawdownPct': 1.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
-    assert result['selected_provider'] in {'uniswap_flash', 'aave'}
+    assert result['selected_provider'] in {'balancer', 'aave'}
     assert result['provider_choice_reason']
     assert result['provider_candidates']
 
@@ -120,12 +82,13 @@ def test_flashloan_sizing_rejects_negative_net_ev_under_distortion():
         flashloan_resilience={'reserve_distortion': 0.62, 'provider_priority': ['aave'], 'selected_provider': 'aave', 'provider_scores': [{'provider': 'aave', 'score': 0.65}], 'leg_states': [{'venue': 'univ3', 'distortion': 0.55, 'viable': True}, {'venue': 'curve', 'distortion': 0.60, 'viable': True}], 'route_viable': True},
         adversarial_state={'interference_probability': 0.58, 'stale_probability': 0.42, 'copy_risk': 0.35, 'post_ordering_realized_edge': 2.0},
         treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.35}}},
-        wealth_goal_state={'state': {'aggressivenessCap': 0.95, 'capitalCommitmentPct': 25.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 0.95, 'capitalCommitmentPct': 25.0}},
         drawdown_state={'drawdownPct': 4.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
     assert result['allowed'] is False
-    assert 'negative_net_ev' in result['reason_codes'] or 'fragility_too_high' in result['reason_codes']
+    assert result['size_mult'] == 0.0
+    assert 'no_candidate_within_hard_caps' in result['reason_codes']
 
 
 def test_flashloan_sizing_resolves_decorated_route_family_to_capital_family_target():
@@ -141,11 +104,13 @@ def test_flashloan_sizing_resolves_decorated_route_family_to_capital_family_targ
         flashloan_resilience={'reserve_distortion': 0.12, 'provider_priority': ['aave'], 'selected_provider': 'aave'},
         adversarial_state={'interference_probability': 0.08, 'stale_probability': 0.05, 'copy_risk': 0.04, 'post_ordering_realized_edge': 9.0},
         treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.18}}},
-        wealth_goal_state={'state': {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
         drawdown_state={'drawdownPct': 1.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
-    assert result['allowed'] is True
+    assert result['allowed'] is False
+    assert result['size_mult'] == 0.0
+    assert 'no_candidate_within_hard_caps' in result['reason_codes']
     assert result['family_target_known'] is True
     assert result['resolved_family_target_key'] == 'flashloan_atomic'
     assert result['family_target_pct'] == 0.18
@@ -165,7 +130,7 @@ def test_flashloan_sizing_fails_closed_when_capital_family_target_is_zero():
         flashloan_resilience={'reserve_distortion': 0.08, 'provider_priority': ['aave'], 'selected_provider': 'aave'},
         adversarial_state={'interference_probability': 0.06, 'stale_probability': 0.03, 'copy_risk': 0.02, 'post_ordering_realized_edge': 9.0},
         treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.0}}},
-        wealth_goal_state={'state': {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
         drawdown_state={'drawdownPct': 0.5, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
@@ -173,106 +138,3 @@ def test_flashloan_sizing_fails_closed_when_capital_family_target_is_zero():
     assert 'family_target_zero' in result['reason_codes']
 
 
-def test_flashloan_provider_registry_is_fail_closed_and_deterministic():
-    assert EXECUTABLE_FLASHLOAN_PROVIDERS == ('aave', 'balancer')
-    assert normalize_flashloan_provider(' AAVE ') == 'aave'
-    assert is_executable_flashloan_provider('balancer') is True
-    assert is_executable_flashloan_provider('maker') is False
-    assert is_executable_flashloan_provider('uniswap_flash') is False
-    assert filter_executable_flashloan_providers(
-        ['maker', 'aave', 'AAVE', 'uniswap_flash', 'balancer']
-    ) == ['aave', 'balancer']
-
-
-class _FakeRpc:
-    def __init__(self, result='0x0'):
-        self.result = result
-        self.calls = []
-
-    async def eth_call(self, to, data_hex, *, block='latest', from_addr=None):
-        self.calls.append((to, data_hex, block, from_addr))
-        return type('Result', (), {'ok': True, 'result': self.result, 'error': None})()
-
-
-class _Chain:
-    aave_v3_pool = '0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2'
-    balancer_vault = '0xba12222222228d8ba445958a75a0704d566bf2c8'
-
-
-class _Cfg:
-    chain = _Chain()
-
-
-@pytest.mark.asyncio
-async def test_provider_asset_capacity_observes_raw_provider_balance():
-    rpc = _FakeRpc('0x' + format(25 * 10**18, '064x'))
-    result = await observe_flashloan_asset_capacity(
-        rpc,
-        provider=' AAVE ',
-        asset='0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-        provider_address=_Chain.aave_v3_pool,
-    )
-    assert result['ok'] is True
-    assert result['raw_available'] == 25 * 10**18
-    assert result['capacity_usd'] is None
-    assert result['source'] == 'erc20_balance_of_provider_contract'
-    assert rpc.calls[0][1].startswith('0x70a08231')
-
-
-@pytest.mark.asyncio
-async def test_provider_asset_capacity_fails_closed_for_unsupported_provider():
-    rpc = _FakeRpc()
-    result = await observe_flashloan_asset_capacity(
-        rpc,
-        provider='maker',
-        asset='0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-        provider_address=_Chain.aave_v3_pool,
-    )
-    assert result['ok'] is False
-    assert result['raw_available'] is None
-    assert result['capacity_usd'] is None
-    assert result['reason_code'].startswith('unsupported_flashloan_provider:')
-    assert rpc.calls == []
-
-
-def test_provider_capacity_usd_requires_explicit_price():
-    assert raw_capacity_to_usd(25 * 10**18, asset_price_usd=2500.0, asset_decimals=18) == pytest.approx(62_500.0)
-    with pytest.raises(ValueError, match='asset_price_usd_invalid'):
-        raw_capacity_to_usd(25 * 10**18, asset_price_usd=0.0, asset_decimals=18)
-
-
-def test_provider_address_resolution_uses_canonical_config():
-    assert provider_address_from_config(_Cfg(), 'aave') == _Chain.aave_v3_pool
-    assert provider_address_from_config(_Cfg(), 'balancer') == _Chain.balancer_vault
-    with pytest.raises(ValueError, match='unsupported_flashloan_provider:maker'):
-        provider_address_from_config(_Cfg(), 'maker')
-
-def test_flashloan_sizing_blocks_zero_wealth_goal_commitment():
-    result = choose_flashloan_size(
-        envelope=_env(), requested_size_mult=1.4, route_plan={"score": 0.95},
-        flashloan_resilience={"reserve_distortion": 0.05, "provider_priority": ["aave"], "selected_provider": "aave"},
-        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
-        treasury_state={"borrow_mult_target_cap": 4.0},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 0.0}},
-        drawdown_state={"drawdownPct": 0.5, "hardStop": {"active": False}},
-        kill_switch_state={"suppressions": {}},
-    )
-    assert result["allowed"] is False
-    assert result["size_mult"] == 0.0
-    assert result["borrow_mult"] == 0.0
-    assert result["reason_code"] == "wealth_goal_commitment_zero"
-
-
-def test_flashloan_sizing_blocks_unavailable_wealth_goal_service():
-    result = choose_flashloan_size(
-        envelope=_env(), requested_size_mult=1.4, route_plan={"score": 0.95},
-        flashloan_resilience={"reserve_distortion": 0.05, "provider_priority": ["aave"], "selected_provider": "aave"},
-        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
-        treasury_state={"borrow_mult_target_cap": 4.0},
-        wealth_goal_state={"_wealth_goal_status": "unavailable", "_wealth_goal_reason_code": "wealth_goal_state_failed"},
-        drawdown_state={"drawdownPct": 0.5, "hardStop": {"active": False}},
-        kill_switch_state={"suppressions": {}},
-    )
-    assert result["allowed"] is False
-    assert result["size_mult"] == 0.0
-    assert result["reason_code"] == "wealth_goal_state_failed"

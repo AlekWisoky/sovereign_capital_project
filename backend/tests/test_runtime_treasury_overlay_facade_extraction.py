@@ -82,4 +82,27 @@ def test_runtime_treasury_overlay_facade_is_operator_safe_on_bad_state():
         regime_label='risk_on',
     )
 
-    assert decision.borrow_mult == 1.1
+    assert decision.borrow_mult == 1.0
+
+
+
+def test_runtime_treasury_overlay_does_not_widen_flashloan_sizing():
+    runtime = _Runtime()
+    decision = _decision(borrow_mult=0.8, p_success=0.99)
+    decision.metadata = {"flashloan_resilience": {"sizing": {"allowed": True, "borrow_mult": 0.8, "size_mult": 0.8}}}
+    runtime._apply_treasury_borrow_overlay(decision=decision, treasury_state={"borrow_mult_target_cap": 3.0, "aggressiveness": {"aggressiveness_level": "HIGH", "urgency_factor": 2.0}}, regime_label="risk_on")
+    assert decision.borrow_mult == 0.8
+
+
+def test_runtime_treasury_overlay_clamps_existing_multiplier_to_strict_cap():
+    runtime = _Runtime()
+    decision = _decision(borrow_mult=1.1, p_success=0.99)
+    runtime._apply_treasury_borrow_overlay(decision=decision, treasury_state={"borrow_mult_target_cap": 0.4}, regime_label="risk_on")
+    assert decision.borrow_mult == 0.4
+
+
+def test_runtime_treasury_overlay_preserves_explicit_zero_cap():
+    runtime = _Runtime()
+    decision = _decision(borrow_mult=1.1, p_success=0.99)
+    runtime._apply_treasury_borrow_overlay(decision=decision, treasury_state={"borrow_mult_target_cap": 0.0}, regime_label="risk_on")
+    assert decision.borrow_mult == 0.0
