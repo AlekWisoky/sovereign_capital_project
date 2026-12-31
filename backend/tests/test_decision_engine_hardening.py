@@ -523,3 +523,25 @@ def test_decision_engine_passes_canonical_identity_to_xai_build(monkeypatch, tmp
     assert captured["decision_id"] == "decision_canonical_2"
     assert captured["logged_id"] == "decision_canonical_2"
 
+
+
+
+def test_borrow_cap_helper_respects_amount_caps_below_quarter_multiplier():
+    assert decision_module._cap_borrow_multiplier(
+        1.0, max_borrow_amount=100, base_amount=1_000
+    ) == 0.1
+
+
+def test_borrow_cap_helper_preserves_request_when_no_absolute_cap_is_configured():
+    assert decision_module._cap_borrow_multiplier(
+        1.4, max_borrow_amount=0, base_amount=1_000
+    ) == 1.4
+
+
+def test_borrow_cap_helper_fails_closed_on_invalid_sizing_inputs():
+    assert decision_module._cap_borrow_multiplier(
+        1.0, max_borrow_amount=100, base_amount=0
+    ) == 0.0
+    assert decision_module._cap_borrow_multiplier(
+        float("nan"), max_borrow_amount=100, base_amount=1_000
+    ) == 0.0

@@ -1,6 +1,39 @@
+from types import SimpleNamespace
+
 from victor_ai_bot.treasury.allocation_engine import allocate_capital
 from victor_ai_bot.treasury.reinvestment import reinvestment_policy
 from victor_ai_bot.treasury.metrics import capital_efficiency_metrics
+from victor_ai_bot.treasury.runtime import TreasuryRuntime
+
+
+def test_treasury_borrow_tiers_have_distinct_targets_under_one_absolute_cap():
+    runtime = object.__new__(TreasuryRuntime)
+    runtime.cfg = SimpleNamespace(borrow_mult_min=0.5, borrow_mult_cap=3.0)
+
+    low = runtime._borrow_cap_target(aggressiveness_level="LOW", urgency_factor=0.0)
+    moderate = runtime._borrow_cap_target(aggressiveness_level="MODERATE", urgency_factor=0.0)
+    high = runtime._borrow_cap_target(aggressiveness_level="HIGH", urgency_factor=0.0)
+    maximum = runtime._borrow_cap_target(aggressiveness_level="MAXIMUM", urgency_factor=0.0)
+
+    assert (low, moderate, high, maximum) == (1.0, 1.15, 1.35, 1.6)
+    assert maximum <= runtime.cfg.borrow_mult_cap
+
+
+def test_treasury_tier_target_never_exceeds_absolute_cap_below_configured_minimum():
+    runtime = object.__new__(TreasuryRuntime)
+    runtime.cfg = SimpleNamespace(borrow_mult_min=0.5, borrow_mult_cap=0.2)
+    for level in ("LOW", "MODERATE", "HIGH", "MAXIMUM"):
+        assert runtime._borrow_cap_target(
+            aggressiveness_level=level, urgency_factor=1.0
+        ) == 0.2
+
+
+def test_treasury_invalid_or_zero_absolute_cap_fails_closed():
+    runtime = object.__new__(TreasuryRuntime)
+    runtime.cfg = SimpleNamespace(borrow_mult_min=0.5, borrow_mult_cap=0.0)
+    assert runtime._borrow_cap_target(
+        aggressiveness_level="MAXIMUM", urgency_factor=1.0
+    ) == 0.0
 
 
 def test_capital_buckets_and_family_allocations():
