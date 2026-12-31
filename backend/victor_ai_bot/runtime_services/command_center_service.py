@@ -60,6 +60,8 @@ class CommandCenterService:
         "reduce_exposure_half",
         "governance_enabled",
         "aggression_mode",
+        "kelly_enabled",
+        "auto_reinvest_enabled",
         "full_system_enabled",
         "force_send_mode",
         "force_gas_mode",
@@ -197,6 +199,8 @@ class CommandCenterService:
                 incoming_mode = str(incoming or "balanced").strip().lower()
                 if current_mode != "aggressive" and incoming_mode == "aggressive":
                     return True
+            if key in {"kelly_enabled", "auto_reinvest_enabled"} and not bool(current) and bool(incoming):
+                return True
             if key == "full_system_enabled" and not bool(current) and bool(incoming):
                 return True
             if key in {"force_send_mode", "force_gas_mode"} and str(incoming or "").strip():
@@ -379,7 +383,7 @@ class CommandCenterService:
         if "aggression_mode" in built.patch:
             # Treasury's borrow-cap policy and OMAR intent use one operator mode.
             self._sync_treasury_aggression_mode(runtime, controls)
-        if "paused" in built.patch:
+        if "paused" in built.patch or "control_mode" in built.patch:
             # Assist resumes scanning but must never enable autonomous trading.
             # Auto is the only mode that may set the runtime auto_trading flag,
             # and an operator pause always wins over the requested mode.

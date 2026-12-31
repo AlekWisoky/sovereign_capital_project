@@ -25,6 +25,8 @@ class _CC:
             reduce_exposure_half=False,
             governance_enabled=governance_enabled,
             mutation_enabled=mutation_enabled,
+            kelly_enabled=False,
+            auto_reinvest_enabled=False,
             aggression_mode="balanced",
             full_system_enabled=False,
             force_send_mode="",
@@ -342,3 +344,68 @@ def test_command_center_aggression_mode_updates_treasury_runtime_override():
     assert result.ok is True
     assert rt._cc.controls.aggression_mode == "aggressive"
     assert rt._treasury.cfg.meta["aggression_mode_override"] == "aggressive"
+
+
+
+def test_command_center_requires_reason_for_enabling_capital_risk_toggles():
+    for field in ("kelly_enabled", "auto_reinvest_enabled"):
+        rt = _RT(paused=False, control_mode="assist")
+        result = CommandCenterService().apply_controls(
+            rt, {"patch": {field: True}, "reason": ""}
+        )
+        assert result.ok is False, field
+        assert result.error == "reason_required_for_posture_widening", field
+        assert getattr(rt._cc.controls, field) is False, field
+        assert rt.calls == [], field
+
+
+def test_command_center_requires_mutation_and_governance_for_enabling_capital_risk_toggles():
+    for field in ("kelly_enabled", "auto_reinvest_enabled"):
+        mutation_locked = _RT(
+            paused=False,
+            control_mode="assist",
+            mutation_enabled=False,
+            governance_enabled=True,
+        )
+        result = CommandCenterService().apply_controls(
+            mutation_locked, {"patch": {field: True}, "reason": "enable capital control"}
+        )
+        assert result.ok is False, field
+        assert result.error == "mutation_disabled", field
+        assert getattr(mutation_locked._cc.controls, field) is False, field
+        assert mutation_locked.calls == [], field
+
+        governance_locked = _RT(
+            paused=False,
+            control_mode="assist",
+            mutation_enabled=True,
+            governance_enabled=False,
+        )
+        result = CommandCenterService().apply_controls(
+            governance_locked, {"patch": {field: True}, "reason": "enable capital control"}
+        )
+        assert result.ok is False, field
+        assert result.error == "governance_disabled", field
+        assert getattr(governance_locked._cc.controls, field) is False, field
+        assert governance_locked.calls == [], field
+
+
+def test_disabling_capital_risk_toggles_remains_available_under_mutation_lock():
+    rt = _RT(
+        paused=False,
+        control_mode="assist",
+        mutation_enabled=False,
+        governance_enabled=False,
+    )
+    rt._cc.controls.kelly_enabled = True
+    rt._cc.controls.auto_reinvest_enabled = True
+
+    result = CommandCenterService().apply_controls(
+        rt,
+        {"patch": {"kellyEnabled": False, "autoReinvestEnabled": False}, "reason": ""},
+    )
+
+    assert result.ok is True
+    assert rt._cc.controls.kelly_enabled is False
+    assert rt._cc.controls.auto_reinvest_enabled is False
+    assert rt.calls == []
