@@ -109,8 +109,24 @@ def choose_flashloan_size(
     wealth_state = dict(wealth_root.get("state") or wealth_root)
     aggressiveness_raw = wealth_state.get("aggressivenessCap", wealth_state.get("aggressiveness_cap"))
     commitment_raw = wealth_state.get("capitalCommitmentPct", wealth_state.get("capital_commitment_pct"))
-    aggressiveness_cap = float(1.0 if aggressiveness_raw is None else aggressiveness_raw)
-    goal_commitment = float(25.0 if commitment_raw is None else commitment_raw)
+    wealth_goal_numeric_invalid = False
+    try:
+        aggressiveness_cap = float(1.0 if aggressiveness_raw is None else aggressiveness_raw)
+        goal_commitment = float(25.0 if commitment_raw is None else commitment_raw)
+    except (TypeError, ValueError, OverflowError):
+        aggressiveness_cap = 0.0
+        goal_commitment = 0.0
+        wealth_goal_numeric_invalid = True
+    if (
+        not math.isfinite(aggressiveness_cap)
+        or aggressiveness_cap < 0.0
+        or not math.isfinite(goal_commitment)
+        or goal_commitment < 0.0
+        or goal_commitment > 100.0
+    ):
+        aggressiveness_cap = 0.0
+        goal_commitment = 0.0
+        wealth_goal_numeric_invalid = True
     treasury_governance = treasury_governance_view(dict(treasury_state or {}))
     treasury_cap = max(
         0.0, float(treasury_governance.get("effective_borrow_mult_target_cap", 1.0))
@@ -162,6 +178,8 @@ def choose_flashloan_size(
     wealth_goal_block_reason = ""
     if wealth_status == "unavailable":
         wealth_goal_block_reason = str(wealth_root.get("_wealth_goal_reason_code") or wealth_root.get("reason_code") or "wealth_goal_unavailable")
+    elif wealth_goal_numeric_invalid:
+        wealth_goal_block_reason = "wealth_goal_state_invalid"
     elif goal_commitment <= 0.0:
         wealth_goal_block_reason = "wealth_goal_commitment_zero"
     elif aggressiveness_cap <= 0.0:

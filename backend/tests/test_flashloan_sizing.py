@@ -475,6 +475,56 @@ def test_flashloan_sizing_missing_wealth_goal_state_fails_closed():
     assert result["reason_code"] == "wealth_goal_unavailable"
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("aggressivenessCap", float("nan")),
+        ("aggressivenessCap", float("inf")),
+        ("aggressivenessCap", -0.01),
+        ("aggressivenessCap", "not-a-number"),
+        ("capitalCommitmentPct", float("nan")),
+        ("capitalCommitmentPct", float("inf")),
+        ("capitalCommitmentPct", -0.01),
+        ("capitalCommitmentPct", 100.01),
+    ],
+)
+def test_flashloan_sizing_rejects_non_finite_or_out_of_range_wealth_goal_values(field, value):
+    goal_state = {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}
+    goal_state[field] = value
+    result = choose_flashloan_size(
+        envelope=_env(), requested_size_mult=1.0, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": goal_state},
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["borrow_mult"] == 0.0
+    assert result["reason_code"] == "wealth_goal_state_invalid"
+
+
+def test_flashloan_sizing_preserves_zero_wealth_goal_commitment_reason():
+    result = choose_flashloan_size(
+        envelope=_env(), requested_size_mult=1.0, route_plan={"score": 0.95},
+        flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
+        adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
+        treasury_state={"borrow_mult_target_cap": 4.0},
+        wealth_goal_state={
+            "_wealth_goal_status": "available",
+            "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 0.0},
+        },
+        drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
+        kill_switch_state={"suppressions": {}},
+    )
+    assert result["allowed"] is False
+    assert result["size_mult"] == 0.0
+    assert result["borrow_mult"] == 0.0
+    assert result["reason_code"] == "wealth_goal_commitment_zero"
+
+
 
 def test_flashloan_sizing_never_raises_provider_cap_to_minimum_candidate(monkeypatch):
     monkeypatch.setitem(flashloan_sizing_module._PROVIDER_LIMITS, "aave", 0.4)
