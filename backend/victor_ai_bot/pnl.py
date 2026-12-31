@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS trades (
   gas_used INTEGER,
   effective_gas_price_wei TEXT,
   realized_gas_cost_wei TEXT,
+  realized_l1_fee_wei TEXT,
   realized_gas_cost_in_profit_token_wei TEXT,
   realized_profit_after_gas_wei TEXT,
   realized_profit_token TEXT,
@@ -232,6 +233,7 @@ class PnLStore:
 
                     add_col("route_id", "route_id TEXT")
                     add_col("realized_profit_token", "realized_profit_token TEXT")
+                    add_col("realized_l1_fee_wei", "realized_l1_fee_wei TEXT")
                     add_col("realized_profit_token_wei", "realized_profit_token_wei TEXT")
                     add_col(
                         "realized_gas_cost_in_profit_token_wei",
@@ -354,7 +356,21 @@ class PnLStore:
                     gas_used = int(gas_used_hex, 16) if isinstance(gas_used_hex, str) else None
                     eff_hex = receipt.get("effectiveGasPrice") or receipt.get("gasPrice")
                     eff = int(eff_hex, 16) if isinstance(eff_hex, str) else None
-                    realized_gas_cost = str((gas_used or 0) * (eff or 0))
+                    l1_fee_raw = receipt.get("l1Fee")
+                    l1_fee_wei = None
+                    if l1_fee_raw not in (None, ""):
+                        try:
+                            l1_fee_text = str(l1_fee_raw).strip()
+                            l1_fee_wei = (
+                                int(l1_fee_text, 16)
+                                if l1_fee_text.lower().startswith("0x")
+                                else int(l1_fee_text)
+                            )
+                            if l1_fee_wei < 0:
+                                l1_fee_wei = None
+                        except _COERCE_EXCEPTIONS:
+                            l1_fee_wei = None
+                    realized_gas_cost = str((gas_used or 0) * (eff or 0) + int(l1_fee_wei or 0))
 
                     realized_profit_token = None
                     realized_profit_token_wei = None
@@ -390,7 +406,7 @@ class PnLStore:
 
                                 if realized_gas_cost_in_profit is not None:
                                     realized_after_gas = str(
-                                        max(0, int(ev.profit) - int(realized_gas_cost_in_profit))
+                                        int(ev.profit) - int(realized_gas_cost_in_profit)
                                     )
                                 break
                         except _EVENT_DECODE_EXCEPTIONS as exc:
@@ -402,12 +418,13 @@ class PnLStore:
                             )
 
                     con.execute(
-                        "UPDATE trades SET receipt_status=?, gas_used=?, effective_gas_price_wei=?, realized_gas_cost_wei=?, realized_gas_cost_in_profit_token_wei=?, realized_profit_after_gas_wei=?, realized_profit_token=?, realized_profit_token_wei=?, realized_provider=?, realized_profit_usd_micro=?, realized_gas_cost_usd_micro=?, realized_profit_after_gas_usd_micro=? WHERE tx_hash=?",
+                        "UPDATE trades SET receipt_status=?, gas_used=?, effective_gas_price_wei=?, realized_gas_cost_wei=?, realized_l1_fee_wei=?, realized_gas_cost_in_profit_token_wei=?, realized_profit_after_gas_wei=?, realized_profit_token=?, realized_profit_token_wei=?, realized_provider=?, realized_profit_usd_micro=?, realized_gas_cost_usd_micro=?, realized_profit_after_gas_usd_micro=? WHERE tx_hash=?",
                         (
                             status,
                             gas_used,
                             str(eff or 0),
                             realized_gas_cost,
+                            str(l1_fee_wei) if l1_fee_wei is not None else None,
                             realized_gas_cost_in_profit,
                             realized_after_gas,
                             realized_profit_token,
@@ -437,6 +454,7 @@ class PnLStore:
                         "gas_used": gas_used,
                         "effective_gas_price_wei": str(eff or 0),
                         "realized_gas_cost_wei": realized_gas_cost,
+                        "realized_l1_fee_wei": (str(l1_fee_wei) if l1_fee_wei is not None else None),
                         "realized_gas_cost_in_profit_token_wei": realized_gas_cost_in_profit,
                         "realized_profit_token": realized_profit_token,
                         "realized_profit_token_wei": realized_profit_token_wei,

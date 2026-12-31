@@ -177,7 +177,7 @@ class ReceiptService:
         usd_value = cls._usd_from_micro(decoded.get("realized_profit_after_gas_usd_micro"))
         if usd_value is None:
             return None
-        return max(0.0, float(usd_value))
+        return float(usd_value)
 
     @classmethod
     def _gas_cost_usd(cls, decoded: Mapping[str, Any]) -> float:
@@ -195,6 +195,22 @@ class ReceiptService:
             if isinstance(pending.get("prime_loan"), Mapping)
             else {}
         )
+        route_family = str(pending.get("route_family") or "")
+        strategy_family = str(pending.get("strategy_family") or "")
+        provider = str(
+            flashloan.get("selected_provider")
+            or flashloan.get("provider")
+            or sizing.get("selected_provider")
+            or sizing.get("provider")
+            or ""
+        )
+        # The executor emits ArbExecuted.profit only after repaying Aave/Balancer
+        # principal plus premium. Keep that premium visible as provider telemetry,
+        # but never subtract its estimated USD equivalent a second time.
+        if not cls._loan_id(pending) and (
+            provider or "flash" in route_family or "flash" in strategy_family
+        ):
+            return 0.0
         candidates = [
             pending.get("borrow_cost_usd"),
             pending.get("borrowCostUsd"),
@@ -433,6 +449,12 @@ class ReceiptService:
         return repo
 
     def settled_outcome_truth(self, *, status: int, decoded: Mapping[str, Any]) -> Dict[str, Any]:
+        if decoded.get("receipt_cost_truth_verified") is False:
+            reason_code = str(
+                decoded.get("receipt_cost_truth_reason_code")
+                or "receipt_cost_truth_unavailable"
+            )
+            return {"ok": False, "reason_code": reason_code, "reason_codes": [reason_code], "verified": False}
         if int(status) != 1:
             return {"ok": True, "reason_code": "ok", "reason_codes": [], "verified": True}
         raw_usd = decoded.get("realized_profit_after_gas_usd_micro")

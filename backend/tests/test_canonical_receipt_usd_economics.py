@@ -101,3 +101,31 @@ def test_base_receipt_service_requires_explicit_usd_for_settlement_truth():
         status=1,
         decoded={"realized_profit_after_gas_wei": "6000000"},
     )["verified"] is False
+
+
+
+def test_canonical_receipt_preserves_signed_negative_realized_usd():
+    svc = CanonicalReceiptService()
+    assert svc._realized_after_usd(
+        {"realized_profit_after_gas_usd_micro": "-30000000"}, status=1
+    ) == -30.0
+    truth = svc.settled_outcome_truth(
+        status=1,
+        decoded={"realized_profit_after_gas_usd_micro": "-30000000"},
+    )
+    assert truth["ok"] is True
+    assert truth["verified"] is True
+
+
+def test_canonical_receipt_blocks_base_settlement_without_observed_l1_fee():
+    svc = CanonicalReceiptService()
+    truth = svc.settled_outcome_truth(
+        status=0,
+        decoded={
+            "receipt_cost_truth_verified": False,
+            "receipt_cost_truth_reason_code": "base_l1_fee_receipt_unavailable",
+        },
+    )
+    assert truth["ok"] is False
+    assert truth["verified"] is False
+    assert truth["reason_code"] == "base_l1_fee_receipt_unavailable"

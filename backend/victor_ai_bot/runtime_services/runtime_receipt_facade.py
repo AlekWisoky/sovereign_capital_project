@@ -38,6 +38,35 @@ class RuntimeReceiptFacade:
             _micro_to_usd(profitability.get("profit_after_costs_usd_micro")),
         )
 
+    @staticmethod
+    def _receipt_cost_components(receipt: dict, *, chain_id: int) -> dict[str, Any]:
+        """Return observed L2/L1 gas costs; Base requires the receipt l1Fee field."""
+        receipt = receipt if isinstance(receipt, dict) else {}
+
+        def quantity(value: Any) -> int | None:
+            if value is None or value == "":
+                return None
+            try:
+                raw = str(value).strip()
+                parsed = int(raw, 16) if raw.lower().startswith("0x") else int(raw)
+                return parsed if parsed >= 0 else None
+            except (TypeError, ValueError, OverflowError):
+                return None
+
+        gas_used = quantity(receipt.get("gasUsed"))
+        gas_price = quantity(receipt.get("effectiveGasPrice") or receipt.get("gasPrice"))
+        l1_fee = quantity(receipt.get("l1Fee"))
+        l2_cost = int(gas_used or 0) * int(gas_price or 0)
+        l1_required = int(chain_id or 0) == 8453
+        complete = bool(not l1_required or l1_fee is not None)
+        return {
+            "l2_gas_cost_wei": l2_cost,
+            "l1_fee_wei": l1_fee,
+            "total_gas_cost_wei": l2_cost + int(l1_fee or 0),
+            "complete": complete,
+            "reason_code": "ok" if complete else "base_l1_fee_receipt_unavailable",
+        }
+
     def _update_settlement_followthrough(
         self,
         *,
@@ -182,16 +211,11 @@ class RuntimeReceiptFacade:
                         )
                         continue
 
-                    gas_used = (
-                        int(receipt.get("gasUsed") or "0x0", 16)
-                        if isinstance(receipt.get("gasUsed"), str)
-                        else 0
+                    receipt_costs = self._receipt_cost_components(
+                        receipt,
+                        chain_id=int(getattr(self.cfg.chain, "chain_id", 0) or 0),
                     )
-                    gas_price_hex = (
-                        receipt.get("effectiveGasPrice") or receipt.get("gasPrice") or "0x0"
-                    )
-                    gas_price = int(gas_price_hex, 16) if isinstance(gas_price_hex, str) else 0
-                    gas_cost_wei = int(gas_used) * int(gas_price)
+                    gas_cost_wei = int(receipt_costs["total_gas_cost_wei"])
                     block_hex = receipt.get("blockNumber") or "0x0"
                     block_number = int(block_hex, 16) if isinstance(block_hex, str) else 0
 
@@ -228,23 +252,12 @@ class RuntimeReceiptFacade:
                     usd_net = None
                     if (
                         bool(getattr(self.cfg.execution, "usd_accounting_enabled", False))
-                        and profit_token
-                        and profit_amt is not None
                         and block_number > 0
                     ):
                         usd_pref = str(
                             getattr(self.cfg.execution, "usd_stable_preference", "usdc") or "usdc"
                         )
                         try:
-                            usd_profit = await token_to_usd_micro(
-                                rpc,
-                                chain=self.cfg.chain,
-                                token=str(profit_token),
-                                amount_wei=int(profit_amt),
-                                block_number=int(block_number),
-                                cache=self.cache,
-                                preference=usd_pref,
-                            )
                             usd_gas = await gas_wei_to_usd_micro(
                                 rpc,
                                 chain=self.cfg.chain,
@@ -253,8 +266,27 @@ class RuntimeReceiptFacade:
                                 cache=self.cache,
                                 preference=usd_pref,
                             )
-                            if usd_profit is not None and usd_gas is not None:
-                                usd_net = int(usd_profit) - int(usd_gas)
+                            if profit_token and profit_amt is not None:
+                                usd_profit = await token_to_usd_micro(
+                                    rpc,
+                                    chain=self.cfg.chain,
+                                    token=str(profit_token),
+                                    amount_wei=int(profit_amt),
+                                    block_number=int(block_number),
+                                    cache=self.cache,
+                                    preference=usd_pref,
+                                )
+                            receipt_status_hex = receipt.get("status")
+                            receipt_status = (
+                                int(receipt_status_hex, 16)
+                                if isinstance(receipt_status_hex, str)
+                                else int(receipt_status_hex or 0)
+                            )
+                            if receipt_costs["complete"] and usd_gas is not None:
+                                if receipt_status == 1 and usd_profit is not None:
+                                    usd_net = int(usd_profit) - int(usd_gas)
+                                elif receipt_status != 1:
+                                    usd_net = -int(usd_gas)
                         except _SAFE_RECEIPT_EXCEPTIONS:
                             usd_profit = None
                             usd_gas = None
@@ -276,6 +308,8 @@ class RuntimeReceiptFacade:
                             int(usd_net) if usd_net is not None else None
                         ),
                     )
+                    decoded["receipt_cost_truth_verified"] = bool(receipt_costs["complete"])
+                    decoded["receipt_cost_truth_reason_code"] = str(receipt_costs["reason_code"])
 
                 status_hex = receipt.get("status")
                 status = int(status_hex, 16) if isinstance(status_hex, str) else 0

@@ -35,12 +35,18 @@ class CanonicalReceiptService(ReceiptService):
         usd_value = cls._usd_from_micro(decoded.get("realized_profit_after_gas_usd_micro"))
         if usd_value is None:
             return None
-        return max(0.0, float(usd_value))
+        return float(usd_value)
 
     def settled_outcome_truth(
         self, *, status: int, decoded: Mapping[str, Any]
     ) -> dict[str, Any]:
-        """Require explicit USD truth for successful USD-denominated settlement."""
+        """Require explicit USD truth and complete chain-specific receipt costs."""
+        if decoded.get("receipt_cost_truth_verified") is False:
+            reason_code = str(
+                decoded.get("receipt_cost_truth_reason_code")
+                or "receipt_cost_truth_unavailable"
+            )
+            return {"ok": False, "reason_code": reason_code, "reason_codes": [reason_code], "verified": False}
         if int(status) != 1:
             return {"ok": True, "reason_code": "ok", "reason_codes": [], "verified": True}
         raw_usd = decoded.get("realized_profit_after_gas_usd_micro")
@@ -59,6 +65,15 @@ class CanonicalReceiptService(ReceiptService):
         """Refuse USD ledger settlement unless explicit USD receipt truth exists."""
         status = int(kwargs.get("status") or 0)
         decoded = kwargs.get("decoded") or {}
+        if isinstance(decoded, Mapping) and decoded.get("receipt_cost_truth_verified") is False:
+            return self.record_outcome_truth_gap(
+                runtime,
+                tx_hash=str(kwargs.get("tx_hash") or ""),
+                route_id=str(kwargs.get("route_id") or ""),
+                status=status,
+                reason_code=str(decoded.get("receipt_cost_truth_reason_code") or "receipt_cost_truth_unavailable"),
+                pending=(kwargs.get("pending") or {}),
+            )
         if status == 1:
             usd_value = self._usd_from_micro(
                 decoded.get("realized_profit_after_gas_usd_micro")
