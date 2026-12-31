@@ -55,7 +55,7 @@ def test_flashloan_sizing_caps_fragile_large_trade():
         flashloan_resilience={'reserve_distortion': 0.55, 'provider_priority': ['aave', 'balancer'], 'selected_provider': 'aave'},
         adversarial_state={'interference_probability': 0.45, 'stale_probability': 0.3, 'post_ordering_realized_edge': 6.0},
         treasury_state={'borrow_mult_target_cap': 3.0},
-        wealth_goal_state={'state': {'aggressivenessCap': 1.1, 'capitalCommitmentPct': 35.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 1.1, 'capitalCommitmentPct': 35.0}},
         drawdown_state={'drawdownPct': 2.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
@@ -73,7 +73,7 @@ def test_flashloan_sizing_blocks_on_hard_stop():
         flashloan_resilience={'reserve_distortion': 0.2, 'provider_priority': ['aave'], 'selected_provider': 'aave'},
         adversarial_state={'interference_probability': 0.1, 'stale_probability': 0.05, 'post_ordering_realized_edge': 8.0},
         treasury_state={'borrow_mult_target_cap': 3.0},
-        wealth_goal_state={'state': {'aggressivenessCap': 1.2, 'capitalCommitmentPct': 35.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 1.2, 'capitalCommitmentPct': 35.0}},
         drawdown_state={'drawdownPct': 9.0, 'hardStop': {'active': True}},
         kill_switch_state={'suppressions': {}},
     )
@@ -89,7 +89,7 @@ def test_flashloan_sizing_caps_by_provider_and_pool_depth():
         flashloan_resilience={'reserve_distortion': 0.15, 'provider_priority': ['uniswap_flash'], 'selected_provider': 'uniswap_flash', 'provider_scores': [{'provider': 'uniswap_flash', 'score': 0.8}], 'leg_states': [{'venue': 'univ3', 'distortion': 0.1, 'viable': True}, {'venue': 'curve', 'distortion': 0.12, 'viable': True}], 'route_viable': True},
         adversarial_state={'interference_probability': 0.1, 'stale_probability': 0.05, 'copy_risk': 0.05, 'post_ordering_realized_edge': 9.0},
         treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.5}}},
-        wealth_goal_state={'state': {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
         drawdown_state={'drawdownPct': 1.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
@@ -105,7 +105,7 @@ def test_flashloan_sizing_can_select_fallback_provider_for_better_limit():
         flashloan_resilience={'reserve_distortion': 0.12, 'provider_priority': ['uniswap_flash', 'aave'], 'selected_provider': 'uniswap_flash', 'fallback_provider': 'aave', 'provider_scores': [{'provider': 'uniswap_flash', 'score': 0.72}, {'provider': 'aave', 'score': 0.84}], 'leg_states': [{'venue': 'univ3', 'distortion': 0.08, 'viable': True}, {'venue': 'curve', 'distortion': 0.10, 'viable': True}], 'route_viable': True},
         adversarial_state={'interference_probability': 0.08, 'stale_probability': 0.04, 'copy_risk': 0.04, 'post_ordering_realized_edge': 9.5},
         treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.45}}},
-        wealth_goal_state={'state': {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
         drawdown_state={'drawdownPct': 1.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
@@ -122,7 +122,7 @@ def test_flashloan_sizing_rejects_negative_net_ev_under_distortion():
         flashloan_resilience={'reserve_distortion': 0.62, 'provider_priority': ['aave'], 'selected_provider': 'aave', 'provider_scores': [{'provider': 'aave', 'score': 0.65}], 'leg_states': [{'venue': 'univ3', 'distortion': 0.55, 'viable': True}, {'venue': 'curve', 'distortion': 0.60, 'viable': True}], 'route_viable': True},
         adversarial_state={'interference_probability': 0.58, 'stale_probability': 0.42, 'copy_risk': 0.35, 'post_ordering_realized_edge': 2.0},
         treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.35}}},
-        wealth_goal_state={'state': {'aggressivenessCap': 0.95, 'capitalCommitmentPct': 25.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 0.95, 'capitalCommitmentPct': 25.0}},
         drawdown_state={'drawdownPct': 4.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
@@ -144,7 +144,7 @@ def test_flashloan_sizing_resolves_decorated_route_family_to_capital_family_targ
         flashloan_resilience={'reserve_distortion': 0.12, 'provider_priority': ['aave'], 'selected_provider': 'aave'},
         adversarial_state={'interference_probability': 0.08, 'stale_probability': 0.05, 'copy_risk': 0.04, 'post_ordering_realized_edge': 9.0},
         treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.18}}},
-        wealth_goal_state={'state': {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
         drawdown_state={'drawdownPct': 1.0, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
@@ -170,7 +170,7 @@ def test_flashloan_sizing_fails_closed_when_capital_family_target_is_zero():
         flashloan_resilience={'reserve_distortion': 0.08, 'provider_priority': ['aave'], 'selected_provider': 'aave'},
         adversarial_state={'interference_probability': 0.06, 'stale_probability': 0.03, 'copy_risk': 0.02, 'post_ordering_realized_edge': 9.0},
         treasury_state={'borrow_mult_target_cap': 4.0, 'capital_engine': {'family_targets': {'flashloan_atomic': 0.0}}},
-        wealth_goal_state={'state': {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0}},
         drawdown_state={'drawdownPct': 0.5, 'hardStop': {'active': False}},
         kill_switch_state={'suppressions': {}},
     )
@@ -258,7 +258,7 @@ def test_flashloan_sizing_blocks_zero_wealth_goal_commitment():
         flashloan_resilience={"reserve_distortion": 0.05, "provider_priority": ["aave"], "selected_provider": "aave"},
         adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 4.0},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 0.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 0.0}},
         drawdown_state={"drawdownPct": 0.5, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -290,7 +290,7 @@ def test_flashloan_sizing_preserves_explicit_zero_treasury_cap():
         flashloan_resilience={"reserve_distortion": 0.05, "provider_priority": ["aave"]},
         adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 0.0},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -311,7 +311,7 @@ def test_flashloan_sizing_never_raises_family_cap_to_minimum_candidate():
         flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
         adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 4.0, "capital_engine": {"family_targets": {"flashloan_atomic": 0.10}}},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -327,7 +327,7 @@ def test_flashloan_sizing_never_raises_route_cap_to_minimum_candidate():
         flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"], "leg_states": [{"viable": True, "distortion": 0.50}]},
         adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 4.0},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -343,7 +343,7 @@ def test_flashloan_sizing_never_raises_distortion_cap_to_minimum_candidate():
         flashloan_resilience={"reserve_distortion": 0.80, "provider_priority": ["aave"]},
         adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 4.0},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -359,7 +359,7 @@ def test_flashloan_sizing_never_raises_fragility_cap_to_minimum_candidate():
         flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
         adversarial_state={"interference_probability": 1.0, "stale_probability": 0.0, "copy_risk": 0.0, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 4.0},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -375,7 +375,7 @@ def test_flashloan_sizing_never_raises_wealth_cap_to_minimum_candidate():
         flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
         adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 4.0},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 1.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 1.0}},
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -392,7 +392,7 @@ def test_flashloan_sizing_no_candidate_never_returns_positive_fallback_size():
         flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
         adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 0.4},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -409,7 +409,7 @@ def test_flashloan_sizing_rejects_invalid_requested_size_without_defaulting_to_o
         flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
         adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 4.0},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -426,7 +426,7 @@ def test_flashloan_sizing_empty_safe_curve_has_no_synthetic_positive_candidate()
         flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
         adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 4.0},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -451,7 +451,7 @@ def test_flashloan_pool_depth_cap_uses_actual_sub_tenth_curve_multiplier():
         flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
         adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 4.0},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -483,7 +483,7 @@ def test_flashloan_sizing_never_raises_provider_cap_to_minimum_candidate(monkeyp
         flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
         adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 4.0},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -507,7 +507,7 @@ def test_flashloan_sizing_keeps_pool_depth_as_a_strict_ceiling():
         flashloan_resilience={"reserve_distortion": 0.02, "provider_priority": ["aave"]},
         adversarial_state={"interference_probability": 0.02, "stale_probability": 0.02, "post_ordering_realized_edge": 10.0},
         treasury_state={"borrow_mult_target_cap": 4.0},
-        wealth_goal_state={"state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}},
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
     )
@@ -533,8 +533,7 @@ def test_flashloan_sizing_exposes_effective_notional_under_every_strict_cap():
             "post_ordering_realized_edge": 10.0,
         },
         treasury_state={"borrow_mult_target_cap": 3.0},
-        wealth_goal_state={
-            "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}
         },
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},
@@ -575,8 +574,7 @@ def test_flashloan_sizing_blocks_unregistered_provider_without_fallback():
             "post_ordering_realized_edge": 10.0,
         },
         treasury_state={"borrow_mult_target_cap": 3.0},
-        wealth_goal_state={
-            "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}
+        wealth_goal_state={"_wealth_goal_status": "available", "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0}
         },
         drawdown_state={"drawdownPct": 0.0, "hardStop": {"active": False}},
         kill_switch_state={"suppressions": {}},

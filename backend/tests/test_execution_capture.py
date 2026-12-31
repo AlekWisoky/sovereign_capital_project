@@ -31,6 +31,10 @@ def make_opp(mev=0.2, profit_usd=12.0, gas_usd=2.0):
             'gas_ratio': 0.2,
             'p_success': 0.82,
             'aqe': {'mev_risk': mev},
+            'wealth_goal': {
+                '_wealth_goal_status': 'available',
+                'state': {'aggressivenessCap': 1.0, 'capitalCommitmentPct': 30.0},
+            },
             'unit_econ': {'gas_cost_usd_micro': int(gas_usd * 1_000_000)},
         },
     )
@@ -134,7 +138,10 @@ def test_flashloan_zero_size_multiplier_is_preserved_as_a_drop(tmp_path, monkeyp
                           "reason_codes": ["wealth_goal_commitment_zero"]},
     )
     opportunity = make_opp(mev=0.2, profit_usd=25.0, gas_usd=1.0)
-    opportunity.meta["wealth_goal"] = {"state": {"capitalCommitmentPct": 0.0, "aggressivenessCap": 1.0}}
+    opportunity.meta["wealth_goal"] = {
+        "_wealth_goal_status": "available",
+        "state": {"capitalCommitmentPct": 0.0, "aggressivenessCap": 1.0},
+    }
     decision = engine.evaluate(opportunity, chain_id=1, regime="balanced")
     assert decision.action == "drop"
     assert decision.size_mult == 0.0
