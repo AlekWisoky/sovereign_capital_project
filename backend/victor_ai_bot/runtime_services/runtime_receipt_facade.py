@@ -185,6 +185,60 @@ class RuntimeReceiptFacade:
                 critical=False,
             )
 
+    async def _receipt_usd_gas_cost_micro(
+        self, rpc: Any, *, total_gas_cost_wei: int, block_number: int, preference: str
+    ) -> int | None:
+        return await gas_wei_to_usd_micro(
+            rpc,
+            chain=self.cfg.chain,
+            gas_cost_wei=int(total_gas_cost_wei),
+            block_number=int(block_number),
+            cache=self.cache,
+            preference=preference,
+        )
+
+    async def _receipt_profit_usd_micro(
+        self,
+        rpc: Any,
+        *,
+        profit_token: str | None,
+        profit_amt: int | None,
+        block_number: int,
+        preference: str,
+    ) -> int | None:
+        if not profit_token or profit_amt is None:
+            return None
+        return await token_to_usd_micro(
+            rpc,
+            chain=self.cfg.chain,
+            token=str(profit_token),
+            amount_wei=int(profit_amt),
+            block_number=int(block_number),
+            cache=self.cache,
+            preference=preference,
+        )
+
+    @staticmethod
+    def _receipt_status_code(receipt: dict) -> int:
+        value = receipt.get("status")
+        return int(value, 16) if isinstance(value, str) else int(value or 0)
+
+    @staticmethod
+    def _receipt_after_gas_usd_micro(
+        *,
+        status: int,
+        receipt_cost_complete: bool,
+        profit_usd_micro: int | None,
+        gas_usd_micro: int | None,
+    ) -> int | None:
+        if not receipt_cost_complete or gas_usd_micro is None:
+            return None
+        if int(status) != 1:
+            return -int(gas_usd_micro)
+        if profit_usd_micro is None:
+            return None
+        return int(profit_usd_micro) - int(gas_usd_micro)
+
     async def _receipt_usd_economics(
         self,
         rpc: Any,
@@ -204,35 +258,25 @@ class RuntimeReceiptFacade:
                 getattr(self.cfg.execution, "usd_stable_preference", "usdc") or "usdc"
             )
             try:
-                usd_gas = await gas_wei_to_usd_micro(
+                usd_gas = await self._receipt_usd_gas_cost_micro(
                     rpc,
-                    chain=self.cfg.chain,
-                    gas_cost_wei=int(receipt_costs["total_gas_cost_wei"]),
+                    total_gas_cost_wei=int(receipt_costs["total_gas_cost_wei"]),
                     block_number=int(block_number),
-                    cache=self.cache,
                     preference=preference,
                 )
-                if profit_token and profit_amt is not None:
-                    usd_profit = await token_to_usd_micro(
-                        rpc,
-                        chain=self.cfg.chain,
-                        token=str(profit_token),
-                        amount_wei=int(profit_amt),
-                        block_number=int(block_number),
-                        cache=self.cache,
-                        preference=preference,
-                    )
-                status_value = receipt.get("status")
-                status = (
-                    int(status_value, 16)
-                    if isinstance(status_value, str)
-                    else int(status_value or 0)
+                usd_profit = await self._receipt_profit_usd_micro(
+                    rpc,
+                    profit_token=profit_token,
+                    profit_amt=profit_amt,
+                    block_number=int(block_number),
+                    preference=preference,
                 )
-                if receipt_costs.get("complete") and usd_gas is not None:
-                    if status == 1 and usd_profit is not None:
-                        usd_net = int(usd_profit) - int(usd_gas)
-                    elif status != 1:
-                        usd_net = -int(usd_gas)
+                usd_net = self._receipt_after_gas_usd_micro(
+                    status=self._receipt_status_code(receipt),
+                    receipt_cost_complete=bool(receipt_costs.get("complete")),
+                    profit_usd_micro=usd_profit,
+                    gas_usd_micro=usd_gas,
+                )
             except _SAFE_RECEIPT_EXCEPTIONS:
                 usd_profit = None
                 usd_gas = None

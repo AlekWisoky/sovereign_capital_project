@@ -77,3 +77,22 @@ def test_pnl_store_persists_base_l1_fee_and_signed_after_gas_profit(tmp_path, mo
     assert decoded["realized_l1_fee_wei"] == "3"
     assert decoded["realized_gas_cost_wei"] == "5"
     assert decoded["realized_profit_after_gas_wei"] == "-3"
+
+
+
+def test_receipt_after_gas_usd_preserves_successful_loss():
+    assert RuntimeReceiptFacade._receipt_after_gas_usd_micro(
+        status=1,
+        receipt_cost_complete=True,
+        profit_usd_micro=8_000_000,
+        gas_usd_micro=10_000_000,
+    ) == -2_000_000
+
+
+def test_reverted_receipt_records_negative_gas_only():
+    assert RuntimeReceiptFacade._receipt_after_gas_usd_micro(
+        status=0,
+        receipt_cost_complete=True,
+        profit_usd_micro=None,
+        gas_usd_micro=500_000,
+    ) == -500_000
