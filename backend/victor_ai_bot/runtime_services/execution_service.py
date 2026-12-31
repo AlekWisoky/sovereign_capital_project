@@ -2569,6 +2569,8 @@ class ExecutionService:
             else {}
         )
         brain = dict(meta.get("brain") or {}) if isinstance(meta.get("brain"), dict) else {}
+        canonical_lineage = dict(meta.get("canonical_lineage") or {}) if isinstance(meta.get("canonical_lineage"), dict) else {}
+        b4_execution_quote = dict(plan.get("b4_execution_quote") or meta.get("b4_execution_quote") or {}) if isinstance(plan.get("b4_execution_quote") or meta.get("b4_execution_quote"), dict) else {}
         capture_meta = (
             dict(meta.get("capture") or {}) if isinstance(meta.get("capture"), dict) else {}
         )
@@ -2644,6 +2646,10 @@ class ExecutionService:
             "latency_ms": int(latency_ms or 0),
             "mode": str(mode or "manual"),
             "route_id": str(getattr(opp, "route_id", "") or plan.get("route_id") or ""),
+            "opportunity_id": str(getattr(opp, "id", "") or ""),
+            "canonical_lineage": canonical_lineage,
+            "b4_execution_quote": b4_execution_quote,
+            "approved_notional_usd": b4_execution_quote.get("approved_notional_usd"),
             "rl_state": str(brain.get("state") or brain.get("rl_state") or ""),
             "rl_action": int(brain.get("action_index") or brain.get("rl_action_index") or -1),
             "aqe_action": str(brain.get("aqe_action") or ""),

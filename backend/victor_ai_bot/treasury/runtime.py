@@ -454,7 +454,7 @@ class TreasuryRuntime:
             out["capital_engine"] = {}
         try:
             out["reinvestment_policy"] = reinvestment_policy(
-                realized_profit_wei=int(realized),
+                reinvestable_profit_usd=float(bankroll_state.get("reinvestable_profit_usd") or 0.0),
                 aggressiveness_level=str(effective_level),
                 auto_reinvest_enabled=bool(
                     (self.cfg.meta or {}).get("auto_reinvest_enabled", False)

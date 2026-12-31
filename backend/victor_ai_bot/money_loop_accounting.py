@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+import math
 from typing import Any, Mapping
 
 _SAFE_EXCEPTIONS = (AttributeError, KeyError, TypeError, ValueError)
@@ -18,6 +19,8 @@ class SettledReceiptEconomics:
     borrow_cost_usd: float
     signed_pnl_usd: float
     success: bool
+    principal_usd: float | None = None
+    principal_asset_token: str = ""
     source: str = "canonical_receipt_settlement"
 
     @property
@@ -63,6 +66,10 @@ class MoneyLoopAccounting:
         realized_after_gas_usd = cls._safe_float(meta.get("realized_after_gas_usd"), 0.0)
         gas_cost_usd = cls._safe_float(meta.get("gas_cost_usd"), 0.0)
         borrow_cost_usd = cls._safe_float(meta.get("borrow_cost_usd"), 0.0)
+        principal_usd = cls._safe_float(meta.get("principal_usd"), 0.0)
+        if not math.isfinite(principal_usd) or principal_usd <= 0.0:
+            principal_usd = None
+        principal_asset_token = str(meta.get("principal_asset_token") or "").strip().lower()
         net_value = meta.get("net_realized_usd")
         if net_value is None:
             signed_pnl_usd = realized_after_gas_usd - borrow_cost_usd
@@ -81,6 +88,8 @@ class MoneyLoopAccounting:
             borrow_cost_usd=round(borrow_cost_usd, 8),
             signed_pnl_usd=round(signed_pnl_usd, 8),
             success=bool(status == 1),
+            principal_usd=round(principal_usd, 8) if principal_usd is not None else None,
+            principal_asset_token=principal_asset_token,
         )
 
     @classmethod

@@ -22,6 +22,7 @@ class BoundExecutionQuote:
     def to_dict(self) -> dict[str, Any]:
         return {
             "quote_id": self.quote.quote_id,
+            "token": self.quote.token,
             "quoted_at_ms": self.quote.quoted_at_ms,
             "block_number": self.quote.block_number,
             "asset_price_usd": self.quote.asset_price_usd,

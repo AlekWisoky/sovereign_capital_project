@@ -28,6 +28,25 @@ def _dict(value: Any) -> dict[str, Any]:
     return dict(value) if isinstance(value, Mapping) else {}
 
 
+def _quote_principal_economics(quote: Mapping[str, Any]) -> dict[str, Any]:
+    raw = _dict(quote)
+    try:
+        amount = int(raw.get("raw_amount"))
+        decimals = int(raw.get("asset_decimals"))
+        price = float(raw.get("asset_price_usd"))
+    except (TypeError, ValueError, OverflowError):
+        return {"principal_usd": None, "principal_asset_token": ""}
+    if amount <= 0 or decimals < 0 or decimals > 255 or not math.isfinite(price) or price <= 0.0:
+        return {"principal_usd": None, "principal_asset_token": ""}
+    principal_usd = (float(amount) / float(10 ** decimals)) * price
+    if not math.isfinite(principal_usd) or principal_usd <= 0.0:
+        principal_usd = None
+    return {
+        "principal_usd": round(principal_usd, 8) if principal_usd is not None else None,
+        "principal_asset_token": _text(raw.get("token") or raw.get("asset_token")).lower(),
+    }
+
+
 def _outcome_id(lineage: Mapping[str, Any], receipt_id: str) -> str:
     """Return one idempotent outcome identity for the persisted settlement."""
     existing = _text(lineage.get("outcome_id"))
@@ -70,6 +89,7 @@ class CanonicalCapitalWriteService(CapitalWriteService):
         resolved_route_id = _text(context.get("route_id") or route_id or lineage.get("route_id"))
         action = _text(context.get("action") or lineage.get("action"))
         strategy_id = _text(context.get("strategy_id") or lineage.get("strategy_id"))
+        principal = _quote_principal_economics(_dict(context.get("b4_execution_quote")))
         outcome_id = _text(context.get("outcome_id"))
         if not outcome_id and bool(outcome_truth_verified):
             outcome_id = _outcome_id(
@@ -154,6 +174,9 @@ class CanonicalCapitalWriteService(CapitalWriteService):
                 "truth_verified": bool(outcome_truth_verified),
                 "settlement_status": "settled" if int(status) == 1 else "failed",
                 "amount_in_wei": int(amount_in),
+                "principal_usd": principal["principal_usd"],
+                "principal_asset_token": principal["principal_asset_token"],
+                "principal_quote_id": _text(_dict(context.get("b4_execution_quote")).get("quote_id")),
                 "net_realized_usd": float(net_realized_usd),
                 "realized_after_gas_usd": float(realized_after_usd),
             }

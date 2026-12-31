@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
 from collections import deque
@@ -85,6 +86,7 @@ class BankrollManager:
             "sizing_updated_ts_ms": int(self.state.sizing_updated_ts_ms or 0),
             "recent_results": [int(v) for v in list(self.state.recent_results)],
             "recent_returns": [float(v) for v in list(self.state.recent_returns)],
+            "recent_return_basis": "usd_pnl_over_verified_usd_principal_v1",
         }
 
     def _load_state(self) -> BankrollState:
@@ -104,7 +106,10 @@ class BankrollManager:
         except _SAFE_BANKROLL_STATE_IO_EXCEPTIONS:
             recent_results = deque(maxlen=window)
         try:
-            recent_returns = deque([float(v) for v in list(payload.get("recent_returns") or [])], maxlen=window)
+            if payload.get("recent_return_basis") != "usd_pnl_over_verified_usd_principal_v1":
+                recent_returns = deque(maxlen=window)
+            else:
+                recent_returns = deque([float(v) for v in list(payload.get("recent_returns") or [])], maxlen=window)
         except _SAFE_BANKROLL_STATE_IO_EXCEPTIONS:
             recent_returns = deque(maxlen=window)
         return BankrollState(
@@ -208,7 +213,7 @@ class BankrollManager:
         results = [int(v) for v in list(self.state.recent_results)]
         returns = [float(v) for v in list(self.state.recent_returns)]
         results.append(1 if bool(success) else 0)
-        returns.append(float(max(0, int(realized_profit_after_gas_wei))) / float(amt_in) if bool(success) else 0.0)
+        # Legacy wei-only outcomes are not valid USD-normalized Kelly observations.
         window = max(1, int(getattr(self.cfg, "kelly_window", 50) or 50))
         payload["recent_results"] = results[-window:]
         payload["recent_returns"] = returns[-window:]
@@ -221,12 +226,11 @@ class BankrollManager:
         payload["last_amount_in_wei"] = amount_in
         payload["realized_pnl_usd"] = float(payload.get("realized_pnl_usd") or 0.0) + pnl
         payload["realized_loss_usd"] = float(payload.get("realized_loss_usd") or 0.0) + economics.loss_usd
-        payload["reinvestable_profit_usd"] = float(payload.get("reinvestable_profit_usd") or 0.0) + economics.reinvestable_profit_usd
+        payload["reinvestable_profit_usd"] = max(0.0, float(payload.get("reinvestable_profit_usd") or 0.0) + pnl)
         payload["last_settled_receipt_id"] = str(economics.receipt_id or "")
         payload["last_settled_transaction_id"] = str(economics.transaction_id or "")
         payload["last_settled_pnl_usd"] = pnl
-        if economics.success and economics.realized_after_gas_wei > 0:
-            payload["realized_profit_wei"] = int(payload.get("realized_profit_wei") or 0) + int(economics.realized_after_gas_wei)
+        # Do not aggregate raw profit wei across potentially different settlement tokens.
         if pnl > 0:
             payload["success_streak"] = int(payload.get("success_streak") or 0) + 1
             payload["fail_streak"] = 0
@@ -239,8 +243,9 @@ class BankrollManager:
         payload["sizing_updated_ts_ms"] = int(now_ms)
         results = [int(v) for v in list(self.state.recent_results)]
         returns = [float(v) for v in list(self.state.recent_returns)]
-        results.append(1 if pnl > 0 else 0)
-        returns.append(float(pnl) / float(amount_in))
+        if economics.principal_usd is not None and economics.principal_usd > 0.0:
+            results.append(1 if pnl > 0 else 0)
+            returns.append(float(pnl) / float(economics.principal_usd))
         window = max(1, int(getattr(self.cfg, "kelly_window", 50) or 50))
         payload["recent_results"] = results[-window:]
         payload["recent_returns"] = returns[-window:]
@@ -269,7 +274,11 @@ class BankrollManager:
             profit_updated_ts_ms=int(state_payload.get("profit_updated_ts_ms") or self._now_ms()),
             sizing_updated_ts_ms=int(state_payload.get("sizing_updated_ts_ms") or self._now_ms()),
             recent_results=deque([int(v) for v in list(state_payload.get("recent_results") or [])], maxlen=window),
-            recent_returns=deque([float(v) for v in list(state_payload.get("recent_returns") or [])], maxlen=window),
+            recent_returns=(
+                deque([float(v) for v in list(state_payload.get("recent_returns") or [])], maxlen=window)
+                if state_payload.get("recent_return_basis") == "usd_pnl_over_verified_usd_principal_v1"
+                else deque(maxlen=window)
+            ),
         )
         self._save_state()
 
@@ -291,10 +300,7 @@ class BankrollManager:
 
     def record_trade(self, *, success: bool, realized_profit_after_gas_wei: int, amount_in_wei: int | None = None) -> None:
         state_payload = self.project_trade_state(success=bool(success), realized_profit_after_gas_wei=int(realized_profit_after_gas_wei), amount_in_wei=amount_in_wei)
-        if bool(success):
-            legacy_profit = float(max(0, int(realized_profit_after_gas_wei)))
-            state_payload["realized_pnl_usd"] = float(state_payload.get("realized_pnl_usd") or 0.0) + legacy_profit
-            state_payload["reinvestable_profit_usd"] = float(state_payload.get("reinvestable_profit_usd") or 0.0) + legacy_profit
+        # Legacy wei-only outcomes do not establish USD PnL or reinvestment eligibility.
         self.apply_state_payload(state_payload)
         self._record_history(event_type="trade_recorded", payload={"success": bool(success), "realized_profit_after_gas_wei": int(realized_profit_after_gas_wei), "amount_in_wei": int(state_payload.get("last_amount_in_wei") or 0)})
 
@@ -308,30 +314,39 @@ class BankrollManager:
         if base <= 0:
             return 0
         cap = max(0, int(self.cfg.max_borrow_amount_wei))
-        can_reinvest = float(self.state.realized_pnl_usd) > 0.0
-        if not self.cfg.auto_reinvest_enabled or self.cfg.reinvest_rate_pct <= 0 or not can_reinvest:
-            amt = int(base)
-        else:
-            reinvest = (int(self.state.realized_profit_wei) * int(self.cfg.reinvest_rate_pct)) // 100
-            amt = int(base + reinvest)
+        can_reinvest = (
+            bool(self.cfg.auto_reinvest_enabled)
+            and int(self.cfg.reinvest_rate_pct) > 0
+            and float(self.state.reinvestable_profit_usd) > 0.0
+        )
+        reinvest_budget_usd = (
+            float(self.state.reinvestable_profit_usd) * float(self.cfg.reinvest_rate_pct) / 100.0
+            if can_reinvest
+            else 0.0
+        )
+        # Never add USD or heterogeneous token wei to raw borrow-token wei.
+        # The budget remains reserved until a fresh quote and capital credit exist.
+        amt = int(base)
         if bool(self.cfg.kelly_enabled) and len(self.state.recent_returns) >= int(getattr(self.cfg, "kelly_min_history", 20) or 20):
             kf = self._kelly_fraction()
             scale = max(0.25, min(3.0, 0.5 + 2.0 * float(kf)))
             amt = int(max(1, int(float(amt) * float(scale))))
-        if cap > 0:
-            amt = min(amt, cap)
         if self.state.fail_streak >= 2:
             amt = max(base, amt // 2)
+        if cap > 0:
+            amt = min(amt, cap)
         self.state.last_amount_in_wei = amt
         self._touch(sizing=True); self._save_state()
-        self._record_history(event_type="sizing_decision", payload={"recommended_amount_in_wei": int(amt), "signed_realized_pnl_usd": float(self.state.realized_pnl_usd), "reinvestmentEligible": bool(can_reinvest)})
+        self._record_history(event_type="sizing_decision", payload={"recommended_amount_in_wei": int(amt), "signed_realized_pnl_usd": float(self.state.realized_pnl_usd), "reinvestmentEligible": bool(can_reinvest), "reinvestmentBudgetUsd": round(reinvest_budget_usd, 8), "reinvestmentAppliedToBorrowAmount": False, "reinvestmentBlockReason": "fresh_borrow_asset_usd_quote_and_capital_authority_credit_required" if can_reinvest else ""})
         return amt
 
     def _kelly_fraction(self) -> float:
         rets = list(self.state.recent_returns)
-        if not rets:
-            return float(self.cfg.kelly_min_fraction)
+        if not rets or any(not math.isfinite(float(value)) for value in rets):
+            return 0.0
         mu = sum(float(r) for r in rets) / float(len(rets))
+        if not math.isfinite(mu) or mu <= 0.0:
+            return 0.0
         var = sum((float(r) - mu) ** 2 for r in rets) / float(max(1, len(rets) - 1))
         p = float(sum(1 for r in rets if float(r) > 0.0)) / float(len(rets))
         vd = float(self.cfg.volatility_downscale)
@@ -339,5 +354,7 @@ class BankrollManager:
             f = float(p) * 0.10
         else:
             f = (mu / var) * (0.5 + 0.5 * p)
-        f = max(0.0, f); f = f * (1.0 - max(0.0, min(0.80, vd)))
+        f = max(0.0, f) * (1.0 - max(0.0, min(0.80, vd)))
+        if not math.isfinite(f) or f <= 0.0:
+            return 0.0
         return float(max(float(self.cfg.kelly_min_fraction), min(float(self.cfg.kelly_cap_fraction), f)))
