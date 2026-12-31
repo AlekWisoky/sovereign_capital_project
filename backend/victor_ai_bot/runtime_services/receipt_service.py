@@ -185,6 +185,26 @@ class ReceiptService:
         return max(0.0, float(usd_value or 0.0))
 
     @classmethod
+    def _external_flashloan_premium_already_net(
+        cls,
+        pending: Mapping[str, Any],
+        flashloan: Mapping[str, Any],
+        sizing: Mapping[str, Any],
+    ) -> bool:
+        if cls._loan_id(pending):
+            return False
+        provider = str(
+            flashloan.get("selected_provider")
+            or flashloan.get("provider")
+            or sizing.get("selected_provider")
+            or sizing.get("provider")
+            or ""
+        )
+        route_family = str(pending.get("route_family") or "")
+        strategy_family = str(pending.get("strategy_family") or "")
+        return bool(provider or "flash" in route_family or "flash" in strategy_family)
+
+    @classmethod
     def _borrow_cost_usd(cls, pending: Mapping[str, Any]) -> float:
         capture_meta = cls._capture_metadata(pending)
         flashloan = dict(capture_meta.get("flashloan_resilience") or {})
@@ -195,21 +215,8 @@ class ReceiptService:
             if isinstance(pending.get("prime_loan"), Mapping)
             else {}
         )
-        route_family = str(pending.get("route_family") or "")
-        strategy_family = str(pending.get("strategy_family") or "")
-        provider = str(
-            flashloan.get("selected_provider")
-            or flashloan.get("provider")
-            or sizing.get("selected_provider")
-            or sizing.get("provider")
-            or ""
-        )
-        # The executor emits ArbExecuted.profit only after repaying Aave/Balancer
-        # principal plus premium. Keep that premium visible as provider telemetry,
-        # but never subtract its estimated USD equivalent a second time.
-        if not cls._loan_id(pending) and (
-            provider or "flash" in route_family or "flash" in strategy_family
-        ):
+        # ArbExecuted.profit is already net of external flashloan principal+premium.
+        if cls._external_flashloan_premium_already_net(pending, flashloan, sizing):
             return 0.0
         candidates = [
             pending.get("borrow_cost_usd"),

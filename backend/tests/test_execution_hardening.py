@@ -338,6 +338,11 @@ async def test_private_execution_routes_through_relay_client(monkeypatch):
         return 1, 1
 
     monkeypatch.setattr(execution, "suggest_gas", _gas)
+
+    async def _observed_provider_fee(*args, **kwargs):
+        return {"ok": True, "fee_bps": 9, "reason": "observed"}
+
+    monkeypatch.setattr(execution, "observe_flashloan_fee_bps", _observed_provider_fee)
     monkeypatch.setenv("EXEC_KEY", "0x" + "11" * 32)
     quality_store = object()
 

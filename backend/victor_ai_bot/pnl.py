@@ -332,6 +332,18 @@ class PnLStore:
                 self._mark_state("db", ok=False, code="db_add_trade_failed", error=exc)
                 raise
 
+    @staticmethod
+    def _receipt_l1_fee_wei(receipt: Dict[str, Any]) -> Optional[int]:
+        raw = receipt.get("l1Fee")
+        if raw in (None, ""):
+            return None
+        try:
+            text = str(raw).strip()
+            value = int(text, 16) if text.lower().startswith("0x") else int(text)
+            return value if value >= 0 else None
+        except _COERCE_EXCEPTIONS:
+            return None
+
     async def update_receipt(
         self,
         tx_hash: str,
@@ -356,20 +368,7 @@ class PnLStore:
                     gas_used = int(gas_used_hex, 16) if isinstance(gas_used_hex, str) else None
                     eff_hex = receipt.get("effectiveGasPrice") or receipt.get("gasPrice")
                     eff = int(eff_hex, 16) if isinstance(eff_hex, str) else None
-                    l1_fee_raw = receipt.get("l1Fee")
-                    l1_fee_wei = None
-                    if l1_fee_raw not in (None, ""):
-                        try:
-                            l1_fee_text = str(l1_fee_raw).strip()
-                            l1_fee_wei = (
-                                int(l1_fee_text, 16)
-                                if l1_fee_text.lower().startswith("0x")
-                                else int(l1_fee_text)
-                            )
-                            if l1_fee_wei < 0:
-                                l1_fee_wei = None
-                        except _COERCE_EXCEPTIONS:
-                            l1_fee_wei = None
+                    l1_fee_wei = self._receipt_l1_fee_wei(receipt)
                     realized_gas_cost = str((gas_used or 0) * (eff or 0) + int(l1_fee_wei or 0))
 
                     realized_profit_token = None
