@@ -29,3 +29,33 @@ def _env():
         metadata={},
     )
 
+
+
+def _choose_sizing(**overrides):
+    """Run the selector with one explicit, normalized available-goal fixture."""
+    from victor_ai_bot.execution_capture.flashloan_sizing import choose_flashloan_size
+
+    arguments = {
+        "envelope": _env(),
+        "requested_size_mult": 1.4,
+        "route_plan": {"score": 0.95},
+        "flashloan_resilience": {
+            "reserve_distortion": 0.02,
+            "provider_priority": ["aave"],
+            "selected_provider": "aave",
+        },
+        "adversarial_state": {
+            "interference_probability": 0.02,
+            "stale_probability": 0.02,
+            "post_ordering_realized_edge": 10.0,
+        },
+        "treasury_state": {"borrow_mult_target_cap": 4.0},
+        "wealth_goal_state": {
+            "_wealth_goal_status": "available",
+            "state": {"aggressivenessCap": 1.0, "capitalCommitmentPct": 30.0},
+        },
+        "drawdown_state": {"drawdownPct": 0.0, "hardStop": {"active": False}},
+        "kill_switch_state": {"suppressions": {}},
+    }
+    arguments.update(overrides)
+    return choose_flashloan_size(**arguments)

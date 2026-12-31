@@ -4,7 +4,7 @@ import pytest
 
 from victor_ai_bot.execution_capture import flashloan_sizing as flashloan_sizing_module
 from victor_ai_bot.execution_capture.flashloan_sizing import choose_flashloan_size
-from _flashloan_sizing_support import _env
+from tests._flashloan_sizing_support import _env
 
 
 def test_flashloan_sizing_caps_fragile_large_trade():

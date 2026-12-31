@@ -5,7 +5,7 @@
 - generated_at_iso: 2026-12-09T20:08:45.957000Z
 - thin_shell_runtime_py_lines: 47
 - thin_shell_api_py_lines: 21
-- backend_test_file_count: 383
+- backend_test_file_count: 385
 - mobile_test_file_count: 19
 - route_count: 167
 - route_count_basis: app_routes
