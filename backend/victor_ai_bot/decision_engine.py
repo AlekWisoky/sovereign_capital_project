@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
 from dataclasses import dataclass, field
@@ -43,6 +44,22 @@ def _int(x: Any) -> int:
         return int(amount)
     except (OverflowError, ValueError):
         return 0
+
+def _cap_borrow_multiplier(
+    borrow_multiplier: float, *, max_borrow_amount: int, base_amount: int
+) -> float:
+    try:
+        requested = float(borrow_multiplier)
+        maximum = int(max_borrow_amount)
+        base = int(base_amount)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    if not math.isfinite(requested) or requested <= 0.0 or base <= 0:
+        return 0.0
+    if maximum <= 0:
+        return requested
+    return float(min(requested, max(0.0, float(maximum) / float(base))))
+
 
 def _canonical_decision_id_from_extra(extra: Dict[str, Any]) -> str:
     lineage = extra.get("canonical_lineage")
@@ -279,7 +296,7 @@ class DecisionEngine:
             # Apply risk multiplier as a pure shrink factor (organizational/human control).
             if risk_mult_safe < 1.0:
                 size_mult = float(max(0.10, min(1.0, size_mult * risk_mult_safe)))
-                borrow_mult = float(max(0.25, min(borrow_mult, borrow_mult * risk_mult_safe)))
+                borrow_mult = float(max(0.0, min(borrow_mult, borrow_mult * max(0.0, risk_mult_safe))))
 
             # Safety gate: only allow upsizing when p_success and margin are strong.
             if borrow_mult > 1.0:
@@ -289,9 +306,11 @@ class DecisionEngine:
             # Hard cap: max_borrow_amount
             max_borrow = _int(getattr(cfg.safety, "max_borrow_amount", "0") or "0")
             base_amount = int(max(1, feats.amount_in_wei))
-            if max_borrow > 0:
-                max_mult = float(max_borrow) / float(base_amount)
-                borrow_mult = min(borrow_mult, max(0.25, max_mult))
+            borrow_mult = _cap_borrow_multiplier(
+                borrow_mult,
+                max_borrow_amount=max_borrow,
+                base_amount=base_amount,
+            )
 
             # Predicted scaling (approx): profit scales with notional; gas cost scales with gas mode.
             notional_mult = max(0.0, float(size_mult) * float(borrow_mult))

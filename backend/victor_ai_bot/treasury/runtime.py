@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
 from dataclasses import asdict
@@ -283,21 +284,30 @@ class TreasuryRuntime:
         return out
 
     def _borrow_cap_target(self, *, aggressiveness_level: str, urgency_factor: float) -> float:
-        base_cap = float(self.cfg.borrow_mult_cap)
+        absolute_cap = float(self.cfg.borrow_mult_cap)
+        configured_min = float(self.cfg.borrow_mult_min)
+        if not math.isfinite(absolute_cap) or absolute_cap <= 0.0:
+            return 0.0
+        if not math.isfinite(configured_min) or configured_min < 0.0:
+            configured_min = 0.0
+        minimum = min(configured_min, absolute_cap)
+        baseline = min(absolute_cap, max(minimum, 1.0))
         level = str(aggressiveness_level or "LOW").upper()
-        boost = 1.0
-        if level == "MODERATE":
-            boost = 1.15
-        elif level == "HIGH":
-            boost = 1.35
-        elif level == "MAXIMUM":
-            boost = 1.60
-        boost *= float(_clip(1.0 + max(0.0, float(urgency_factor)) * 0.15, 1.0, 1.35))
-        return float(
-            _clip(
-                base_cap * boost, float(self.cfg.borrow_mult_min), float(self.cfg.borrow_mult_cap)
-            )
-        )
+        tier_boost = {
+            "LOW": 1.0,
+            "MODERATE": 1.15,
+            "HIGH": 1.35,
+            "MAXIMUM": 1.60,
+        }.get(level, 1.0)
+        try:
+            urgency = float(urgency_factor)
+        except (TypeError, ValueError, OverflowError):
+            urgency = 0.0
+        if not math.isfinite(urgency):
+            urgency = 0.0
+        urgency_boost = _clip(1.0 + max(0.0, urgency) * 0.15, 1.0, 1.35)
+        target = baseline * tier_boost * float(urgency_boost)
+        return float(min(absolute_cap, max(minimum, target)))
 
     def governance_contract(
         self,
@@ -326,9 +336,16 @@ class TreasuryRuntime:
                 effective_level = "HIGH"
             if _level_rank(effective_level) > _level_rank(max_without):
                 effective_level = max_without
-        effective_cap = float(borrow_mult_target_cap)
+        absolute_cap = max(0.0, float(self.cfg.borrow_mult_cap))
+        try:
+            requested_cap = float(borrow_mult_target_cap)
+        except (TypeError, ValueError, OverflowError):
+            requested_cap = 0.0
+        if not math.isfinite(requested_cap):
+            requested_cap = 0.0
+        effective_cap = min(absolute_cap, max(0.0, requested_cap))
         if not ok:
-            effective_cap = 1.0
+            effective_cap = min(1.0, absolute_cap)
         return {
             "ok": ok,
             "blocked": not ok,
