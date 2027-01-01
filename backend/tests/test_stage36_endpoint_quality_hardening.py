@@ -6,10 +6,6 @@ import pytest
 from victor_ai_bot.execution_capture import endpoint_quality as mod
 from victor_ai_bot.execution_capture.endpoint_quality import EndpointQualityStore, _safe_float, _safe_int
 from victor_ai_bot.rpc import RpcResult
-from victor_ai_bot.persistence.db import PersistenceDB
-from victor_ai_bot.persistence.repositories.execution_event_journal_repository import (
-    ExecutionEventJournalRepository,
-)
 
 
 class ExplodingFloat:
@@ -97,9 +93,31 @@ async def test_relay_client_records_failed_bundle_as_error(tmp_path):
     assert summary['error_rate'] == 1.0
 
 
-def _execution_event_repo(tmp_path):
-    db = PersistenceDB(str(tmp_path / "execution-events.sqlite3"))
-    return ExecutionEventJournalRepository(db, chain="eth", chain_id=1)
+class _MemoryEventJournal:
+    def __init__(self):
+        self.events = []
+
+    def append_event(self, event):
+        for existing in self.events:
+            if existing["event_id"] == event["event_id"]:
+                return dict(existing, created=False)
+        row = dict(event)
+        row.update({
+            "chain": "eth",
+            "chain_id": 1,
+            "sequence": len(self.events) + 1,
+            "recorded_ts_ms": 1_700_000_000_001,
+            "created": True,
+        })
+        self.events.append(row)
+        return dict(row)
+
+    def read_page(self, *, limit=100, **_kwargs):
+        return {"events": list(self.events[:int(limit)])}
+
+
+def _execution_event_repo(_tmp_path):
+    return _MemoryEventJournal()
 
 
 def _execution_event_identity():
