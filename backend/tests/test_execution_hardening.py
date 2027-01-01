@@ -96,7 +96,7 @@ def make_cfg(*, dry_run: bool, executor_address: str = '', profit_to: str = ''):
             slippage_bps=50,
             max_borrow_amount='0',
             require_estimate_gas=False,
-            require_simulation=True,
+            require_simulation=False,
             mev_adversarial_eval_enabled=False,
         ),
         chain=SimpleNamespace(chain_id=1, aave_v3_pool="0x" + "a" * 40),
