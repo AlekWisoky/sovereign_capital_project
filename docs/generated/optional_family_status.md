@@ -3,10 +3,20 @@
 - Contract: optional_family_status_v2
 - Classification engine: automatic_runtime_reachability_v3
 - Evidence policy: status derives only from mounted routes, runtime initialization, import reachability, and gating conditions; tests and docs are supplemental evidence only
-- Status counts: {"dead": 7, "live": 12, "shadow": 3, "staged": 1}
+- Status counts: {"dead": 7, "live": 12, "shadow": 4, "staged": 1}
 
 | Family | Status | Py files | Refs | Primary evidence | Mounted | Runtime init | Imports | Gating |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
+| ai_inference | shadow | 3 | 3 | 2 | 0 | 0 | 2 | 0 |
+
+External imports establish reachability, but no mounted-route or runtime-init proof was found.
+
+- **ai_inference importReachability**
+  - backend/tests/test_governed_ai_inference.py
+  - backend/victor_ai_bot/llm_inl/runtime.py
+- **ai_inference tests**
+  - backend/tests/test_governed_ai_inference.py
+
 | alpha_marketplace | live | 6 | 10 | 8 | 1 | 1 | 5 | 1 |
 
 Mounted routes or ungated runtime initialization establish live reachability.
@@ -207,7 +217,7 @@ External imports establish reachability, but no mounted-route or runtime-init pr
 No mounted-route, runtime-init, or external import reachability was found outside the subsystem tree.
 
 
-| omar | staged | 16 | 23 | 16 | 0 | 3 | 11 | 2 |
+| omar | staged | 16 | 29 | 19 | 0 | 3 | 14 | 2 |
 
 Explicit lifecycle policy keeps this family staged until production authority is intentionally promoted.
 
@@ -216,25 +226,26 @@ Explicit lifecycle policy keeps this family staged until production authority is
   - backend/victor_ai_bot/runtime_services/runtime_constructor_facade.py
   - backend/victor_ai_bot/server.py
 - **omar importReachability**
-  - backend/tests/test_canonical_omar_closed_loop.py
   - backend/tests/test_canonical_omar_decision_context.py
+  - backend/tests/test_canonical_omar_settlement_lineage.py
   - backend/tests/test_fund_os_upgrade.py
+  - backend/tests/test_omar_learning_integrity_contract.py
+  - backend/tests/test_omar_multi_strategy_learning_integrity.py
   - backend/tests/test_omar_operator_intent.py
   - backend/tests/test_omar_progressive_decision_context.py
   - backend/tests/test_omar_runtime.py
-  - backend/tests/test_runtime_method_chain_learning_attribution.py
-  - backend/victor_ai_bot/runtime.py
 - **omar gatingConditions**
   - backend/victor_ai_bot/runtime_services/runtime_constructor_facade.py
   - backend/victor_ai_bot/server.py
 - **omar tests**
-  - backend/tests/test_canonical_omar_closed_loop.py
   - backend/tests/test_canonical_omar_decision_context.py
+  - backend/tests/test_canonical_omar_settlement_lineage.py
   - backend/tests/test_fund_os_upgrade.py
+  - backend/tests/test_omar_learning_integrity_contract.py
+  - backend/tests/test_omar_multi_strategy_learning_integrity.py
   - backend/tests/test_omar_operator_intent.py
   - backend/tests/test_omar_progressive_decision_context.py
   - backend/tests/test_omar_runtime.py
-  - backend/tests/test_runtime_method_chain_learning_attribution.py
 
 | pod_runtime | dead | 3 | 0 | 0 | 0 | 0 | 0 | 0 |
 
