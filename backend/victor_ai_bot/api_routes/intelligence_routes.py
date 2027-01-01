@@ -13,7 +13,9 @@ from ..jsonsafe import json_safe
 from ..pathing import canonical_data_dir
 from ..runtime import MultiRuntimeBundle, RuntimeBundle
 from ..runtime_services.canonical_settlement_interface import canonical_settled_outcome
-from ..persistence.repositories.execution_event_journal_repository import ExecutionEventCursorError
+from ..persistence.repositories.execution_event_journal_repository import (
+    ExecutionEventCursorError,
+)
 from ._route_helpers import attach_summary_contract
 
 router = APIRouter(tags=["intelligence"])
