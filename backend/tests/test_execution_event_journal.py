@@ -34,7 +34,7 @@ def _append(repo, event_id: str, **overrides):
         "payload": {"simulation_id": "sim-1", "deterministic": True},
     }
     fields.update(overrides)
-    return repo.append_event(**fields)
+    return repo.append_event(fields)
 
 
 def test_append_preserves_canonical_identity_fields_without_aliasing(tmp_path: Path):
@@ -129,9 +129,9 @@ def test_identity_filters_are_exact_and_do_not_fallback_between_ids(tmp_path: Pa
         route_id="route-1",
     )
 
-    exact = repo.read_page(decision_id="decision-1", execution_id="execution-1")
-    mismatch = repo.read_page(decision_id="decision-1", execution_id="receipt-1")
-    by_receipt = repo.read_page(receipt_id="receipt-1")
+    exact = repo.read_page(identity_filters={"decision_id": "decision-1", "execution_id": "execution-1"})
+    mismatch = repo.read_page(identity_filters={"decision_id": "decision-1", "execution_id": "receipt-1"})
+    by_receipt = repo.read_page(identity_filters={"receipt_id": "receipt-1"})
 
     assert len(exact["events"]) == 1
     assert mismatch["events"] == []
