@@ -387,7 +387,7 @@ class ExecutionEventJournalRepository:
             ).fetchone()
             if row is None:
                 raise RuntimeError("execution_event_insert_not_visible")
-            return self._row_to_event(row) | {"created": True, "retained": True}
+            return self._row_to_event(row) | {"created": True}
 
     def _encode_cursor(self, sequence: int) -> str:
         raw = json.dumps(
