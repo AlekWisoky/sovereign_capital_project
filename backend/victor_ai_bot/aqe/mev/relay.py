@@ -109,13 +109,19 @@ def record_simulation_pass(
         for key, value in dict(simulation or {}).items()
         if isinstance(value, Mapping)
     }
-    if not safe_blocks or not all(value["ok"] for value in safe_blocks.values()):
+    primary_simulation = safe_blocks.get("block_current")
+    if primary_simulation is None or not primary_simulation["ok"]:
         raise ValueError("execution_simulation_pass_evidence_incomplete")
+    soft_failed_observations = sorted(
+        tag for tag, value in safe_blocks.items()
+        if tag != "block_current" and not value["ok"]
+    )
     payload = {
         "chain_id": int(chain_id),
         "block_number": int(block_number),
         "calldata_sha256": str(calldata_sha256),
         "simulations": safe_blocks,
+        "soft_failed_observations": soft_failed_observations,
         "evidence_source": "executor_pre_submission_simulation",
     }
     if artifact_ref:
