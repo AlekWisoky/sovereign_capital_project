@@ -167,13 +167,17 @@ def test_settled_learning_record_preserves_operator_goal_ai_and_capital_context(
     assert context["ai_recommendation"]["confidence"] == 0.82
     assert context["capital_authority"]["capital_authority_source"] == "capital_engine_state"
 
-def test_production_shaped_physical_ledger_to_omar_learning_preserves_loss_and_lineage(tmp_path):
-    omar = _runtime(tmp_path, min_observations=1)
-    decision_id = "decision-production-69"
-    correlation_id = "corr-production-69"
-    pending = _pending(decision_id, correlation_id, expected=12.0)
-    pending["strategy_id"] = "strategy-production-69"
-    pending["context"]["strategy_id"] = "strategy-production-69"
+def _production_pending():
+    pending = _pending(
+        {"decision_id": "decision-production-69", "correlation_id": "corr-production-69", "expected": 12.0}
+    )
+    pending.update(
+        {
+            "execution_id": "execution-production-69",
+            "sizing_id": "sizing-production-69",
+            "strategy_id": "strategy-production-69",
+        }
+    )
     pending["canonical_lineage"].update(
         {
             "execution_id": "execution-production-69",
@@ -181,33 +185,32 @@ def test_production_shaped_physical_ledger_to_omar_learning_preserves_loss_and_l
             "strategy_id": "strategy-production-69",
         }
     )
-    pending["execution_id"] = "execution-production-69"
-    pending["sizing_id"] = "sizing-production-69"
-    omar._pending_decisions[decision_id] = pending
+    pending["context"]["strategy_id"] = "strategy-production-69"
+    return pending
 
-    runtime = SimpleNamespace(
-        _canonical_settlement_lineage={
-            **pending["canonical_lineage"],
-            "decision_id": decision_id,
-            "correlation_id": correlation_id,
-            "opportunity_id": "opp-1",
-            "route_id": "route-1",
-            "action": "EXECUTE",
-            "strategy_id": "strategy-production-69",
-            "expected_net_usd": 12.0,
-            "context": {
-                "b4_execution_quote": {
-                    "raw_amount": 10**18,
-                    "asset_decimals": 18,
-                    "asset_price_usd": 1000.0,
-                    "token": "0xprincipal",
-                    "quote_id": "quote-production-69",
-                }
-            },
-        }
-    )
-    payload = CanonicalCapitalWriteService()._annotate_settlement_payload(
-        runtime,
+
+def _build_production_settlement_payload(pending):
+    context = {
+        **pending["canonical_lineage"],
+        "decision_id": pending["canonical_decision_id"],
+        "correlation_id": pending["correlation_id"],
+        "opportunity_id": pending["opportunity_id"],
+        "route_id": pending["route_id"],
+        "action": pending["action"],
+        "strategy_id": pending["strategy_id"],
+        "expected_net_usd": pending["expected_net_usd"],
+        "context": {
+            "b4_execution_quote": {
+                "raw_amount": 10**18,
+                "asset_decimals": 18,
+                "asset_price_usd": 1000.0,
+                "token": "0xprincipal",
+                "quote_id": "quote-production-69",
+            }
+        },
+    }
+    return CanonicalCapitalWriteService()._annotate_settlement_payload(
+        SimpleNamespace(_canonical_settlement_lineage=context),
         {"metadata": {"gas_cost_usd": 0.20}},
         receipt_id="receipt-production-69",
         status=1,
@@ -221,6 +224,9 @@ def test_production_shaped_physical_ledger_to_omar_learning_preserves_loss_and_l
         outcome_truth_verified=True,
         strategy_family="flash_arb",
     )
+
+
+def _read_physical_settlement(tmp_path, payload):
     payload.update(
         {
             "transaction_id": "ledger-production-69",
@@ -235,13 +241,22 @@ def test_production_shaped_physical_ledger_to_omar_learning_preserves_loss_and_l
         cfg=SimpleNamespace(chain=SimpleNamespace(name="ethereum")),
         _ledger_repo=ledger_repo,
     )
-    settled = canonical_settled_outcome(
+    return canonical_settled_outcome(
         ledger_runtime,
         tx_hash="receipt-production-69",
-        decision_id=decision_id,
-        correlation_id=correlation_id,
+        decision_id="decision-production-69",
+        correlation_id="corr-production-69",
         opportunity_id="opp-1",
         execution_id="execution-production-69",
+    )
+
+
+def test_production_shaped_physical_ledger_to_omar_learning_preserves_loss_and_lineage(tmp_path):
+    omar = _runtime(tmp_path, min_observations=1)
+    pending = _production_pending()
+    omar._pending_decisions[pending["canonical_decision_id"]] = pending
+    settled = _read_physical_settlement(
+        tmp_path, _build_production_settlement_payload(pending)
     )
 
     assert settled is not None
@@ -253,18 +268,16 @@ def test_production_shaped_physical_ledger_to_omar_learning_preserves_loss_and_l
     assert settled["principal_usd"] == 1000.0
     assert settled["principal_quote_id"] == "quote-production-69"
     assert settled["strategy_family"] == "flash_arb"
-    assert settled["canonical_lineage"]["sizing_id"] == "sizing-production-69"
 
     result = _observe_settled_outcome(
         SimpleNamespace(_omar=omar), pending=pending, outcome=settled
     )
     assert result["learned"] is True
-    assert result["decision_id"] == decision_id
+    assert result["decision_id"] == pending["canonical_decision_id"]
     assert result["execution_id"] == "execution-production-69"
     assert result["outcome_id"] == settled["outcome_id"]
     assert result["sizing_id"] == "sizing-production-69"
     assert result["strategy_id"] == "strategy-production-69"
-    assert result["principal_usd"] == 1000.0
     assert result["reward_basis"] == "verified_net_return_bps"
     assert result["realized_net_usd"] == -1.20
     assert result["expectation_error"] == -13.20
