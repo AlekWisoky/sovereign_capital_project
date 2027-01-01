@@ -5,6 +5,7 @@ import time
 from typing import Any, Awaitable, Callable, Tuple
 
 from ..decision_identity import attach_execution_identity, create_execution_identity
+from ..execution_event_producer import build_execution_event_identity
 from ..execution import try_execute_opportunity
 from ..execution_capture.b4_execution_binding import (
     ExecutionQuoteBindingError,
@@ -73,6 +74,12 @@ class RuntimeExecuteWrapperFacade:
                     decision=decision,
                     opp=opp,
                 )
+                event_identity = build_execution_event_identity(
+                    decision=decision,
+                    opportunity=opp,
+                    execution_identity=execution_identity,
+                )
+                event_journal = getattr(self, "_execution_event_repo", None)
 
                 t1 = time.perf_counter()
                 span = LatencySpan()
@@ -132,6 +139,11 @@ class RuntimeExecuteWrapperFacade:
                             mev_guard=getattr(self, "_mev_guard", None),
                             profiler=span,
                             endpoint_quality=getattr(self, "_endpoint_quality", None),
+                            event_journal=event_journal,
+                            event_identity=event_identity,
+                            require_event_journal=not bool(
+                                force_dry or getattr(self.cfg.execution, "dry_run", False)
+                            ),
                         )
 
                     execution_service = getattr(self, "_execution_service", None)
