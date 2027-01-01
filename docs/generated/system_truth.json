@@ -55,7 +55,7 @@
       "path": "backend/victor_ai_bot/runtime_services/runtime_tick_iteration_facade.py"
     }
   ],
-  "backend_test_file_count": 389,
+  "backend_test_file_count": 390,
   "backend_test_files": [
     "test_95plus_realism.py",
     "test_adaptation_maintenance.py",
@@ -138,6 +138,7 @@
     "test_determinism.py",
     "test_efficiency.py",
     "test_end_to_end_remediation_flow.py",
+    "test_engine_capture_evidence.py",
     "test_engine_routes.py",
     "test_engine_upgrades.py",
     "test_ethereum_discovery_config.py",
@@ -726,12 +727,12 @@
     }
   },
   "framework_route_count": 4,
-  "generatedAt": "2027-01-01T15:20:54.384000Z",
-  "generatedAtIso": "2027-01-01T15:20:54.384000Z",
-  "generatedAtMs": 1798816854384,
-  "generated_at": "2027-01-01T15:20:54.384000Z",
-  "generated_at_iso": "2027-01-01T15:20:54.384000Z",
-  "generated_at_ms": 1798816854384,
+  "generatedAt": "2027-01-01T15:40:37.023000Z",
+  "generatedAtIso": "2027-01-01T15:40:37.023000Z",
+  "generatedAtMs": 1798818037023,
+  "generated_at": "2027-01-01T15:40:37.023000Z",
+  "generated_at_iso": "2027-01-01T15:40:37.023000Z",
+  "generated_at_ms": 1798818037023,
   "health_states": [
     "live",
     "degraded",
@@ -996,8 +997,8 @@
       "method": "GET",
       "module": "victor_ai_bot.api_routes.engine_routes",
       "path": "/api/engines/state",
-      "route_type": "APIRoute"
-    },    {
+      "route_type": "APIRoute"    },
+    {
       "handler": "evolution_state",
       "method": "GET",
       "module": "victor_ai_bot.api_routes.evolution",
@@ -1995,8 +1996,8 @@
     "runtime_execution_capture_init",
     "runtime_execution_support_init",
     "runtime_family_hardening_service",
-    "runtime_feature_bus_facade",
-    "runtime_institutional_init",    "runtime_lifecycle_facade",
+    "runtime_feature_bus_facade",    "runtime_institutional_init",
+    "runtime_lifecycle_facade",
     "runtime_loop_entry_facade",
     "runtime_loop_tail_facade",
     "runtime_market_facade",
@@ -2182,7 +2183,7 @@
     ]
   },
   "tests": {
-    "backend_test_files": 389,
+    "backend_test_files": 390,
     "backend_test_names": [
       "test_95plus_realism.py",
       "test_adaptation_maintenance.py",
@@ -2265,6 +2266,7 @@
       "test_determinism.py",
       "test_efficiency.py",
       "test_end_to_end_remediation_flow.py",
+      "test_engine_capture_evidence.py",
       "test_engine_routes.py",
       "test_engine_upgrades.py",
       "test_ethereum_discovery_config.py",
