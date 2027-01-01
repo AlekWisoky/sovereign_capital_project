@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..caq_kds.bus import BUS
 from ..caq_kds.reliability import tracker as reliability_tracker
@@ -13,6 +13,9 @@ from ..jsonsafe import json_safe
 from ..pathing import canonical_data_dir
 from ..runtime import MultiRuntimeBundle, RuntimeBundle
 from ..runtime_services.canonical_settlement_interface import canonical_settled_outcome
+from ..persistence.repositories.execution_event_journal_repository import (
+    ExecutionEventCursorError,
+)
 from ._route_helpers import attach_summary_contract
 
 router = APIRouter(tags=["intelligence"])
@@ -22,6 +25,47 @@ _SAFE_RUNTIME_EXCEPTIONS = (AttributeError, RuntimeError, TypeError, ValueError)
 
 def _data_dir() -> str:
     return canonical_data_dir(os.environ.get("VICTOR_DATA_DIR", "backend/data"))
+
+
+@router.get("/api/execution/events")
+def execution_events(
+    cursor: str | None = Query(default=None, max_length=512),
+    limit: int = Query(default=100, ge=1, le=250),
+    decision_id: str = Query(default="", max_length=256),
+    sizing_id: str = Query(default="", max_length=256),
+    execution_id: str = Query(default="", max_length=256),
+    receipt_id: str = Query(default="", max_length=256),
+    route_id: str = Query(default="", max_length=256),
+    rt: RuntimeBundle = Depends(RuntimeBundle.dep),
+):
+    """Read the append-only execution journal; this endpoint never mutates state."""
+    repository = getattr(rt, "_execution_event_repo", None)
+    if repository is None:
+        raise HTTPException(
+            status_code=503, detail="execution_event_journal_unavailable"
+        )
+    try:
+        page = repository.read_page(
+            cursor=cursor,
+            limit=limit,
+            identity_filters={
+                "decision_id": decision_id,
+                "sizing_id": sizing_id,
+                "execution_id": execution_id,
+                "receipt_id": receipt_id,
+                "route_id": route_id,
+            },
+        )
+    except ExecutionEventCursorError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return json_safe(
+        attach_summary_contract(
+            {"ok": True, **page},
+            family="execution_events",
+            read_model="execution_event_journal_v1",
+            runtime=rt,
+        )
+    )
 
 
 def _xai_storage_state(eng: Any) -> Dict[str, Any]:

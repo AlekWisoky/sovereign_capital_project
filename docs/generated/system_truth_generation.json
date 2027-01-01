@@ -1,0 +1,1 @@
+{"api_legacy_lines": 83, "backend_broad_except_count": 1, "backend_test_file_count": 386, "duplicate_route_count": 0, "generated_at": "2027-01-01T16:42:55.085000Z", "generated_at_iso": "2027-01-01T16:42:55.085000Z", "generated_at_ms": 1798821775085, "mobile_test_file_count": 19, "ok": true, "route_count": 168, "runtime_legacy_lines": 203}

@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from victor_ai_bot.runtime import MultiRuntimeBundle, RuntimeBundle
 from victor_ai_bot.server import app
+from victor_ai_bot.persistence.repositories.execution_event_journal_repository import ExecutionEventCursorError
 import victor_ai_bot.api_routes.intelligence_routes as intelligence_routes
 
 
@@ -187,3 +188,97 @@ def test_runtime_request_dependencies_are_not_query_parameters():
             if parameter.get("name") == "request" and parameter.get("in") == "query"
         ]
         assert request_params == [], path
+
+
+
+def test_execution_event_route_reads_canonical_replay_page(monkeypatch):
+    _install_fakes(monkeypatch)
+    runtime = _FakeRuntime()
+    calls = []
+
+    class _EventRepo:
+        def read_page(self, **kwargs):
+            calls.append(kwargs)
+            return {
+                "events": [
+                    {
+                        "chain": "base",
+                        "chain_id": 8453,
+                        "sequence": 7,
+                        "event_id": "event-7",
+                        "event_type": "SIM_PASS",
+                        "decision_id": "decision-1",
+                        "sizing_id": "sizing-1",
+                        "execution_id": "execution-1",
+                        "receipt_id": "",
+                        "route_id": "route-1",
+                        "payload": {"simulation_digest": "digest-1"},
+                    }
+                ],
+                "next_cursor": "next",
+                "has_more": False,
+                "cursor_expired": False,
+                "requested_after_sequence": 6,
+                "oldest_available_sequence": 1,
+                "latest_sequence": 7,
+                "limit": 10,
+            }
+
+    runtime._execution_event_repo = _EventRepo()
+    app.dependency_overrides[RuntimeBundle.dep] = lambda request=None: runtime
+    client = TestClient(app)
+    try:
+        response = client.get(
+            "/api/execution/events",
+            params={
+                "cursor": "cursor-6",
+                "limit": 10,
+                "decision_id": "decision-1",
+                "execution_id": "execution-1",
+            },
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["events"][0]["event_id"] == "event-7"
+        assert body["events"][0]["chain_id"] == 8453
+        assert body["events"][0]["decision_id"] == "decision-1"
+        assert body["events"][0]["execution_id"] == "execution-1"
+        assert body["next_cursor"] == "next"
+        assert calls == [
+            {
+                "cursor": "cursor-6",
+                "limit": 10,
+                "identity_filters": {
+                    "decision_id": "decision-1",
+                    "sizing_id": "",
+                    "execution_id": "execution-1",
+                    "receipt_id": "",
+                    "route_id": "",
+                },
+            }
+        ]
+    finally:
+        app.dependency_overrides.pop(RuntimeBundle.dep, None)
+
+
+def test_execution_event_route_fails_closed_when_repository_or_cursor_is_invalid(monkeypatch):
+    _install_fakes(monkeypatch)
+    runtime = _FakeRuntime()
+    app.dependency_overrides[RuntimeBundle.dep] = lambda request=None: runtime
+    client = TestClient(app)
+    try:
+        unavailable = client.get("/api/execution/events")
+        assert unavailable.status_code == 503
+        assert unavailable.json()["detail"] == "execution_event_journal_unavailable"
+
+        class _InvalidCursorRepo:
+            def read_page(self, **kwargs):
+                raise ExecutionEventCursorError("execution_event_cursor_invalid")
+
+        runtime._execution_event_repo = _InvalidCursorRepo()
+        invalid = client.get("/api/execution/events", params={"cursor": "invalid"})
+        assert invalid.status_code == 400
+        assert invalid.json()["detail"] == "execution_event_cursor_invalid"
+    finally:
+        app.dependency_overrides.pop(RuntimeBundle.dep, None)
