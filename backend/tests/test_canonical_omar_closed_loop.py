@@ -130,8 +130,10 @@ def test_state_local_threshold_controls_learned_eligibility(tmp_path):
     context = {"capital_authority_status": "authorized", "capital_authority_freshness": "fresh"}
     key = learner.state_key(context); learner._ensure(key); learner.q[key]["WAIT"] = 100.0
     learner.n[key] = 19; learner.total_observations = 100
+    learner._action_n[key]["WAIT"] = 19
     assert learner.recommend(context).action == "OBSERVE"
     learner.n[key] = 20
+    learner._action_n[key]["WAIT"] = 20
     assert learner.recommend(context).action == "WAIT"
     assert learner.recommend(context).trained is True
 
