@@ -38,7 +38,7 @@ For encrypted execution calldata and simulation-trace retrieval, generate a sepa
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Set the resulting 64-character hex value as `VICTOR_EXECUTION_ARTIFACT_KEY` in the untracked `backend.env` (or the equivalent secret in the deployment platform). Keep it stable and backed up securely: artifacts encrypted under a previous key are not readable after replacing the key. If the variable is absent or invalid, execution continues without storing raw calldata, but the exact-artifact read endpoint remains unavailable. Do not put this key in the mobile app or source control.
+Set the resulting 64-character hex value as `VICTOR_EXECUTION_ARTIFACT_KEY` in the untracked `backend.env` (or the equivalent secret in the deployment platform). Keep it stable and backed up securely: artifacts encrypted under a previous key are not readable after replacing the key. The artifact table retains at most 25,000 newest records per chain; older event references may return 404 after pruning. If the variable is absent or invalid, execution continues without storing raw calldata, but the exact-artifact read endpoint remains unavailable. Do not put this key in the mobile app or source control.
 
 ## 3) Backend
 
