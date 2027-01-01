@@ -409,3 +409,41 @@ def test_disabling_capital_risk_toggles_remains_available_under_mutation_lock():
     assert rt._cc.controls.kelly_enabled is False
     assert rt._cc.controls.auto_reinvest_enabled is False
     assert rt.calls == []
+
+
+
+def test_auto_to_assist_control_mode_only_patch_disables_runtime_auto_trading():
+    rt = _RT(paused=False, control_mode="auto")
+    result = CommandCenterService().apply_controls(
+        rt,
+        {"patch": {"controlMode": "assist"}, "reason": "return to supervised operation"},
+    )
+    assert result.ok is True
+    assert rt._cc.controls.control_mode == "assist"
+    assert rt._cc.controls.paused is False
+    assert rt.calls == [{"auto_trading": False}]
+
+
+def test_pause_then_resume_auto_posture_resynchronizes_runtime_auto_trading(monkeypatch):
+    monkeypatch.setattr(
+        "victor_ai_bot.runtime_services.command_center_service.AuxiliaryStateService.capital_policy",
+        lambda self, runtime: {"commandCenter": {"autoAllowed": True}},
+    )
+    rt = _RT(paused=False, control_mode="auto")
+    service = CommandCenterService()
+
+    paused = service.apply_controls(
+        rt, {"patch": {"paused": True}, "reason": "temporary safety pause"}
+    )
+    assert paused.ok is True
+    assert rt._cc.controls.control_mode == "auto"
+    assert rt._cc.controls.paused is True
+    assert rt.calls[-1] == {"auto_trading": False}
+
+    resumed = service.apply_controls(
+        rt, {"patch": {"paused": False}, "reason": "resume after safety review"}
+    )
+    assert resumed.ok is True
+    assert rt._cc.controls.control_mode == "auto"
+    assert rt._cc.controls.paused is False
+    assert rt.calls[-1] == {"auto_trading": True}
