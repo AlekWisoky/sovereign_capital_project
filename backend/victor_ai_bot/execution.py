@@ -33,6 +33,7 @@ from .aqe.mev.relay import (
     record_simulation_pass,
     record_submission_accepted,
 )
+from .persistence.repositories.execution_artifact_repository import ExecutionArtifactInput
 from .execution_capture.route_execution_plan import apply_execution_route_plan
 from .domain_errors import ExecutionError, RouteUnavailableError, SettlementRiskError
 from .latency_profiler import LatencySpan
@@ -946,14 +947,16 @@ async def try_execute_opportunity(
         if artifact_repository is not None and event_identity:
             try:
                 stored_artifact = artifact_repository.store_artifact(
-                    identity=event_identity,
-                    calldata=calldata,
-                    simulation_trace={
-                        "trace_kind": "eth_call",
-                        "calls": simulation_traces,
-                    },
-                    block_number=int(current_block),
-                    simulation_id=simulation_id,
+                    ExecutionArtifactInput(
+                        identity=event_identity,
+                        calldata=calldata,
+                        simulation_trace={
+                            "trace_kind": "eth_call",
+                            "calls": simulation_traces,
+                        },
+                        block_number=int(current_block),
+                        simulation_id=simulation_id,
+                    )
                 )
                 artifact_info = {
                     "available": True,
