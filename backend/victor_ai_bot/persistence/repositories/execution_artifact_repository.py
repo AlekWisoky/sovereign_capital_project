@@ -139,32 +139,16 @@ class ExecutionArtifactRepository:
             separators=(",", ":"),
         ).encode("utf-8")
 
-    def store_artifact(
-        self,
-        *,
-        identity: Mapping[str, Any],
-        calldata: str,
-        simulation_trace: Mapping[str, Any],
-        block_number: int,
-        simulation_id: str,
-    ) -> dict[str, str]:
-        if self._key is None:
-            raise ExecutionArtifactUnavailable("execution_artifact_encryption_key_unavailable")
-        normalized_identity = self._normalize_identity(identity)
+    @staticmethod
+    def _serialize_payload(
+        calldata: str, simulation_trace: Mapping[str, Any]
+    ) -> tuple[str, str, bytes]:
         calldata_text = str(calldata or "").strip()
         if not _CALLDATA_PATTERN.fullmatch(calldata_text):
             raise ValueError("execution_artifact_calldata_invalid")
-        calldata_bytes = bytes.fromhex(calldata_text[2:])
-        calldata_sha256 = hashlib.sha256(calldata_bytes).hexdigest()
-        simulation_key = str(simulation_id or "").strip()
-        if not simulation_key or len(simulation_key) > 128:
-            raise ValueError("execution_artifact_simulation_id_required")
-        block = int(block_number)
-        if block < 0:
-            raise ValueError("execution_artifact_block_number_invalid")
         if not isinstance(simulation_trace, Mapping):
             raise ValueError("execution_artifact_simulation_trace_invalid")
-
+        calldata_digest = hashlib.sha256(bytes.fromhex(calldata_text[2:])).hexdigest()
         plaintext = json.dumps(
             {
                 "calldata": calldata_text.lower(),
@@ -177,24 +161,47 @@ class ExecutionArtifactRepository:
         ).encode("utf-8")
         if len(plaintext) > _MAX_ARTIFACT_BYTES:
             raise ValueError("execution_artifact_payload_too_large")
+        return calldata_text, calldata_digest, plaintext
 
-        artifact_ref = uuid4().hex
+    def _encrypt_payload(
+        self,
+        *,
+        artifact_ref: str,
+        identity: Mapping[str, str],
+        calldata_sha256: str,
+        simulation_id: str,
+        block_number: int,
+        plaintext: bytes,
+    ) -> tuple[bytes, bytes, bytes]:
         nonce = secrets.token_bytes(12)
         aad = self._aad(
             artifact_ref=artifact_ref,
             chain=self.chain,
             chain_id=self.chain_id,
-            identity=normalized_identity,
+            identity=identity,
             calldata_sha256=calldata_sha256,
-            simulation_id=simulation_key,
-            block_number=block,
+            simulation_id=simulation_id,
+            block_number=block_number,
             key_id=self.key_id,
         )
         cipher = AES.new(self._key, AES.MODE_GCM, nonce=nonce, mac_len=16)
         cipher.update(aad)
         ciphertext, auth_tag = cipher.encrypt_and_digest(plaintext)
-        created_ts_ms = int(time.time() * 1000)
+        return nonce, ciphertext, auth_tag
 
+    def _persist_encrypted_artifact(
+        self,
+        *,
+        artifact_ref: str,
+        identity: Mapping[str, str],
+        calldata_sha256: str,
+        simulation_id: str,
+        block_number: int,
+        nonce: bytes,
+        ciphertext: bytes,
+        auth_tag: bytes,
+    ) -> None:
+        created_ts_ms = int(time.time() * 1000)
         with self.db.connect() as conn:
             conn.execute(
                 """
@@ -208,13 +215,13 @@ class ExecutionArtifactRepository:
                     artifact_ref,
                     self.chain,
                     self.chain_id,
-                    normalized_identity["decision_id"],
-                    normalized_identity["sizing_id"],
-                    normalized_identity["execution_id"],
-                    normalized_identity["route_id"],
+                    identity["decision_id"],
+                    identity["sizing_id"],
+                    identity["execution_id"],
+                    identity["route_id"],
                     calldata_sha256,
-                    simulation_key,
-                    block,
+                    simulation_id,
+                    block_number,
                     created_ts_ms,
                     self.key_id,
                     nonce,
@@ -234,9 +241,48 @@ class ExecutionArtifactRepository:
                 """,
                 (self.chain, self.chain, self.max_artifacts_per_chain),
             )
+
+    def store_artifact(
+        self,
+        *,
+        identity: Mapping[str, Any],
+        calldata: str,
+        simulation_trace: Mapping[str, Any],
+        block_number: int,
+        simulation_id: str,
+    ) -> dict[str, str]:
+        if self._key is None:
+            raise ExecutionArtifactUnavailable("execution_artifact_encryption_key_unavailable")
+        normalized_identity = self._normalize_identity(identity)
+        simulation_key = str(simulation_id or "").strip()
+        if not simulation_key or len(simulation_key) > 128:
+            raise ValueError("execution_artifact_simulation_id_required")
+        block = int(block_number)
+        if block < 0:
+            raise ValueError("execution_artifact_block_number_invalid")
+        _, calldata_digest, plaintext = self._serialize_payload(calldata, simulation_trace)
+        artifact_ref = uuid4().hex
+        nonce, ciphertext, auth_tag = self._encrypt_payload(
+            artifact_ref=artifact_ref,
+            identity=normalized_identity,
+            calldata_sha256=calldata_digest,
+            simulation_id=simulation_key,
+            block_number=block,
+            plaintext=plaintext,
+        )
+        self._persist_encrypted_artifact(
+            artifact_ref=artifact_ref,
+            identity=normalized_identity,
+            calldata_sha256=calldata_digest,
+            simulation_id=simulation_key,
+            block_number=block,
+            nonce=nonce,
+            ciphertext=ciphertext,
+            auth_tag=auth_tag,
+        )
         return {
             "artifact_ref": artifact_ref,
-            "calldata_sha256": calldata_sha256,
+            "calldata_sha256": calldata_digest,
             "simulation_id": simulation_key,
         }
 
