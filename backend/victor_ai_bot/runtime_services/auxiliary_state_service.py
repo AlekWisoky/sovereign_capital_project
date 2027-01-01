@@ -987,7 +987,7 @@ class AuxiliaryStateService:
             return to_json_safe(
                 {
                     "ok": True,
-                    "count": int(len(list(getattr(runtime, "_spread_opps", []) or []))),
+                    "count": len(items),
                     "opps": items,
                     "last": self._safe_dict(getattr(runtime, "_spread_last", {})),
                 }

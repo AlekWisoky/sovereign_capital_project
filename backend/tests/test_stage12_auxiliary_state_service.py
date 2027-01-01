@@ -94,7 +94,7 @@ def test_auxiliary_state_service_handles_optional_operator_surfaces():
     svc = AuxiliaryStateService()
     assert svc.unified_state(runtime)["items"] == [1, 2, 3]
     spread = svc.spread_opportunities(runtime)
-    assert spread["count"] == 2
+    assert spread["count"] == 1
     assert spread["opps"] == [{"value": "a"}]
     assert svc.consensus_state(runtime)["cfg"]["enabled"] is True
     assert svc.quicksight_dataset(runtime, "exec")["rows"][0]["name"] == "exec"
@@ -205,3 +205,69 @@ def test_auxiliary_internal_prime_state_fails_closed_when_snapshot_raises():
     assert state["stateReady"] is False
     assert state["stateReasonCode"] == "internal_prime_state_unavailable"
     assert state["loanCount"] == 0
+
+
+def test_spread_opportunities_serializes_real_dataclass_and_counts_only_published_rows():
+    from victor_ai_bot.aqe.spread.types import OpportunityType, SpreadOpportunity
+
+    runtime = _Runtime()
+    runtime._spread_opps = [
+        SpreadOpportunity(
+            opp_id="spotspot:ETH:venue-a:venue-b",
+            opp_type=OpportunityType.SPOT_SPOT,
+            buy_venue="venue-a",
+            sell_venue="venue-b",
+            symbol="ETH",
+            spread=0.0125,
+            volume=250.0,
+            fees_usd=1.25,
+            profit_usd=1.875,
+            alpha=0.0075,
+            meta={"source": "unit-test"},
+        ),
+        _BadSpreadItem(),
+    ]
+
+    payload = AuxiliaryStateService().spread_opportunities(runtime)
+
+    assert payload["count"] == 1
+    assert payload["opps"] == [
+        {
+            "opp_id": "spotspot:ETH:venue-a:venue-b",
+            "opp_type": "spot_spot",
+            "buy_venue": "venue-a",
+            "sell_venue": "venue-b",
+            "symbol": "ETH",
+            "spread": 0.0125,
+            "volume": 250.0,
+            "fees_usd": 1.25,
+            "slippage_usd": 0.0,
+            "transfer_usd": 0.0,
+            "gas_usd": 0.0,
+            "vol_risk_usd": 0.0,
+            "profit_usd": 1.875,
+            "alpha": 0.0075,
+            "meta": {"source": "unit-test"},
+        }
+    ]
+    assert payload["last"] == {"edge": 3}
+
+
+def test_spread_opportunity_serialization_does_not_share_mutable_meta():
+    from victor_ai_bot.aqe.spread.types import OpportunityType, SpreadOpportunity
+
+    opportunity = SpreadOpportunity(
+        opp_id="spotspot:ETH:a:b",
+        opp_type=OpportunityType.SPOT_SPOT,
+        buy_venue="a",
+        sell_venue="b",
+        symbol="ETH",
+        spread=0.01,
+        volume=100.0,
+        meta={"source": "unit-test"},
+    )
+
+    serialized = opportunity.as_dict()
+    serialized["meta"]["source"] = "mutated"
+
+    assert opportunity.meta["source"] == "unit-test"
