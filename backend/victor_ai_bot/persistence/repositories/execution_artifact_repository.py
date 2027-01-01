@@ -37,6 +37,18 @@ class _ArtifactAad:
     key_id: str
 
 
+@dataclass(frozen=True)
+class _EncryptedArtifactRecord:
+    artifact_ref: str
+    identity: Mapping[str, str]
+    calldata_sha256: str
+    simulation_id: str
+    block_number: int
+    nonce: bytes
+    ciphertext: bytes
+    auth_tag: bytes
+
+
 class ExecutionArtifactRepository:
     """Identity-scoped AES-GCM encrypted calldata and simulation evidence.
 
@@ -187,18 +199,7 @@ class ExecutionArtifactRepository:
         ciphertext, auth_tag = cipher.encrypt_and_digest(plaintext)
         return nonce, ciphertext, auth_tag
 
-    def _persist_encrypted_artifact(
-        self,
-        *,
-        artifact_ref: str,
-        identity: Mapping[str, str],
-        calldata_sha256: str,
-        simulation_id: str,
-        block_number: int,
-        nonce: bytes,
-        ciphertext: bytes,
-        auth_tag: bytes,
-    ) -> None:
+    def _persist_encrypted_artifact(self, record: _EncryptedArtifactRecord) -> None:
         created_ts_ms = int(time.time() * 1000)
         with self.db.connect() as conn:
             conn.execute(
@@ -210,21 +211,21 @@ class ExecutionArtifactRepository:
                 ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
-                    artifact_ref,
+                    record.artifact_ref,
                     self.chain,
                     self.chain_id,
-                    identity["decision_id"],
-                    identity["sizing_id"],
-                    identity["execution_id"],
-                    identity["route_id"],
-                    calldata_sha256,
-                    simulation_id,
-                    block_number,
+                    record.identity["decision_id"],
+                    record.identity["sizing_id"],
+                    record.identity["execution_id"],
+                    record.identity["route_id"],
+                    record.calldata_sha256,
+                    record.simulation_id,
+                    record.block_number,
                     created_ts_ms,
                     self.key_id,
-                    nonce,
-                    ciphertext,
-                    auth_tag,
+                    record.nonce,
+                    record.ciphertext,
+                    record.auth_tag,
                 ),
             )
             conn.execute(
@@ -288,14 +289,16 @@ class ExecutionArtifactRepository:
         )
         nonce, ciphertext, auth_tag = self._encrypt_payload(aad, plaintext)
         self._persist_encrypted_artifact(
-            artifact_ref=artifact_ref,
-            identity=normalized_identity,
-            calldata_sha256=calldata_digest,
-            simulation_id=simulation_key,
-            block_number=block,
-            nonce=nonce,
-            ciphertext=ciphertext,
-            auth_tag=auth_tag,
+            _EncryptedArtifactRecord(
+                artifact_ref=artifact_ref,
+                identity=normalized_identity,
+                calldata_sha256=calldata_digest,
+                simulation_id=simulation_key,
+                block_number=block,
+                nonce=nonce,
+                ciphertext=ciphertext,
+                auth_tag=auth_tag,
+            )
         )
         return {
             "artifact_ref": artifact_ref,
