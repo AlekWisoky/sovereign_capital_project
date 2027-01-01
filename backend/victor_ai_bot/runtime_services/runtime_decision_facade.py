@@ -216,7 +216,9 @@ class RuntimeDecisionFacade:
         except _SAFE_DECISION_EXCEPTIONS:
             return {**unavailable, "_wealth_goal_reason_code": "wealth_goal_state_failed"}
 
-    def _omar_context(self, opp: Opportunity, *, p_success: float, ev_wei: int) -> dict[str, Any]:
+    def _omar_context(
+        self, opp: Opportunity, *, p_success: float, ev_wei: int, decision_id: str = ""
+    ) -> dict[str, Any]:
         feats = build_features(opp)
         goal = self._wealth_goal_learning_context()
         regime = getattr(self, "_market_regime", {})
@@ -234,6 +236,11 @@ class RuntimeDecisionFacade:
             "capital_commitment_pct": float(goal.get("capitalCommitmentPct") if goal.get("capitalCommitmentPct") is not None else goal.get("capital_commitment_pct", 25.0)),
             "aggressiveness_cap": float(goal.get("aggressivenessCap") if goal.get("aggressivenessCap") is not None else goal.get("aggressiveness_cap", 1.0)),
             "volatility": float(regime.get("volatility", 0.0) or 0.0) if isinstance(regime, dict) else 0.0,
+            "market_regime": str(regime.get("regime") or regime.get("name") or "unknown") if isinstance(regime, dict) else "unknown",
+            "chain": str(getattr(getattr(getattr(self, "cfg", None), "chain", None), "name", "unknown") or "unknown"),
+            "learning_mode": str(getattr(getattr(self.cfg, "execution", None), "brain_mode", "") or "").lower(),
+            "live_authority_active": bool(getattr(self, "_auto_trading", False)),
+            "exploration_seed": str(decision_id or ""),
             "legs": int(feats.legs),
             "ev_wei": int(ev_wei),
             "route_id": str(getattr(opp, "route_id", "") or ""),
@@ -260,14 +267,24 @@ class RuntimeDecisionFacade:
             bm = (getattr(opp, "meta", {}) or {}).get("brain") or {}
             p_success = float(bm.get("p_success") or getattr(decision, "p_success", 0.0) or 0.0)
             ev_wei = int(bm.get("ev_wei") or getattr(decision, "ev_wei", 0) or 0)
-            context = self._omar_context(opp, p_success=p_success, ev_wei=ev_wei)
+            context = self._omar_context(
+                opp, p_success=p_success, ev_wei=ev_wei, decision_id=identity.decision_id
+            )
             rec = omar.recommend(context)
-            learning_action = str(rec.action) if str(rec.action) in {"WAIT", "DEFEND", "SEEK_OPP", "INCREASE_RISK", "DECREASE_RISK", "EXECUTE"} else "EXECUTE"
+            learning_action = (
+                str(rec.action)
+                if str(rec.action) in {"WAIT", "DEFEND", "SEEK_OPP", "INCREASE_RISK", "DECREASE_RISK", "EXECUTE"}
+                else "OBSERVE"
+            )
             if isinstance(getattr(opp, "meta", None), dict):
                 brain = dict(opp.meta.get("brain") or {})
                 brain.update({"omar_action": learning_action, "omar_state_key": rec.state_key, "omar_confidence": float(rec.confidence), "omar_trained": bool(rec.trained), "omar_observations": int(rec.observations), "omar_reason": str(rec.reason)})
                 opp.meta["brain"] = brain
                 opp.meta["omar"] = rec.to_dict()
+            # An undertrained policy is telemetry-only; it cannot veto or resize
+            # a canonical decision and must not create a learning transition.
+            if not bool(getattr(rec, "trained", False)):
+                return opp, decision
             if rec.veto:
                 omar.observe_decision(decision_id=identity.decision_id, opportunity_id=str(getattr(opp, "id", "") or ""), route_id=str(getattr(opp, "route_id", "") or ""), action=learning_action, state_key=str(rec.state_key), context=context, metadata={"canonical_lineage": {"decision_id": identity.decision_id, "correlation_id": identity.correlation_id}, "current_block": int(current_block), "recommendation": rec.to_dict()})
                 return None, decision
