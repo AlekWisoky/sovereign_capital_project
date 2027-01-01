@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Any, Dict, List, Mapping
 
 from ..execution_capture.pending_state_context import build_pending_state_context
@@ -167,6 +168,9 @@ class WealthGoalSignals:
     hard_stop: bool
     kill_switch: bool
     capital_base_usd: float
+    settled_pnl_usd: float
+    settled_pnl_available: bool
+    capital_base_source: str
     stability_score: float
     execution_realism_score: float
     risk_score: float
@@ -278,114 +282,154 @@ def build_admission_context(
     )
 
 
-def build_wealth_goal_signals(runtime: Any) -> WealthGoalSignals:
-    fs = {}
-    drawdown = {}
-    kill_switch = {}
-    capital = {}
-    live = {}
-    endpoint_quality = {}
+def _runtime_state_mapping(runtime: Any, method_name: str) -> Dict[str, Any]:
     try:
-        fs = runtime.fund_summary_state() if hasattr(runtime, "fund_summary_state") else {}
-    except (AttributeError, KeyError, TypeError, ValueError):
-        fs = {}
-    try:
-        drawdown = runtime.drawdown_state() if hasattr(runtime, "drawdown_state") else {}
-    except (AttributeError, KeyError, TypeError, ValueError):
-        drawdown = {}
-    try:
-        kill_switch = runtime.kill_switch_state() if hasattr(runtime, "kill_switch_state") else {}
-    except (AttributeError, KeyError, TypeError, ValueError):
-        kill_switch = {}
-    try:
-        capital = runtime.capital_engine_state() if hasattr(runtime, "capital_engine_state") else {}
-    except (AttributeError, KeyError, TypeError, ValueError):
-        capital = {}
-    try:
-        live = runtime.execution_live_state() if hasattr(runtime, "execution_live_state") else {}
-    except (AttributeError, KeyError, TypeError, ValueError):
-        live = {}
-    try:
-        endpoint_quality = (
-            runtime.endpoint_quality_state() if hasattr(runtime, "endpoint_quality_state") else {}
-        )
-    except (AttributeError, KeyError, TypeError, ValueError):
-        endpoint_quality = {}
+        reader = getattr(runtime, method_name, None)
+        return _safe_dict(reader()) if callable(reader) else {}
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        return {}
 
-    health = _safe_dict((_safe_dict(fs).get("health") or fs))
-    risk_score = float(health.get("riskScore") or 0.0)
-    false_adm = float(health.get("falseAdmissionRate") or 0.0)
-    false_drop = float(health.get("falseDropRate") or 0.0)
-    fund_stage = str(health.get("fundStage") or health.get("fund_stage") or "unknown")
-    risk_posture = str(health.get("riskPosture") or health.get("risk_posture") or "balanced")
-    current_return_pct = 0.0
+
+def _settled_usd_profit(runtime: Any) -> tuple[float, bool]:
     try:
-        snap = getattr(runtime, "_treasury", None)
-        snap = snap.snapshot() if snap is not None and hasattr(snap, "snapshot") else {}
-        ag = _safe_dict(_safe_dict(snap).get("aggressiveness"))
-        current_return_pct = float(ag.get("current_return_pct") or 0.0)
-    except (AttributeError, KeyError, TypeError, ValueError):
-        current_return_pct = 0.0
-    drawdown_pct = float(_safe_dict(drawdown).get("drawdownPct") or 0.0)
-    hard_stop = bool(_safe_dict(_safe_dict(drawdown).get("hardStop")).get("active"))
-    kill_active = bool(_safe_dict(kill_switch).get("suppressions"))
+        bankroll = getattr(runtime, "_bankroll", None)
+        state = getattr(bankroll, "state", None)
+        receipt_id = str(
+            getattr(state, "last_settled_receipt_id", "")
+            or getattr(state, "last_settled_transaction_id", "")
+            or getattr(state, "last_settled_tx_hash", "")
+            or ""
+        ).strip()
+        value = float(getattr(state, "realized_pnl_usd"))
+        if not receipt_id or not math.isfinite(value):
+            return 0.0, False
+        return value, True
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        return 0.0, False
 
-    capital_base_usd = 0.0
-    try:
-        engine = _safe_dict(_safe_dict(capital).get("capital_engine"))
-        for key in ("deployable_usd", "deployableUsd", "available_usd", "availableUsd"):
-            value = engine.get(key)
-            if value is None or value == "":
-                continue
-            parsed = float(value)
-            if parsed >= 0.0 and parsed == parsed and parsed not in {float("inf"), float("-inf")}:
-                capital_base_usd = parsed
-                break
-    except (AttributeError, KeyError, TypeError, ValueError):
-        pass
 
-    stability = 0.75
-    stability -= min(0.25, false_adm * 0.20)
-    stability -= min(0.20, false_drop * 0.20)
-    stability -= min(0.20, risk_score * 0.15)
-    stability -= min(0.25, drawdown_pct / 20.0)
-    stability = max(0.05, min(1.0, stability))
+def _explicit_capital_base_usd(capital: Mapping[str, Any]) -> tuple[float, str]:
+    engine = _safe_dict(_safe_dict(capital).get("capital_engine"))
+    summary = _safe_dict(_safe_dict(capital).get("capital_summary"))
+    candidates = (
+        (engine, "capital_base_usd"),
+        (engine, "capitalBaseUsd"),
+        (engine, "estimated_capital_usd"),
+        (engine, "estimatedCapitalUsd"),
+        (summary, "capital_base_usd"),
+        (summary, "capitalBaseUsd"),
+        (summary, "estimated_capital_usd"),
+        (summary, "estimatedCapitalUsd"),
+    )
+    for source, key in candidates:
+        raw = source.get(key)
+        if raw in (None, ""):
+            continue
+        try:
+            value = float(raw)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if math.isfinite(value) and value > 0.0:
+            return value, key
+    return 0.0, ""
 
-    realism = 0.70
+
+def _wealth_goal_stability(
+    *, false_admission_rate: float, false_drop_rate: float, risk_score: float, drawdown_pct: float
+) -> float:
+    score = 0.75
+    score -= min(0.25, false_admission_rate * 0.20)
+    score -= min(0.20, false_drop_rate * 0.20)
+    score -= min(0.20, risk_score * 0.15)
+    score -= min(0.25, drawdown_pct / 20.0)
+    return max(0.05, min(1.0, score))
+
+
+def _endpoint_realism_score(endpoint_quality: Mapping[str, Any]) -> float:
     try:
         lanes = _safe_dict(endpoint_quality).get("lanes") or {}
-        top_scores: List[float] = []
+        scores: List[float] = []
         for bucket in lanes.values():
             if not isinstance(bucket, dict):
                 continue
-            items = list(bucket.get("endpoints") or []) + list(bucket.get("relays") or [])
-            for item in items[:2]:
-                if isinstance(item, dict):
-                    top_scores.append(float(item.get("score") or item.get("quality") or 0.0))
-        if top_scores:
-            realism = 0.45 * realism + 0.55 * max(0.05, min(1.0, sum(top_scores) / len(top_scores)))
-    except (AttributeError, KeyError, TypeError, ValueError):
+            rows = list(bucket.get("endpoints") or []) + list(bucket.get("relays") or [])
+            for row in rows[:2]:
+                if isinstance(row, dict):
+                    scores.append(float(row.get("score") or row.get("quality") or 0.0))
+        if scores:
+            measured = max(0.05, min(1.0, sum(scores) / len(scores)))
+            return 0.45 * 0.70 + 0.55 * measured
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
         pass
+    return 0.70
+
+
+def _route_realism_score(live: Mapping[str, Any], current: float) -> float:
     try:
         items = list(_safe_dict(live).get("items") or [])[:8]
-        if items:
-            frag = 0.0
-            exe = 0.0
-            for item in items:
-                if not isinstance(item, dict):
-                    continue
-                exe += 1.0 if bool(item.get("routeExecutable", True)) else 0.0
-                adv = _safe_dict(item.get("adversarial"))
-                frag += (
-                    float(adv.get("staleProbability") or 0.0) * 0.5
-                    + float(adv.get("interferenceProbability") or 0.0) * 0.5
-                )
-            exe /= max(1, len(items))
-            frag /= max(1, len(items))
-            realism = 0.50 * realism + 0.50 * max(0.05, min(1.0, exe * (1.0 - frag)))
-    except (AttributeError, KeyError, TypeError, ValueError):
+        if not items:
+            return current
+        executable = 0.0
+        fragility = 0.0
+        count = 0
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            count += 1
+            executable += 1.0 if bool(item.get("routeExecutable", True)) else 0.0
+            adversarial = _safe_dict(item.get("adversarial"))
+            fragility += (
+                float(adversarial.get("staleProbability") or 0.0) * 0.5
+                + float(adversarial.get("interferenceProbability") or 0.0) * 0.5
+            )
+        if count:
+            executable /= count
+            fragility /= count
+            measured = max(0.05, min(1.0, executable * (1.0 - fragility)))
+            return 0.50 * current + 0.50 * measured
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
         pass
+    return current
 
+
+def build_wealth_goal_signals(runtime: Any) -> WealthGoalSignals:
+    fund = _runtime_state_mapping(runtime, "fund_summary_state")
+    drawdown = _runtime_state_mapping(runtime, "drawdown_state")
+    kill_switch = _runtime_state_mapping(runtime, "kill_switch_state")
+    capital = _runtime_state_mapping(runtime, "capital_engine_state")
+    live = _runtime_state_mapping(runtime, "execution_live_state")
+    endpoint_quality = _runtime_state_mapping(runtime, "endpoint_quality_state")
+
+    health = _safe_dict(fund.get("health") or fund)
+    risk_score = float(health.get("riskScore") or 0.0)
+    false_admission = float(health.get("falseAdmissionRate") or 0.0)
+    false_drop = float(health.get("falseDropRate") or 0.0)
+    fund_stage = str(health.get("fundStage") or health.get("fund_stage") or "unknown")
+    risk_posture = str(health.get("riskPosture") or health.get("risk_posture") or "balanced")
+
+    settled_pnl_usd, settled_available = _settled_usd_profit(runtime)
+    capital_base_usd, capital_source = _explicit_capital_base_usd(capital)
+    current_return_pct = 0.0
+    if settled_available and capital_base_usd > 0.0:
+        current_return_pct = (settled_pnl_usd / capital_base_usd) * 100.0
+        settled_available = math.isfinite(current_return_pct)
+        if not settled_available:
+            current_return_pct = 0.0
+
+    drawdown_pct = float(drawdown.get("drawdownPct") or 0.0)
+    hard_stop = bool(_safe_dict(drawdown.get("hardStop")).get("active"))
+    kill_active = bool(kill_switch.get("suppressions"))
+
+    stability = _wealth_goal_stability(
+        false_admission_rate=false_admission,
+        false_drop_rate=false_drop,
+        risk_score=risk_score,
+        drawdown_pct=drawdown_pct,
+    )
+    realism = _route_realism_score(
+        live,
+        _endpoint_realism_score(endpoint_quality),
+    )
     return WealthGoalSignals(
         current_return_pct=round(current_return_pct, 6),
         fund_stage=fund_stage,
@@ -394,10 +438,13 @@ def build_wealth_goal_signals(runtime: Any) -> WealthGoalSignals:
         hard_stop=hard_stop,
         kill_switch=kill_active,
         capital_base_usd=round(capital_base_usd, 6),
+        settled_pnl_usd=round(settled_pnl_usd, 8),
+        settled_pnl_available=bool(settled_available and capital_base_usd > 0.0),
+        capital_base_source=capital_source,
         stability_score=round(stability, 6),
         execution_realism_score=round(realism, 6),
         risk_score=round(risk_score, 6),
-        false_admission_rate=round(false_adm, 6),
+        false_admission_rate=round(false_admission, 6),
         false_drop_rate=round(false_drop, 6),
     )
 

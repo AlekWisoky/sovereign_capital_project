@@ -40,6 +40,9 @@ class _Runtime:
         self.cfg = type('Cfg', (), {'chain': type('Chain', (), {'chain_id': 1, 'name': 'ethereum'})()})()
         self._cc = type('CC', (), {'controls': type('Controls', (), {'force_send_mode': 'private'})()})()
         self._wealth_goal_service = type('WGS', (), {'state': lambda self2, runtime: {'state': {'aggressivenessCap': 1.05}}})()
+        self._bankroll = type("Bankroll", (), {"state": type("State", (), {
+            "realized_pnl_usd": 150.0, "last_settled_receipt_id": "receipt-1"
+        })()})()
 
     def drawdown_state(self):
         return {'drawdownPct': 2.0, 'hardStop': {'active': False}}
@@ -52,6 +55,7 @@ class _Runtime:
             'capital_engine': {
                 'family_targets': {'flashloan_atomic': 0.4},
                 'deployable_usd': 2500.0,
+                'estimated_capital_usd': 2500.0,
                 'deployable_bankroll_wei': 2_500 * 10**18,
             },
             'capital_efficiency_metrics': {'deployedCapitalWei': 2_500 * 10**18},
@@ -91,6 +95,9 @@ def test_build_wealth_goal_signals_uses_canonical_runtime_summaries():
     rt = _Runtime()
     sig = build_wealth_goal_signals(rt)
     assert sig.capital_base_usd == 2500.0
+    assert sig.current_return_pct == 6.0
+    assert sig.settled_pnl_available is True
+    assert sig.settled_pnl_usd == 150.0
     assert sig.execution_realism_score > 0.5
     assert sig.stability_score > 0.5
     assert sig.fund_stage == 'staging'
@@ -116,3 +123,28 @@ def test_runtime_decision_context_rejects_success_payload_without_computed_state
     context = build_runtime_decision_context(rt)
     assert context.wealth_goal["_wealth_goal_status"] == "unavailable"
     assert context.wealth_goal["_wealth_goal_reason_code"] == "wealth_goal_state_empty"
+
+
+
+def test_wealth_goal_signals_ignore_stale_treasury_return_and_preserve_signed_loss():
+    runtime = _Runtime()
+    runtime._treasury.snapshot = lambda: {"aggressiveness": {"current_return_pct": 80.0}}
+    runtime._bankroll.state.realized_pnl_usd = -50.0
+    sig = build_wealth_goal_signals(runtime)
+    assert sig.current_return_pct == -2.0
+    assert sig.settled_pnl_available is True
+
+
+def test_wealth_goal_signals_fail_closed_without_settlement_or_usd_capital_base():
+    runtime = _Runtime()
+    runtime._bankroll.state.last_settled_receipt_id = ""
+    runtime._bankroll.state.realized_pnl_usd = 900.0
+    sig = build_wealth_goal_signals(runtime)
+    assert sig.current_return_pct == 0.0
+    assert sig.settled_pnl_available is False
+
+    runtime._bankroll.state.last_settled_receipt_id = "receipt-2"
+    runtime.capital_engine_state = lambda: {"capital_engine": {"deployable_usd": 2500.0}}
+    sig = build_wealth_goal_signals(runtime)
+    assert sig.capital_base_usd == 0.0
+    assert sig.settled_pnl_available is False

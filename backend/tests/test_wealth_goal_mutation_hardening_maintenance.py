@@ -166,3 +166,106 @@ def test_wealth_goal_noop_patch_skips_save_and_audit(tmp_path, monkeypatch):
     assert body['goal']['target_return_percentage'] == 11.0
     assert runtime._treasury.saved == 0
     assert runtime._cc.audit.items == []
+
+
+
+def test_goal_patch_normalizer_preserves_sub_day_seconds():
+    from victor_ai_bot.wealth_goals import normalize_goal_payload, resolve_goal_patch_payload
+
+    normalized = normalize_goal_payload({"time_horizon_seconds": 7_200})
+    resolved = resolve_goal_patch_payload({"time_horizon_seconds": 7_200})
+
+    assert normalized["time_horizon_seconds"] == 7_200
+    assert normalized["timeframe_days"] == 1
+    assert resolved["time_horizon_seconds"] == 7_200
+
+
+
+def test_goal_patch_normalizer_preserves_legacy_balanced_risk_tolerance():
+    from victor_ai_bot.wealth_goals import normalize_goal_payload, resolve_goal_patch_payload
+
+    assert normalize_goal_payload({"risk_tolerance": "balanced"})["risk_tolerance"] == "balanced"
+    assert resolve_goal_patch_payload(
+        {"target_return_pct": 15.0},
+        current_goal={
+            "target_return_percentage": 11.0,
+            "time_horizon_seconds": 7200,
+            "risk_tolerance": "balanced",
+            "max_drawdown_pct": 7.5,
+            "capital_commitment_pct": 40.0,
+        },
+    )["risk_tolerance"] == "balanced"
+
+
+
+def test_wealth_goal_fallback_path_uses_treasury_setter_when_service_missing(tmp_path, monkeypatch):
+    monkeypatch.setenv("VICTOR_ADMIN_KEY", "secret")
+    client, runtime = _client(tmp_path)
+    runtime._wealth_goal_service = None
+
+    response = client.post(
+        "/api/wealth/goal",
+        headers={"X-Admin-Key": "secret"},
+        json={"target_return_pct": 16.0},
+    )
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["ok"] is True
+    assert body["goal"]["target_return_percentage"] == 16.0
+    assert runtime._treasury.saved == 1
+
+
+def test_wealth_goal_fallback_rolls_back_when_treasury_persistence_fails(tmp_path, monkeypatch):
+    monkeypatch.setenv("VICTOR_ADMIN_KEY", "secret")
+    client, runtime = _client(tmp_path)
+    runtime._wealth_goal_service = None
+    runtime._treasury._save_goal = lambda: False
+
+    response = client.post(
+        "/api/wealth/goal",
+        headers={"X-Admin-Key": "secret"},
+        json={"target_return_pct": 16.0},
+    )
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["ok"] is False
+    assert body["reason_code"] == "wealth_goal_config_persistence_failed"
+    assert runtime._treasury.cfg.goal.target_return_percentage == 11.0
+
+
+
+def test_partial_goal_update_as_first_request_after_restart_restores_persisted_fields(tmp_path):
+    first_service = WealthGoalService(data_dir=str(tmp_path), chain="ethereum")
+    first_runtime = _Runtime(str(tmp_path / "runtime-before-restart"))
+    first = first_service.set_goal(
+        first_runtime,
+        {
+            "target_return_pct": 13.0,
+            "time_horizon_seconds": 7200,
+            "risk_tolerance": "balanced",
+            "max_drawdown_pct": 8.0,
+            "capital_commitment_pct": 42.0,
+        },
+        actor="operator",
+        reason="persist_before_restart",
+    )
+    assert first["ok"] is True
+
+    second_service = WealthGoalService(data_dir=str(tmp_path), chain="ethereum")
+    second_runtime = _Runtime(str(tmp_path / "runtime-after-restart"))
+    # No GET/state call occurs before this partial update.
+    updated = second_service.set_goal(
+        second_runtime,
+        {"target_return_pct": 15.0},
+        actor="operator",
+        reason="post_restart_partial_update",
+    )
+
+    assert updated["ok"] is True
+    assert updated["goal"]["target_return_percentage"] == 15.0
+    assert updated["goal"]["time_horizon_seconds"] == 7200
+    assert updated["goal"]["risk_tolerance"] == "balanced"
+    assert updated["goal"]["max_drawdown_pct"] == 8.0
+    assert updated["goal"]["capital_commitment_pct"] == 42.0

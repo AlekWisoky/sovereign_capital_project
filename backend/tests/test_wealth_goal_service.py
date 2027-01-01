@@ -22,13 +22,24 @@ class _Treasury:
     def snapshot(self):
         return {'aggressiveness': {'current_return_pct': 4.0}}
 
+    def set_goal(self, *, goal):
+        self.cfg.goal = goal
+        self._goal = goal
+        return True
+
     def _save_goal(self):
-        return None
+        return True
 
 
 class _Runtime:
     def __init__(self):
         self._treasury = _Treasury()
+        self._bankroll = type("Bankroll", (), {"state": type("State", (), {
+            "realized_pnl_usd": 4.0, "last_settled_receipt_id": "receipt-1"
+        })()})()
+
+    def capital_engine_state(self):
+        return {"capital_engine": {"estimated_capital_usd": 100.0}}
 
     def drawdown_state(self):
         return {'drawdownPct': 2.0, 'hardStop': {'active': False}}
@@ -64,7 +75,7 @@ def test_wealth_goal_update_creates_new_goal_id(tmp_path: Path):
 def test_wealth_goal_achievement_records_history(tmp_path: Path):
     svc = WealthGoalService(data_dir=str(tmp_path), chain='ethereum')
     rt = _Runtime()
-    rt._treasury.snapshot = lambda: {'aggressiveness': {'current_return_pct': 9.5}}
+    rt._bankroll.state.realized_pnl_usd = 9.5
     state = svc.state(rt)
     assert state['state']['goalAchieved'] is True
     assert state['state']['achievedAtMs'] > 0
@@ -75,7 +86,7 @@ def test_wealth_goal_blockers_and_ladder(tmp_path: Path):
     svc = WealthGoalService(data_dir=str(tmp_path), chain='ethereum')
     rt = _Runtime()
     rt.drawdown_state = lambda: {'drawdownPct': 9.0, 'hardStop': {'active': True}}
-    rt._treasury.snapshot = lambda: {'aggressiveness': {'current_return_pct': 8.5}}
+    rt._bankroll.state.realized_pnl_usd = 8.5
     state = svc.state(rt)
     assert state['state']['nextGoalAllowed'] is False
     assert 'drawdown_hard_stop_active' in state['state']['nextGoalBlockedReasons']
@@ -136,3 +147,24 @@ def test_zero_capital_commitment_is_preserved_in_goal_and_runtime_state(tmp_path
     cached = svc.state(rt)
     assert cached["goal"]["capital_commitment_pct"] == 0.0
     assert cached["state"]["capitalCommitmentPct"] == 0.0
+
+
+
+def test_wealth_goal_service_rehydrates_persisted_goal_after_restart(tmp_path: Path):
+    first_service = WealthGoalService(data_dir=str(tmp_path), chain="ethereum")
+    first_runtime = _Runtime()
+    updated = first_service.set_goal(
+        first_runtime,
+        {"target_return_pct": 13.0, "timeframe_days": 28, "risk_tolerance": "aggressive"},
+        actor="operator",
+        reason="restart_recovery",
+    )
+    assert updated["ok"] is True
+
+    second_service = WealthGoalService(data_dir=str(tmp_path), chain="ethereum")
+    second_runtime = _Runtime()
+    state = second_service.state(second_runtime)
+    assert state["ok"] is True
+    assert state["goal"]["target_return_percentage"] == 13.0
+    assert second_runtime._treasury.cfg.goal.target_return_percentage == 13.0
+    assert second_runtime._treasury._goal.target_return_percentage == 13.0
