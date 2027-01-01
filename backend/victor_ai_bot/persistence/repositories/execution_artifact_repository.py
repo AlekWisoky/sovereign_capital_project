@@ -99,16 +99,26 @@ class ExecutionArtifactRepository:
             )
 
     @staticmethod
-    def _normalize_identity(identity: Mapping[str, Any]) -> dict[str, str]:
+    def _identity_value(identity: Mapping[str, Any], field: str) -> str:
+        value = str(identity.get(field) or "").strip()
+        if len(value) > 256:
+            raise ValueError(f"execution_artifact_{field}_too_long")
+        return value
+
+    @staticmethod
+    def _require_canonical_identity(identity: Mapping[str, str]) -> None:
+        if not identity["decision_id"] or not identity["execution_id"]:
+            raise ValueError("execution_artifact_canonical_identity_required")
+
+    @classmethod
+    def _normalize_identity(cls, identity: Mapping[str, Any]) -> dict[str, str]:
+        if not isinstance(identity, Mapping):
+            raise ValueError("execution_artifact_identity_invalid")
         normalized = {
-            field: str(identity.get(field) or "").strip()
+            field: cls._identity_value(identity, field)
             for field in _IDENTITY_FIELDS
         }
-        for field, value in normalized.items():
-            if len(value) > 256:
-                raise ValueError(f"execution_artifact_{field}_too_long")
-        if not normalized["decision_id"] or not normalized["execution_id"]:
-            raise ValueError("execution_artifact_canonical_identity_required")
+        cls._require_canonical_identity(normalized)
         return normalized
 
     @staticmethod
