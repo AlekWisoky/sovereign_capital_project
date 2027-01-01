@@ -242,6 +242,25 @@ class ExecutionArtifactRepository:
                 (self.chain, self.chain, self.max_artifacts_per_chain),
             )
 
+    def _require_encryption_key(self) -> bytes:
+        if self._key is None:
+            raise ExecutionArtifactUnavailable("execution_artifact_encryption_key_unavailable")
+        return self._key
+
+    @staticmethod
+    def _normalize_simulation_id(simulation_id: str) -> str:
+        normalized = str(simulation_id or "").strip()
+        if not normalized or len(normalized) > 128:
+            raise ValueError("execution_artifact_simulation_id_required")
+        return normalized
+
+    @staticmethod
+    def _normalize_block_number(block_number: int) -> int:
+        normalized = int(block_number)
+        if normalized < 0:
+            raise ValueError("execution_artifact_block_number_invalid")
+        return normalized
+
     def store_artifact(
         self,
         *,
@@ -251,15 +270,10 @@ class ExecutionArtifactRepository:
         block_number: int,
         simulation_id: str,
     ) -> dict[str, str]:
-        if self._key is None:
-            raise ExecutionArtifactUnavailable("execution_artifact_encryption_key_unavailable")
+        self._require_encryption_key()
         normalized_identity = self._normalize_identity(identity)
-        simulation_key = str(simulation_id or "").strip()
-        if not simulation_key or len(simulation_key) > 128:
-            raise ValueError("execution_artifact_simulation_id_required")
-        block = int(block_number)
-        if block < 0:
-            raise ValueError("execution_artifact_block_number_invalid")
+        simulation_key = self._normalize_simulation_id(simulation_id)
+        block = self._normalize_block_number(block_number)
         _, calldata_digest, plaintext = self._serialize_payload(calldata, simulation_trace)
         artifact_ref = uuid4().hex
         nonce, ciphertext, auth_tag = self._encrypt_payload(
