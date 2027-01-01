@@ -22,6 +22,24 @@ IDENTITY_FIELDS = (
     "route_id",
 )
 
+SENSITIVE_PAYLOAD_KEYS = frozenset(
+    {
+        "private_key",
+        "mnemonic",
+        "seed_phrase",
+        "password",
+        "secret",
+        "api_key",
+        "authorization",
+        "bearer_token",
+        "signature",
+        "signed_transaction",
+        "raw_transaction",
+        "raw_tx",
+        "calldata",
+    }
+)
+
 
 class ExecutionEventConflict(ValueError):
     """An event_id was reused for a different immutable event."""
@@ -230,6 +248,7 @@ class ExecutionEventJournalRepository:
             payload = {}
         if not isinstance(payload, Mapping):
             raise ValueError("execution_event_payload_must_be_mapping")
+        ExecutionEventJournalRepository._validate_payload_mapping(payload)
         try:
             encoded = json.dumps(
                 dict(payload),
@@ -276,6 +295,22 @@ class ExecutionEventJournalRepository:
         if not any(identities.values()):
             raise ValueError("execution_event_canonical_identity_required")
         return identities
+
+    @classmethod
+    def _validate_payload_mapping(cls, payload: Mapping[str, Any]) -> None:
+        for key, value in payload.items():
+            normalized_key = str(key).strip().lower().replace("-", "_")
+            if normalized_key in SENSITIVE_PAYLOAD_KEYS:
+                raise ValueError("execution_event_payload_contains_sensitive_field")
+            cls._validate_payload_value(value)
+
+    @classmethod
+    def _validate_payload_value(cls, value: Any) -> None:
+        if isinstance(value, Mapping):
+            cls._validate_payload_mapping(value)
+        elif isinstance(value, list):
+            for item in value:
+                cls._validate_payload_value(item)
 
     def _normalize_event(self, event: Mapping[str, Any]) -> Dict[str, Any]:
         normalized = {
