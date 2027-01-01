@@ -225,76 +225,105 @@ class TreasuryRuntime:
     def compute_aggressiveness(
         self,
         *,
-        realized_profit_wei: int,
-        estimated_capital_wei: int,
+        realized_profit_wei: int = 0,
+        estimated_capital_wei: int = 0,
         drawdown_pct: float,
         volatility_regime: str,
+        realized_pnl_usd: float | None = None,
+        capital_base_usd: float | None = None,
+        settled_receipt_id: str = "",
     ) -> Dict[str, Any]:
-        """Compute aggressiveness level from profit goal + progress."""
+        """Calculate posture only from receipt-backed signed USD performance.
 
-        g = self._goal
-        cap = max(1, int(estimated_capital_wei))
-        realized = max(0, int(realized_profit_wei))
-        current_return_pct = 100.0 * float(realized) / float(cap)
+        Legacy wei arguments are accepted for compatibility but never establish
+        a return ratio or trigger catch-up aggression.
+        """
+        goal = self._goal
+        performance_verified = False
+        signed_pnl_usd = 0.0
+        current_return_pct = 0.0
+        try:
+            pnl = float(realized_pnl_usd)
+            capital_base = float(capital_base_usd)
+            performance_verified = bool(
+                str(settled_receipt_id or "").strip()
+                and math.isfinite(pnl)
+                and math.isfinite(capital_base)
+                and capital_base > 0.0
+            )
+            if performance_verified:
+                signed_pnl_usd = pnl
+                current_return_pct = 100.0 * pnl / capital_base
+                performance_verified = math.isfinite(current_return_pct)
+        except (TypeError, ValueError, OverflowError):
+            performance_verified = False
+        if not performance_verified:
+            signed_pnl_usd = 0.0
+            current_return_pct = 0.0
 
         elapsed = int(time.time()) - int(self._started_ts)
-        remaining = max(1, int(g.time_horizon_seconds) - int(elapsed))
-        performance_gap = float(g.target_return_percentage) - float(current_return_pct)
-        urgency_factor = float(performance_gap) / float(
-            max(1.0, float(remaining) / 3600.0)
-        )  # gap per hour
-        urgency_factor = float(_clip(urgency_factor, -10.0, 10.0))
+        remaining = max(1, int(goal.time_horizon_seconds) - int(elapsed))
+        performance_gap = (
+            float(goal.target_return_percentage) - current_return_pct
+            if performance_verified
+            else 0.0
+        )
+        urgency_factor = 0.0
+        if performance_verified and signed_pnl_usd >= 0.0:
+            urgency_factor = performance_gap / max(1.0, float(remaining) / 3600.0)
+            urgency_factor = float(_clip(urgency_factor, -10.0, 10.0))
 
-        # base aggressiveness from risk tolerance / operator override
-        rt = str(g.risk_tolerance or "conservative").lower()
+        risk_tolerance = str(goal.risk_tolerance or "conservative").lower()
         try:
             override = str((self.cfg.meta or {}).get("aggression_mode_override") or "").lower()
             if override in {"conservative", "balanced", "aggressive"}:
-                rt = {
+                risk_tolerance = {
                     "conservative": "conservative",
                     "balanced": "moderate",
                     "aggressive": "aggressive",
                 }[override]
         except (AttributeError, TypeError, ValueError):
-            override = ""
-        level = "LOW" if rt == "conservative" else ("MODERATE" if rt == "moderate" else "HIGH")
-
-        if float(urgency_factor) > 0.10 and float(drawdown_pct) < float(g.max_drawdown_pct):
-            level = "HIGH" if level in {"LOW", "MODERATE"} else level
-        if float(urgency_factor) > 0.25 and float(drawdown_pct) < float(g.max_drawdown_pct) * 0.7:
-            level = "MAXIMUM"
-        if float(drawdown_pct) >= float(g.max_drawdown_pct) * 0.80:
+            pass
+        level = (
+            "LOW"
+            if risk_tolerance == "conservative"
+            else ("MODERATE" if risk_tolerance == "moderate" else "HIGH")
+        )
+        if performance_verified and signed_pnl_usd >= 0.0:
+            if urgency_factor > 0.10 and float(drawdown_pct) < float(goal.max_drawdown_pct):
+                level = "HIGH" if level in {"LOW", "MODERATE"} else level
+            if urgency_factor > 0.25 and float(drawdown_pct) < float(goal.max_drawdown_pct) * 0.7:
+                level = "MAXIMUM"
+        if float(drawdown_pct) >= float(goal.max_drawdown_pct) * 0.80:
             level = "LOW"
         if level == "MAXIMUM" and not bool(getattr(self.cfg, "allow_maximum", False)):
             level = "HIGH"
-
-        # volatility cap
         if (
             str(volatility_regime or "").lower() in {"high_vol", "risk_off", "panic"}
-            and rt == "conservative"
+            and risk_tolerance == "conservative"
         ):
             level = "LOW"
 
-        # derived multipliers used by strategy scoring
-        mult = 1.0
-        if level == "MODERATE":
-            mult = 1.10
-        elif level == "HIGH":
-            mult = 1.25
-        elif level == "MAXIMUM":
-            mult = 1.40
-
-        out = {
+        multiplier = {
+            "LOW": 1.0,
+            "MODERATE": 1.10,
+            "HIGH": 1.25,
+            "MAXIMUM": 1.40,
+        }.get(level, 1.0)
+        return {
             "aggressiveness_level": level,
-            "aggressiveness_multiplier": float(mult),
+            "aggressiveness_multiplier": float(multiplier),
             "current_return_pct": float(current_return_pct),
+            "performance_verified": bool(performance_verified),
+            "settled_receipt_id": str(settled_receipt_id or "") if performance_verified else "",
+            "settled_pnl_usd": float(signed_pnl_usd),
+            "capital_base_usd": float(capital_base_usd or 0.0) if performance_verified else 0.0,
             "performance_gap": float(performance_gap),
             "time_remaining_s": int(remaining),
             "urgency_factor": float(urgency_factor),
-            "risk_tolerance": rt,
+            "risk_tolerance": risk_tolerance,
             "drawdown_pct": float(drawdown_pct),
         }
-        return out
 
     def _borrow_cap_target(self, *, aggressiveness_level: str, urgency_factor: float) -> float:
         absolute_cap = float(self.cfg.borrow_mult_cap)
@@ -414,6 +443,13 @@ class TreasuryRuntime:
             estimated_capital_wei=cap,
             drawdown_pct=drawdown,
             volatility_regime=volatility_regime,
+            realized_pnl_usd=bankroll_state.get("realized_pnl_usd"),
+            capital_base_usd=bankroll_state.get("capital_base_usd"),
+            settled_receipt_id=str(
+                bankroll_state.get("settled_receipt_id")
+                or bankroll_state.get("last_settled_receipt_id")
+                or ""
+            ),
         )
 
         level = str(ag.get("aggressiveness_level") or "LOW")

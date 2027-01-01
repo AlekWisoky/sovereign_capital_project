@@ -83,3 +83,57 @@ def test_governance_check_blocks_above_configured_auto_trade_limit_without_appro
 
     assert denied == {"ok": False, "reason": "aggressiveness_requires_approval"}
     assert allowed == {"ok": True, "reason": "ok"}
+
+
+
+def test_treasury_ignores_raw_wei_without_verified_usd_receipt():
+    rt = TreasuryRuntime(
+        cfg=TreasuryConfig(
+            enabled=True,
+            goal=ProfitGoal(
+                target_return_percentage=50.0,
+                time_horizon_seconds=1,
+                risk_tolerance="conservative",
+                max_drawdown_pct=10.0,
+            ),
+        )
+    )
+    out = rt.compute_aggressiveness(
+        realized_profit_wei=9_000_000_000_000_000_000,
+        estimated_capital_wei=10,
+        drawdown_pct=0.0,
+        volatility_regime="balanced",
+    )
+    assert out["performance_verified"] is False
+    assert out["current_return_pct"] == 0.0
+    assert out["urgency_factor"] == 0.0
+    assert out["aggressiveness_level"] == "LOW"
+
+
+def test_treasury_loss_does_not_create_catch_up_aggression():
+    rt = TreasuryRuntime(
+        cfg=TreasuryConfig(
+            enabled=True,
+            allow_maximum=True,
+            goal=ProfitGoal(
+                target_return_percentage=12.0,
+                time_horizon_seconds=3600,
+                risk_tolerance="conservative",
+                max_drawdown_pct=10.0,
+            ),
+        )
+    )
+    out = rt.compute_aggressiveness(
+        realized_profit_wei=9_000_000_000,
+        estimated_capital_wei=1,
+        realized_pnl_usd=-10.0,
+        capital_base_usd=100.0,
+        settled_receipt_id="receipt-loss-1",
+        drawdown_pct=0.0,
+        volatility_regime="balanced",
+    )
+    assert out["performance_verified"] is True
+    assert out["current_return_pct"] == -10.0
+    assert out["settled_pnl_usd"] == -10.0
+    assert out["urgency_factor"] == 0.0
+    assert out["aggressiveness_level"] == "LOW"

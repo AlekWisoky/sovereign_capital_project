@@ -4,6 +4,7 @@ from typing import Any, Dict, List
 
 from ..caq_kds.bus import BUS
 from ..models import Opportunity
+from .runtime_context import build_wealth_goal_signals
 
 _SAFE_TREASURY_GUIDANCE_EXCEPTIONS = (
     AttributeError,
@@ -23,10 +24,19 @@ class RuntimeTreasuryGuidanceFacade:
     orchestration loop while preserving the existing best-effort semantics.
     """
 
-    def _treasury_bankroll_state(self) -> Dict[str, int]:
+    def _treasury_bankroll_state(self) -> Dict[str, Any]:
         state = getattr(self._bankroll, "state")
+        signals = build_wealth_goal_signals(self)
         return {
             "realized_profit_wei": int(getattr(state, "realized_profit_wei", 0) or 0),
+            "realized_pnl_usd": float(signals.settled_pnl_usd),
+            "capital_base_usd": float(signals.capital_base_usd),
+            "settled_receipt_id": str(
+                getattr(state, "last_settled_receipt_id", "")
+                or getattr(state, "last_settled_transaction_id", "")
+                or ""
+            ) if signals.settled_pnl_available else "",
+            "performance_verified": bool(signals.settled_pnl_available),
             "last_amount_in_wei": int(getattr(state, "last_amount_in_wei", 0) or 0),
             "success_streak": int(getattr(state, "success_streak", 0) or 0),
             "fail_streak": int(getattr(state, "fail_streak", 0) or 0),

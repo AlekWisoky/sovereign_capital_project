@@ -86,6 +86,10 @@ def test_runtime_treasury_guidance_facade_preserves_preselect_and_overlay(monkey
         {
             "bankroll_state": {
                 "realized_profit_wei": 11,
+                "realized_pnl_usd": 0.0,
+                "capital_base_usd": 0.0,
+                "settled_receipt_id": "",
+                "performance_verified": False,
                 "last_amount_in_wei": 22,
                 "success_streak": 3,
                 "fail_streak": 4,
