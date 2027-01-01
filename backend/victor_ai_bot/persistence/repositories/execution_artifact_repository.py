@@ -1,0 +1,293 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import re
+import secrets
+import time
+from collections.abc import Mapping
+from typing import Any
+from uuid import uuid4
+
+from Crypto.Cipher import AES
+
+from ..db import PersistenceDB
+
+_MAX_ARTIFACT_BYTES = 2_097_152
+_CALldata_PATTERN = re.compile(r"^0x(?:[0-9a-fA-F]{2})*$")
+_IDENTITY_FIELDS = ("decision_id", "sizing_id", "execution_id", "route_id")
+
+
+class ExecutionArtifactUnavailable(RuntimeError):
+    """Encrypted execution artifact storage is not configured or readable."""
+
+
+class ExecutionArtifactRepository:
+    """Identity-scoped AES-GCM encrypted calldata and simulation evidence.
+
+    The opaque artifact reference is not an authorization token. Callers must
+    supply exact canonical identity filters when reading an artifact.
+    """
+
+    def __init__(self, db: PersistenceDB, *, chain: str, chain_id: int) -> None:
+        self.db = db
+        self.chain = str(chain or "").strip()
+        self.chain_id = int(chain_id or 0)
+        if not self.chain or self.chain_id < 1:
+            raise ValueError("execution_artifact_chain_identity_required")
+        self._key = self._load_key()
+        self.key_id = hashlib.sha256(self._key).hexdigest()[:16] if self._key else ""
+        self._ensure()
+
+    @property
+    def available(self) -> bool:
+        return self._key is not None
+
+    @staticmethod
+    def _load_key() -> bytes | None:
+        raw = os.environ.get("VICTOR_EXECUTION_ARTIFACT_KEY", "").strip()
+        if not raw:
+            return None
+        try:
+            if re.fullmatch(r"[0-9a-fA-F]{64}", raw):
+                key = bytes.fromhex(raw)
+            else:
+                padded = raw + ("=" * (-len(raw) % 4))
+                key = base64.urlsafe_b64decode(padded.encode("ascii"))
+        except (ValueError, UnicodeEncodeError):
+            return None
+        return key if len(key) == 32 else None
+
+    def _ensure(self) -> None:
+        with self.db.connect() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS execution_artifacts (
+                    artifact_ref TEXT PRIMARY KEY,
+                    chain TEXT NOT NULL,
+                    chain_id INTEGER NOT NULL,
+                    decision_id TEXT NOT NULL DEFAULT '',
+                    sizing_id TEXT NOT NULL DEFAULT '',
+                    execution_id TEXT NOT NULL DEFAULT '',
+                    route_id TEXT NOT NULL DEFAULT '',
+                    calldata_sha256 TEXT NOT NULL,
+                    simulation_id TEXT NOT NULL,
+                    block_number INTEGER NOT NULL,
+                    created_ts_ms INTEGER NOT NULL,
+                    key_id TEXT NOT NULL,
+                    nonce BLOB NOT NULL,
+                    ciphertext BLOB NOT NULL,
+                    auth_tag BLOB NOT NULL
+                )
+                """
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_execution_artifacts_identity "
+                "ON execution_artifacts(chain, execution_id, decision_id)"
+            )
+
+    @staticmethod
+    def _normalize_identity(identity: Mapping[str, Any]) -> dict[str, str]:
+        normalized = {
+            field: str(identity.get(field) or "").strip()
+            for field in _IDENTITY_FIELDS
+        }
+        for field, value in normalized.items():
+            if len(value) > 256:
+                raise ValueError(f"execution_artifact_{field}_too_long")
+        if not normalized["decision_id"] or not normalized["execution_id"]:
+            raise ValueError("execution_artifact_canonical_identity_required")
+        return normalized
+
+    @staticmethod
+    def _aad(
+        *,
+        artifact_ref: str,
+        chain: str,
+        chain_id: int,
+        identity: Mapping[str, str],
+        calldata_sha256: str,
+        simulation_id: str,
+        block_number: int,
+        key_id: str,
+    ) -> bytes:
+        return json.dumps(
+            {
+                "artifact_ref": artifact_ref,
+                "chain": chain,
+                "chain_id": int(chain_id),
+                **dict(identity),
+                "calldata_sha256": calldata_sha256,
+                "simulation_id": simulation_id,
+                "block_number": int(block_number),
+                "key_id": key_id,
+                "version": 1,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+
+    def store_artifact(
+        self,
+        *,
+        identity: Mapping[str, Any],
+        calldata: str,
+        simulation_trace: Mapping[str, Any],
+        block_number: int,
+        simulation_id: str,
+    ) -> dict[str, str]:
+        if self._key is None:
+            raise ExecutionArtifactUnavailable("execution_artifact_encryption_key_unavailable")
+        normalized_identity = self._normalize_identity(identity)
+        calldata_text = str(calldata or "").strip()
+        if not _CALldata_PATTERN.fullmatch(calldata_text):
+            raise ValueError("execution_artifact_calldata_invalid")
+        calldata_bytes = bytes.fromhex(calldata_text[2:])
+        calldata_sha256 = hashlib.sha256(calldata_bytes).hexdigest()
+        simulation_key = str(simulation_id or "").strip()
+        if not simulation_key or len(simulation_key) > 128:
+            raise ValueError("execution_artifact_simulation_id_required")
+        block = int(block_number)
+        if block < 0:
+            raise ValueError("execution_artifact_block_number_invalid")
+        if not isinstance(simulation_trace, Mapping):
+            raise ValueError("execution_artifact_simulation_trace_invalid")
+
+        plaintext = json.dumps(
+            {
+                "calldata": calldata_text.lower(),
+                "simulation_trace": dict(simulation_trace),
+            },
+            ensure_ascii=False,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        if len(plaintext) > _MAX_ARTIFACT_BYTES:
+            raise ValueError("execution_artifact_payload_too_large")
+
+        artifact_ref = uuid4().hex
+        nonce = secrets.token_bytes(12)
+        aad = self._aad(
+            artifact_ref=artifact_ref,
+            chain=self.chain,
+            chain_id=self.chain_id,
+            identity=normalized_identity,
+            calldata_sha256=calldata_sha256,
+            simulation_id=simulation_key,
+            block_number=block,
+            key_id=self.key_id,
+        )
+        cipher = AES.new(self._key, AES.MODE_GCM, nonce=nonce, mac_len=16)
+        cipher.update(aad)
+        ciphertext, auth_tag = cipher.encrypt_and_digest(plaintext)
+        created_ts_ms = int(time.time() * 1000)
+
+        with self.db.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO execution_artifacts(
+                    artifact_ref, chain, chain_id, decision_id, sizing_id,
+                    execution_id, route_id, calldata_sha256, simulation_id,
+                    block_number, created_ts_ms, key_id, nonce, ciphertext, auth_tag
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    artifact_ref,
+                    self.chain,
+                    self.chain_id,
+                    normalized_identity["decision_id"],
+                    normalized_identity["sizing_id"],
+                    normalized_identity["execution_id"],
+                    normalized_identity["route_id"],
+                    calldata_sha256,
+                    simulation_key,
+                    block,
+                    created_ts_ms,
+                    self.key_id,
+                    nonce,
+                    ciphertext,
+                    auth_tag,
+                ),
+            )
+        return {
+            "artifact_ref": artifact_ref,
+            "calldata_sha256": calldata_sha256,
+            "simulation_id": simulation_key,
+        }
+
+    def get_artifact(
+        self,
+        artifact_ref: str,
+        *,
+        identity_filters: Mapping[str, Any],
+    ) -> dict[str, Any] | None:
+        if self._key is None:
+            raise ExecutionArtifactUnavailable("execution_artifact_encryption_key_unavailable")
+        ref = str(artifact_ref or "").strip()
+        if not re.fullmatch(r"[0-9a-f]{32}", ref):
+            return None
+        if not isinstance(identity_filters, Mapping):
+            raise ValueError("execution_artifact_identity_filters_invalid")
+        filters = {
+            field: str(identity_filters.get(field) or "").strip()
+            for field in _IDENTITY_FIELDS
+        }
+        if not filters["decision_id"] or not filters["execution_id"]:
+            raise ValueError("execution_artifact_canonical_identity_required")
+        with self.db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM execution_artifacts WHERE artifact_ref=? AND chain=? AND chain_id=?",
+                (ref, self.chain, self.chain_id),
+            ).fetchone()
+        if row is None:
+            return None
+        for field, value in filters.items():
+            if value and str(row[field] or "") != value:
+                return None
+        if str(row["key_id"] or "") != self.key_id:
+            raise ExecutionArtifactUnavailable("execution_artifact_key_version_unavailable")
+
+        identity = {field: str(row[field] or "") for field in _IDENTITY_FIELDS}
+        aad = self._aad(
+            artifact_ref=ref,
+            chain=self.chain,
+            chain_id=self.chain_id,
+            identity=identity,
+            calldata_sha256=str(row["calldata_sha256"]),
+            simulation_id=str(row["simulation_id"]),
+            block_number=int(row["block_number"]),
+            key_id=self.key_id,
+        )
+        try:
+            cipher = AES.new(self._key, AES.MODE_GCM, nonce=bytes(row["nonce"]), mac_len=16)
+            cipher.update(aad)
+            plaintext = cipher.decrypt_and_verify(bytes(row["ciphertext"]), bytes(row["auth_tag"]))
+            payload = json.loads(plaintext.decode("utf-8"))
+        except (ValueError, TypeError, KeyError, UnicodeDecodeError) as exc:
+            raise ExecutionArtifactUnavailable("execution_artifact_integrity_check_failed") from exc
+        if not isinstance(payload, dict):
+            raise ExecutionArtifactUnavailable("execution_artifact_payload_invalid")
+        calldata = str(payload.get("calldata") or "")
+        if not _CALldata_PATTERN.fullmatch(calldata):
+            raise ExecutionArtifactUnavailable("execution_artifact_calldata_invalid")
+        actual_digest = hashlib.sha256(bytes.fromhex(calldata[2:])).hexdigest()
+        if actual_digest != str(row["calldata_sha256"]):
+            raise ExecutionArtifactUnavailable("execution_artifact_digest_mismatch")
+        trace = payload.get("simulation_trace")
+        if not isinstance(trace, dict):
+            raise ExecutionArtifactUnavailable("execution_artifact_trace_invalid")
+        return {
+            "artifact_ref": ref,
+            "chain": self.chain,
+            "chain_id": self.chain_id,
+            **identity,
+            "calldata": calldata,
+            "calldata_sha256": actual_digest,
+            "simulation_id": str(row["simulation_id"]),
+            "block_number": int(row["block_number"]),
+            "created_ts_ms": int(row["created_ts_ms"]),
+            "simulation_trace": trace,
+        }
