@@ -42,8 +42,8 @@
     "withdraw_all_routes",
     "withdraw_routes"
   ],
-  "app_route_count": 168,
-  "application_route_count": 160,
+  "app_route_count": 169,
+  "application_route_count": 161,
   "backend_broad_except_count": 1,
   "backend_broad_exception_sites": [
     {
@@ -500,7 +500,7 @@
       "hedge_policy": "cross_exchange_net",
       "leverage_cap": 1.5,
       "liquidity_bucket": "medium",
-      "max_drawdown_pct": 5.0,
+      "max_drawdown_pct": 5,
       "promotion_status": "capped_live",
       "stage_restrictions": [
         "pilot_capital",
@@ -527,7 +527,7 @@
       "hedge_policy": "cross_venue_hedge",
       "leverage_cap": 1.2,
       "liquidity_bucket": "medium",
-      "max_drawdown_pct": 5.0,
+      "max_drawdown_pct": 5,
       "promotion_status": "capped_live",
       "stage_restrictions": [
         "internal_capital",
@@ -552,9 +552,9 @@
       "expected_turnover": "very_high",
       "family": "flash_arb",
       "hedge_policy": "atomic_exit",
-      "leverage_cap": 1.0,
+      "leverage_cap": 1,
       "liquidity_bucket": "deep",
-      "max_drawdown_pct": 4.0,
+      "max_drawdown_pct": 4,
       "promotion_status": "production",
       "stage_restrictions": [
         "internal_capital",
@@ -580,9 +580,9 @@
       "expected_turnover": "medium",
       "family": "funding_arb",
       "hedge_policy": "hedged",
-      "leverage_cap": 2.0,
+      "leverage_cap": 2,
       "liquidity_bucket": "medium",
-      "max_drawdown_pct": 6.0,
+      "max_drawdown_pct": 6,
       "promotion_status": "production",
       "stage_restrictions": [
         "pilot_capital",
@@ -608,9 +608,9 @@
       "expected_turnover": "burst",
       "family": "liquidation_capture",
       "hedge_policy": "immediate_exit",
-      "leverage_cap": 1.0,
+      "leverage_cap": 1,
       "liquidity_bucket": "deep",
-      "max_drawdown_pct": 5.0,
+      "max_drawdown_pct": 5,
       "promotion_status": "shadow_live",
       "stage_restrictions": [
         "internal_capital",
@@ -633,9 +633,9 @@
       "expected_turnover": "burst",
       "family": "mev_search",
       "hedge_policy": "protected_only",
-      "leverage_cap": 1.0,
+      "leverage_cap": 1,
       "liquidity_bucket": "deep",
-      "max_drawdown_pct": 3.0,
+      "max_drawdown_pct": 3,
       "promotion_status": "shadow_live",
       "stage_restrictions": [
         "internal_capital",
@@ -661,7 +661,7 @@
       "hedge_policy": "pair_hedge",
       "leverage_cap": 1.5,
       "liquidity_bucket": "medium",
-      "max_drawdown_pct": 5.0,
+      "max_drawdown_pct": 5,
       "promotion_status": "paper",
       "stage_restrictions": [
         "pilot_capital",
@@ -683,9 +683,9 @@
       "expected_turnover": "low",
       "family": "treasury_yield",
       "hedge_policy": "duration_limit",
-      "leverage_cap": 1.0,
+      "leverage_cap": 1,
       "liquidity_bucket": "shallow",
-      "max_drawdown_pct": 2.0,
+      "max_drawdown_pct": 2,
       "promotion_status": "production",
       "stage_restrictions": [
         "internal_capital",
@@ -714,7 +714,7 @@
       "hedge_policy": "inventory_rebalance",
       "leverage_cap": 1.5,
       "liquidity_bucket": "medium",
-      "max_drawdown_pct": 4.0,
+      "max_drawdown_pct": 4,
       "promotion_status": "paper",
       "stage_restrictions": [
         "pilot_capital",
@@ -726,9 +726,9 @@
   "generatedAt": "2027-01-01T16:42:55.085000Z",
   "generatedAtIso": "2027-01-01T16:42:55.085000Z",
   "generatedAtMs": 1798821775085,
-  "generated_at": "2027-01-01T16:42:55.085000Z",
-  "generated_at_iso": "2027-01-01T16:42:55.085000Z",
-  "generated_at_ms": 1798821775085,
+  "generated_at": "2027-01-01T18:13:52.125000Z",
+  "generated_at_iso": "2027-01-01T18:13:52.125000Z",
+  "generated_at_ms": 1798827232125,
   "health_states": [
     "live",
     "degraded",
@@ -737,7 +737,7 @@
     "disabled",
     "quarantined"
   ],
-  "http_route_count": 164,
+  "http_route_count": 165,
   "http_route_count_basis": "http_methods_excluding_head_options",
   "launch_modes": [
     "V1_ONLY",
@@ -775,7 +775,7 @@
     "wealth-goal-summary.test.ts",
     "ws-summary.test.ts"
   ],
-  "route_count": 168,
+  "route_count": 169,
   "route_count_basis": "app_routes",
   "route_inventory": [
     {
@@ -1000,6 +1000,13 @@
       "method": "GET",
       "module": "victor_ai_bot.api_routes.evolution",
       "path": "/api/evolution/state",
+      "route_type": "APIRoute"
+    },
+    {
+      "handler": "execution_artifact",
+      "method": "GET",
+      "module": "victor_ai_bot.api_routes.intelligence_routes",
+      "path": "/api/execution/artifacts/{artifact_ref}",
       "route_type": "APIRoute"
     },
     {
@@ -1514,17 +1521,17 @@
       "route_type": "APIRoute"
     },
     {
-      "handler": "presets_apply",
-      "method": "POST",
-      "module": "victor_ai_bot.api_routes.ops_routes",
-      "path": "/api/presets/apply",
-      "route_type": "APIRoute"
-    },
-    {
       "handler": "presets_get",
       "method": "GET",
       "module": "victor_ai_bot.api_routes.ops_routes",
       "path": "/api/presets/{chain}/{name}",
+      "route_type": "APIRoute"
+    },
+    {
+      "handler": "presets_apply",
+      "method": "POST",
+      "module": "victor_ai_bot.api_routes.ops_routes",
+      "path": "/api/presets/apply",
       "route_type": "APIRoute"
     },
     {
