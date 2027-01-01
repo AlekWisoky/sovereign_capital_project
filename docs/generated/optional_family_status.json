@@ -595,12 +595,15 @@
           "backend/victor_ai_bot/server.py"
         ],
         "importReachability": [
-          "backend/tests/test_canonical_omar_closed_loop.py",
           "backend/tests/test_canonical_omar_decision_context.py",
+          "backend/tests/test_canonical_omar_settlement_lineage.py",
           "backend/tests/test_fund_os_upgrade.py",
+          "backend/tests/test_omar_learning_integrity_contract.py",
+          "backend/tests/test_omar_multi_strategy_learning_integrity.py",
           "backend/tests/test_omar_operator_intent.py",
           "backend/tests/test_omar_progressive_decision_context.py",
           "backend/tests/test_omar_runtime.py",
+          "backend/tests/test_omar_runtime_learning.py",
           "backend/tests/test_runtime_method_chain_learning_attribution.py",
           "backend/victor_ai_bot/runtime.py",
           "backend/victor_ai_bot/runtime_services/omar_receipt_facade.py",
@@ -614,28 +617,31 @@
           "backend/victor_ai_bot/server.py"
         ],
         "tests": [
-          "backend/tests/test_canonical_omar_closed_loop.py",
           "backend/tests/test_canonical_omar_decision_context.py",
+          "backend/tests/test_canonical_omar_settlement_lineage.py",
           "backend/tests/test_fund_os_upgrade.py",
+          "backend/tests/test_omar_learning_integrity_contract.py",
+          "backend/tests/test_omar_multi_strategy_learning_integrity.py",
           "backend/tests/test_omar_operator_intent.py",
           "backend/tests/test_omar_progressive_decision_context.py",
           "backend/tests/test_omar_runtime.py",
+          "backend/tests/test_omar_runtime_learning.py",
           "backend/tests/test_runtime_method_chain_learning_attribution.py"
         ]
       },
       "family": "omar",
       "path": "backend/victor_ai_bot/omar",
-      "primaryEvidenceCount": 16,
+      "primaryEvidenceCount": 19,
       "pythonFileCount": 16,
-      "referenceCount": 23,
+      "referenceCount": 29,
       "status": "staged",
       "statusInputs": {
         "gatingConditions": 2,
-        "importReachability": 11,
+        "importReachability": 14,
         "mountedRoutes": 0,
         "runtimeInitialization": 3
       },
-      "supplementalReferenceCount": 7,
+      "supplementalReferenceCount": 10,
       "why": "Explicit lifecycle policy keeps this family staged until production authority is intentionally promoted."
     },
     {
