@@ -18,7 +18,9 @@ from ..persistence.repositories.auto_trade_recovery_repository import AutoTradeR
 from ..persistence.repositories.capital_recovery_repository import CapitalRecoveryRepository
 from ..persistence.repositories.capital_event_repository import CapitalEventRepository
 from ..persistence.repositories.ledger_repository import LedgerRepository
-from ..persistence.repositories.execution_event_journal_repository import ExecutionEventJournalRepository
+from ..persistence.repositories.execution_event_journal_repository import (
+    ExecutionEventJournalRepository,
+)
 from ..research_pipeline.candidates import CandidateStore
 from ..rl_training.policy_registry import PolicyRegistry
 from ..runtime_subsystems import ReplayBundleStore
