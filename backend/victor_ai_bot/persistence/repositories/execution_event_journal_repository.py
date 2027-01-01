@@ -58,111 +58,131 @@ class ExecutionEventJournalRepository:
 
     def _ensure(self) -> None:
         with self.db.connect() as conn:
-            dedupe_table_exists = conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='execution_event_dedupe'"
-            ).fetchone() is not None
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS execution_event_sequences (
-                    chain TEXT PRIMARY KEY,
-                    last_sequence INTEGER NOT NULL
-                )
-                """
+            has_dedupe = self._table_exists(conn, "execution_event_dedupe")
+            self._create_journal_tables(conn)
+            self._create_journal_indexes(conn)
+            self._create_dedupe_table(conn)
+            if not has_dedupe:
+                self._backfill_dedupe(conn)
+
+    @staticmethod
+    def _table_exists(conn: Any, table_name: str) -> bool:
+        return conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+            (table_name,),
+        ).fetchone() is not None
+
+    @staticmethod
+    def _create_journal_tables(conn: Any) -> None:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS execution_event_sequences (
+                chain TEXT PRIMARY KEY,
+                last_sequence INTEGER NOT NULL
             )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS execution_event_journal (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    chain TEXT NOT NULL,
-                    sequence INTEGER NOT NULL,
-                    event_id TEXT NOT NULL,
-                    event_type TEXT NOT NULL,
-                    occurred_ts_ms INTEGER NOT NULL,
-                    recorded_ts_ms INTEGER NOT NULL,
-                    decision_id TEXT NOT NULL DEFAULT '',
-                    sizing_id TEXT NOT NULL DEFAULT '',
-                    execution_id TEXT NOT NULL DEFAULT '',
-                    receipt_id TEXT NOT NULL DEFAULT '',
-                    route_id TEXT NOT NULL DEFAULT '',
-                    payload_json TEXT NOT NULL,
-                    UNIQUE(chain, sequence),
-                    UNIQUE(chain, event_id)
-                )
-                """
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS execution_event_journal (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                chain TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                event_id TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                occurred_ts_ms INTEGER NOT NULL,
+                recorded_ts_ms INTEGER NOT NULL,
+                decision_id TEXT NOT NULL DEFAULT '',
+                sizing_id TEXT NOT NULL DEFAULT '',
+                execution_id TEXT NOT NULL DEFAULT '',
+                receipt_id TEXT NOT NULL DEFAULT '',
+                route_id TEXT NOT NULL DEFAULT '',
+                payload_json TEXT NOT NULL,
+                UNIQUE(chain, sequence),
+                UNIQUE(chain, event_id)
             )
+            """
+        )
+
+    @staticmethod
+    def _create_journal_indexes(conn: Any) -> None:
+        indexes = (
+            ("sequence", "sequence"),
+            ("decision", "decision_id"),
+            ("execution", "execution_id"),
+            ("receipt", "receipt_id"),
+            ("sizing", "sizing_id"),
+            ("route", "route_id"),
+        )
+        for name, column in indexes:
             conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_execution_events_chain_sequence "
-                "ON execution_event_journal(chain, sequence)"
+                f"CREATE INDEX IF NOT EXISTS idx_execution_events_chain_{name} "
+                f"ON execution_event_journal(chain, {column}, sequence)"
             )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_execution_events_chain_decision "
-                "ON execution_event_journal(chain, decision_id, sequence)"
+
+    @staticmethod
+    def _create_dedupe_table(conn: Any) -> None:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS execution_event_dedupe (
+                chain TEXT NOT NULL,
+                event_id TEXT NOT NULL,
+                sequence INTEGER NOT NULL,
+                event_type TEXT NOT NULL,
+                occurred_ts_ms INTEGER NOT NULL,
+                recorded_ts_ms INTEGER NOT NULL,
+                decision_id TEXT NOT NULL DEFAULT '',
+                sizing_id TEXT NOT NULL DEFAULT '',
+                execution_id TEXT NOT NULL DEFAULT '',
+                receipt_id TEXT NOT NULL DEFAULT '',
+                route_id TEXT NOT NULL DEFAULT '',
+                immutable_sha256 TEXT NOT NULL,
+                PRIMARY KEY(chain, event_id),
+                UNIQUE(chain, sequence)
             )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_execution_events_chain_execution "
-                "ON execution_event_journal(chain, execution_id, sequence)"
+            """
+        )
+
+    def _backfill_dedupe(self, conn: Any) -> None:
+        rows = conn.execute("SELECT * FROM execution_event_journal").fetchall()
+        for raw_row in rows:
+            row = dict(raw_row)
+            self._insert_dedupe_row(
+                conn,
+                row,
+                sequence=int(row["sequence"]),
+                recorded_ts_ms=int(row["recorded_ts_ms"]),
+                fingerprint=self._fingerprint(row),
             )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_execution_events_chain_receipt "
-                "ON execution_event_journal(chain, receipt_id, sequence)"
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_execution_events_chain_sizing "
-                "ON execution_event_journal(chain, sizing_id, sequence)"
-            )
-            conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_execution_events_chain_route "
-                "ON execution_event_journal(chain, route_id, sequence)"
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS execution_event_dedupe (
-                    chain TEXT NOT NULL,
-                    event_id TEXT NOT NULL,
-                    sequence INTEGER NOT NULL,
-                    event_type TEXT NOT NULL,
-                    occurred_ts_ms INTEGER NOT NULL,
-                    recorded_ts_ms INTEGER NOT NULL,
-                    decision_id TEXT NOT NULL DEFAULT '',
-                    sizing_id TEXT NOT NULL DEFAULT '',
-                    execution_id TEXT NOT NULL DEFAULT '',
-                    receipt_id TEXT NOT NULL DEFAULT '',
-                    route_id TEXT NOT NULL DEFAULT '',
-                    immutable_sha256 TEXT NOT NULL,
-                    PRIMARY KEY(chain, event_id),
-                    UNIQUE(chain, sequence)
-                )
-                """
-            )
-            if not dedupe_table_exists:
-                legacy_rows = conn.execute(
-                    "SELECT * FROM execution_event_journal"
-                ).fetchall()
-                for legacy_row in legacy_rows:
-                    legacy = dict(legacy_row)
-                    conn.execute(
-                        """
-                        INSERT OR IGNORE INTO execution_event_dedupe(
-                            chain, event_id, sequence, event_type, occurred_ts_ms,
-                            recorded_ts_ms, decision_id, sizing_id, execution_id,
-                            receipt_id, route_id, immutable_sha256
-                        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-                        """,
-                        (
-                            legacy["chain"],
-                            legacy["event_id"],
-                            legacy["sequence"],
-                            legacy["event_type"],
-                            legacy["occurred_ts_ms"],
-                            legacy["recorded_ts_ms"],
-                            legacy["decision_id"],
-                            legacy["sizing_id"],
-                            legacy["execution_id"],
-                            legacy["receipt_id"],
-                            legacy["route_id"],
-                            self._fingerprint(legacy),
-                        ),
-                    )
+
+    @staticmethod
+    def _insert_dedupe_row(
+        conn: Any,
+        event: Mapping[str, Any],
+        *,
+        sequence: int,
+        recorded_ts_ms: int,
+        fingerprint: str,
+    ) -> None:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO execution_event_dedupe(
+                chain, event_id, sequence, event_type, occurred_ts_ms,
+                recorded_ts_ms, decision_id, sizing_id, execution_id,
+                receipt_id, route_id, immutable_sha256
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                event.get("chain", ""),
+                event["event_id"],
+                int(sequence),
+                event["event_type"],
+                int(event["occurred_ts_ms"]),
+                int(recorded_ts_ms),
+                *(str(event.get(field) or "") for field in IDENTITY_FIELDS),
+                fingerprint,
+            ),
+        )
 
     @staticmethod
     def _identity(value: Any, field: str) -> str:
@@ -271,130 +291,27 @@ class ExecutionEventJournalRepository:
             "payload": payload,
         }
 
-    def append_event(
-        self,
-        *,
-        event_id: str,
-        event_type: str,
-        occurred_ts_ms: int,
-        decision_id: str = "",
-        sizing_id: str = "",
-        execution_id: str = "",
-        receipt_id: str = "",
-        route_id: str = "",
-        payload: Mapping[str, Any] | None = None,
-    ) -> Dict[str, Any]:
-        normalized = self._normalize_event(
-            {
-                "event_id": event_id,
-                "event_type": event_type,
-                "occurred_ts_ms": occurred_ts_ms,
-                "decision_id": decision_id,
-                "sizing_id": sizing_id,
-                "execution_id": execution_id,
-                "receipt_id": receipt_id,
-                "route_id": route_id,
-                "payload": payload,
-            }
-        )
+    def append_event(self, event: Mapping[str, Any]) -> Dict[str, Any]:
+        normalized = self._normalize_event(event)
         recorded_ts_ms = int(time.time() * 1000)
-
-        # BEGIN IMMEDIATE serializes sequence allocation across writers. The event
-        # row, sequence counter update, and retention trim commit as one transaction.
         with self.db.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            existing = conn.execute(
-                "SELECT * FROM execution_event_dedupe WHERE chain=? AND event_id=?",
-                (self.chain, normalized["event_id"]),
-            ).fetchone()
-            if existing is not None:
-                if str(existing["immutable_sha256"]) != normalized["immutable_sha256"]:
-                    raise ExecutionEventConflict("execution_event_id_payload_conflict")
-                retained = conn.execute(
-                    "SELECT * FROM execution_event_journal WHERE chain=? AND event_id=?",
-                    (self.chain, normalized["event_id"]),
-                ).fetchone()
-                if retained is not None:
-                    return self._row_to_event(retained) | {"created": False}
-                return {
-                    "chain": self.chain,
-                    "sequence": int(existing["sequence"]),
-                    "event_id": str(existing["event_id"]),
-                    "event_type": str(existing["event_type"]),
-                    "occurred_ts_ms": int(existing["occurred_ts_ms"]),
-                    "recorded_ts_ms": int(existing["recorded_ts_ms"]),
-                    **{field: str(existing[field] or "") for field in IDENTITY_FIELDS},
-                    "payload": {},
-                    "created": False,
-                    "retained": False,
-                }
-
-            counter = conn.execute(
-                "SELECT last_sequence FROM execution_event_sequences WHERE chain=?",
-                (self.chain,),
-            ).fetchone()
-            sequence = int(counter["last_sequence"]) + 1 if counter else 1
-            conn.execute(
-                """
-                INSERT INTO execution_event_journal(
-                    chain, sequence, event_id, event_type, occurred_ts_ms,
-                    recorded_ts_ms, decision_id, sizing_id, execution_id,
-                    receipt_id, route_id, payload_json
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-                """,
-                (
-                    self.chain,
-                    sequence,
-                    normalized["event_id"],
-                    normalized["event_type"],
-                    normalized["occurred_ts_ms"],
-                    recorded_ts_ms,
-                    normalized["decision_id"],
-                    normalized["sizing_id"],
-                    normalized["execution_id"],
-                    normalized["receipt_id"],
-                    normalized["route_id"],
-                    normalized["payload_json"],
-                ),
+            duplicate = self._duplicate_event(conn, normalized)
+            if duplicate is not None:
+                return duplicate
+            sequence = self._next_sequence(conn)
+            self._insert_journal_event(
+                conn, normalized, sequence=sequence, recorded_ts_ms=recorded_ts_ms
             )
-            conn.execute(
-                """
-                INSERT INTO execution_event_sequences(chain, last_sequence)
-                VALUES(?,?)
-                ON CONFLICT(chain) DO UPDATE SET last_sequence=excluded.last_sequence
-                """,
-                (self.chain, sequence),
+            self._update_sequence(conn, sequence)
+            self._insert_dedupe_row(
+                conn,
+                normalized | {"chain": self.chain},
+                sequence=sequence,
+                recorded_ts_ms=recorded_ts_ms,
+                fingerprint=normalized["immutable_sha256"],
             )
-            conn.execute(
-                """
-                INSERT INTO execution_event_dedupe(
-                    chain, event_id, sequence, event_type, occurred_ts_ms,
-                    recorded_ts_ms, decision_id, sizing_id, execution_id,
-                    receipt_id, route_id, immutable_sha256
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-                """,
-                (
-                    self.chain,
-                    normalized["event_id"],
-                    sequence,
-                    normalized["event_type"],
-                    normalized["occurred_ts_ms"],
-                    recorded_ts_ms,
-                    normalized["decision_id"],
-                    normalized["sizing_id"],
-                    normalized["execution_id"],
-                    normalized["receipt_id"],
-                    normalized["route_id"],
-                    normalized["immutable_sha256"],
-                ),
-            )
-            prune_through = sequence - self.max_events_per_chain
-            if prune_through > 0:
-                conn.execute(
-                    "DELETE FROM execution_event_journal WHERE chain=? AND sequence<=?",
-                    (self.chain, prune_through),
-                )
-
+            self._prune_journal(conn, sequence)
             row = conn.execute(
                 "SELECT * FROM execution_event_journal WHERE chain=? AND sequence=?",
                 (self.chain, sequence),
@@ -402,6 +319,92 @@ class ExecutionEventJournalRepository:
             if row is None:
                 raise RuntimeError("execution_event_insert_not_visible")
             return self._row_to_event(row) | {"created": True}
+
+    def _duplicate_event(
+        self, conn: Any, normalized: Mapping[str, Any]
+    ) -> Dict[str, Any] | None:
+        existing = conn.execute(
+            "SELECT * FROM execution_event_dedupe WHERE chain=? AND event_id=?",
+            (self.chain, normalized["event_id"]),
+        ).fetchone()
+        if existing is None:
+            return None
+        if str(existing["immutable_sha256"]) != normalized["immutable_sha256"]:
+            raise ExecutionEventConflict("execution_event_id_payload_conflict")
+        retained = conn.execute(
+            "SELECT * FROM execution_event_journal WHERE chain=? AND event_id=?",
+            (self.chain, normalized["event_id"]),
+        ).fetchone()
+        if retained is not None:
+            return self._row_to_event(retained) | {"created": False}
+        return self._expired_duplicate(existing)
+
+    def _expired_duplicate(self, existing: Mapping[str, Any]) -> Dict[str, Any]:
+        return {
+            "chain": self.chain,
+            "sequence": int(existing["sequence"]),
+            "event_id": str(existing["event_id"]),
+            "event_type": str(existing["event_type"]),
+            "occurred_ts_ms": int(existing["occurred_ts_ms"]),
+            "recorded_ts_ms": int(existing["recorded_ts_ms"]),
+            **{field: str(existing[field] or "") for field in IDENTITY_FIELDS},
+            "payload": {},
+            "created": False,
+            "retained": False,
+        }
+
+    def _next_sequence(self, conn: Any) -> int:
+        row = conn.execute(
+            "SELECT last_sequence FROM execution_event_sequences WHERE chain=?",
+            (self.chain,),
+        ).fetchone()
+        return int(row["last_sequence"]) + 1 if row else 1
+
+    def _insert_journal_event(
+        self,
+        conn: Any,
+        event: Mapping[str, Any],
+        *,
+        sequence: int,
+        recorded_ts_ms: int,
+    ) -> None:
+        conn.execute(
+            """
+            INSERT INTO execution_event_journal(
+                chain, sequence, event_id, event_type, occurred_ts_ms,
+                recorded_ts_ms, decision_id, sizing_id, execution_id,
+                receipt_id, route_id, payload_json
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                self.chain,
+                sequence,
+                event["event_id"],
+                event["event_type"],
+                event["occurred_ts_ms"],
+                recorded_ts_ms,
+                *(event[field] for field in IDENTITY_FIELDS),
+                event["payload_json"],
+            ),
+        )
+
+    def _update_sequence(self, conn: Any, sequence: int) -> None:
+        conn.execute(
+            """
+            INSERT INTO execution_event_sequences(chain, last_sequence)
+            VALUES(?,?)
+            ON CONFLICT(chain) DO UPDATE SET last_sequence=excluded.last_sequence
+            """,
+            (self.chain, sequence),
+        )
+
+    def _prune_journal(self, conn: Any, sequence: int) -> None:
+        prune_through = sequence - self.max_events_per_chain
+        if prune_through > 0:
+            conn.execute(
+                "DELETE FROM execution_event_journal WHERE chain=? AND sequence<=?",
+                (self.chain, prune_through),
+            )
 
     def _encode_cursor(self, sequence: int) -> str:
         raw = json.dumps(
@@ -414,20 +417,32 @@ class ExecutionEventJournalRepository:
     def _decode_cursor(self, cursor: str | None) -> int:
         if cursor is None or cursor == "":
             return 0
+        payload = self._parse_cursor_payload(cursor)
+        return self._validate_cursor_payload(payload)
+
+    @staticmethod
+    def _parse_cursor_payload(cursor: str) -> Dict[str, Any]:
         try:
-            padded = str(cursor) + ("=" * (-len(str(cursor)) % 4))
+            padded = cursor + ("=" * (-len(cursor) % 4))
             raw = base64.b64decode(padded.encode("ascii"), altchars=b"-_", validate=True)
             payload = json.loads(raw.decode("utf-8"))
-            sequence = int(payload["sequence"])
         except (KeyError, TypeError, ValueError, UnicodeDecodeError) as exc:
             raise ExecutionEventCursorError("execution_event_cursor_invalid") from exc
-        if (
-            not isinstance(payload, dict)
-            or payload.get("v") != 1
-            or payload.get("chain") != self.chain
-            or sequence < 0
-        ):
-            raise ExecutionEventCursorError("execution_event_cursor_chain_or_version_mismatch")
+        if not isinstance(payload, dict):
+            raise ExecutionEventCursorError("execution_event_cursor_invalid")
+        return payload
+
+    def _validate_cursor_payload(self, payload: Mapping[str, Any]) -> int:
+        if payload.get("v") != 1:
+            raise ExecutionEventCursorError("execution_event_cursor_version_mismatch")
+        if payload.get("chain") != self.chain:
+            raise ExecutionEventCursorError("execution_event_cursor_chain_mismatch")
+        try:
+            sequence = int(payload["sequence"])
+        except (KeyError, TypeError, ValueError, OverflowError) as exc:
+            raise ExecutionEventCursorError("execution_event_cursor_invalid") from exc
+        if sequence < 0:
+            raise ExecutionEventCursorError("execution_event_cursor_invalid")
         return sequence
 
     def read_page(
@@ -435,63 +450,84 @@ class ExecutionEventJournalRepository:
         *,
         cursor: str | None = None,
         limit: int = 100,
-        decision_id: str = "",
-        sizing_id: str = "",
-        execution_id: str = "",
-        receipt_id: str = "",
-        route_id: str = "",
+        identity_filters: Mapping[str, str] | None = None,
     ) -> Dict[str, Any]:
         page_limit = max(1, min(int(limit), MAX_PAGE_SIZE))
         after_sequence = self._decode_cursor(cursor)
-        filters = {
-            field: self._identity(value, field)
-            for field, value in {
-                "decision_id": decision_id,
-                "sizing_id": sizing_id,
-                "execution_id": execution_id,
-                "receipt_id": receipt_id,
-                "route_id": route_id,
-            }.items()
-            if str(value or "").strip()
-        }
-
+        filters = self._normalize_filters(identity_filters)
         with self.db.connect() as conn:
-            bounds = conn.execute(
-                """
-                SELECT MIN(sequence) AS oldest, MAX(sequence) AS newest
-                FROM execution_event_journal WHERE chain=?
-                """,
-                (self.chain,),
-            ).fetchone()
-            oldest = int(bounds["oldest"]) if bounds and bounds["oldest"] is not None else None
-            newest = int(bounds["newest"]) if bounds and bounds["newest"] is not None else 0
-            clauses = ["chain=?", "sequence>?"]
-            params: list[Any] = [self.chain, after_sequence]
-            for field, value in filters.items():
-                clauses.append(f"{field}=?")
-                params.append(value)
-            params.append(page_limit + 1)
-            rows = conn.execute(
-                "SELECT * FROM execution_event_journal WHERE "
-                + " AND ".join(clauses)
-                + " ORDER BY sequence ASC LIMIT ?",
-                tuple(params),
-            ).fetchall()
-
+            oldest, newest = self._event_bounds(conn)
+            rows = self._query_event_page(
+                conn,
+                after_sequence=after_sequence,
+                limit=page_limit,
+                filters=filters,
+            )
         has_more = len(rows) > page_limit
-        selected = rows[:page_limit]
-        events = [self._row_to_event(row) for row in selected]
+        events = [self._row_to_event(row) for row in rows[:page_limit]]
         next_sequence = events[-1]["sequence"] if events else after_sequence
         return {
             "events": events,
             "next_cursor": self._encode_cursor(next_sequence),
             "has_more": has_more,
-            "cursor_expired": bool(oldest is not None and after_sequence < oldest - 1),
+            "cursor_expired": self._cursor_expired(oldest, after_sequence),
             "requested_after_sequence": after_sequence,
             "oldest_available_sequence": oldest,
             "latest_sequence": newest,
             "limit": page_limit,
         }
+
+    @staticmethod
+    def _normalize_filters(
+        identity_filters: Mapping[str, str] | None,
+    ) -> Dict[str, str]:
+        if identity_filters is None:
+            return {}
+        if not isinstance(identity_filters, Mapping):
+            raise ValueError("execution_event_identity_filters_invalid")
+        return {
+            field: str(identity_filters[field]).strip()
+            for field in IDENTITY_FIELDS
+            if identity_filters.get(field) is not None
+            and str(identity_filters.get(field)).strip()
+        }
+
+    def _event_bounds(self, conn: Any) -> tuple[int | None, int]:
+        row = conn.execute(
+            """
+            SELECT MIN(sequence) AS oldest, MAX(sequence) AS newest
+            FROM execution_event_journal WHERE chain=?
+            """,
+            (self.chain,),
+        ).fetchone()
+        oldest = int(row["oldest"]) if row and row["oldest"] is not None else None
+        newest = int(row["newest"]) if row and row["newest"] is not None else 0
+        return oldest, newest
+
+    def _query_event_page(
+        self,
+        conn: Any,
+        *,
+        after_sequence: int,
+        limit: int,
+        filters: Mapping[str, str],
+    ) -> list[Any]:
+        clauses = ["chain=?", "sequence>?"]
+        params: list[Any] = [self.chain, after_sequence]
+        for field, value in filters.items():
+            clauses.append(f"{field}=?")
+            params.append(value)
+        params.append(limit + 1)
+        return conn.execute(
+            "SELECT * FROM execution_event_journal WHERE "
+            + " AND ".join(clauses)
+            + " ORDER BY sequence ASC LIMIT ?",
+            tuple(params),
+        ).fetchall()
+
+    @staticmethod
+    def _cursor_expired(oldest: int | None, after_sequence: int) -> bool:
+        return oldest is not None and after_sequence < oldest - 1
 
     def latest_sequence(self) -> int:
         with self.db.connect() as conn:
