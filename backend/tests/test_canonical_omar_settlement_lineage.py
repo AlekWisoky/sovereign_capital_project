@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from victor_ai_bot.decision_identity import attach_execution_identity, create_execution_identity, ensure_decision_identity
+from victor_ai_bot.decision_identity import attach_execution_identity, create_execution_identity
 from victor_ai_bot.omar.config import OmarConfig
 from victor_ai_bot.omar.lifecycle_bridge import _observe_settled_outcome
 from victor_ai_bot.omar.real_learning import OmarRealLearner
