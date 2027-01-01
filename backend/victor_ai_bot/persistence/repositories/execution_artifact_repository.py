@@ -26,6 +26,15 @@ class ExecutionArtifactUnavailable(RuntimeError):
 
 
 @dataclass(frozen=True)
+class ExecutionArtifactInput:
+    identity: Mapping[str, Any]
+    calldata: str
+    simulation_trace: Mapping[str, Any]
+    block_number: int
+    simulation_id: str
+
+
+@dataclass(frozen=True)
 class _ArtifactAad:
     artifact_ref: str
     chain: str
@@ -260,20 +269,14 @@ class ExecutionArtifactRepository:
             raise ValueError("execution_artifact_block_number_invalid")
         return normalized
 
-    def store_artifact(
-        self,
-        *,
-        identity: Mapping[str, Any],
-        calldata: str,
-        simulation_trace: Mapping[str, Any],
-        block_number: int,
-        simulation_id: str,
-    ) -> dict[str, str]:
+    def store_artifact(self, request: ExecutionArtifactInput) -> dict[str, str]:
         self._require_encryption_key()
-        normalized_identity = self._normalize_identity(identity)
-        simulation_key = self._normalize_simulation_id(simulation_id)
-        block = self._normalize_block_number(block_number)
-        _, calldata_digest, plaintext = self._serialize_payload(calldata, simulation_trace)
+        normalized_identity = self._normalize_identity(request.identity)
+        simulation_key = self._normalize_simulation_id(request.simulation_id)
+        block = self._normalize_block_number(request.block_number)
+        _, calldata_digest, plaintext = self._serialize_payload(
+            request.calldata, request.simulation_trace
+        )
         artifact_ref = uuid4().hex
         aad = self._aad(
             _ArtifactAad(
