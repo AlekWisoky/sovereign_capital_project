@@ -160,17 +160,17 @@ class OmarRuntime:
         learned = self._real_learner.observe(
             state_key=state_key, action=action, reward=reward_bps, outcome=learner_outcome
         )
+        if bool(learned.get("duplicate", False)):
+            with self._lock:
+                self._pending_decisions.pop(str(decision_id), None)
+            return {
+                **dict(learned),
+                "learned": False,
+                "duplicate": True,
+                "decision_id": str(decision_id),
+                "outcome_id": str(outcome.get("outcome_id") or ""),
+            }
         if not bool(learned.get("ok", False)):
-            if bool(learned.get("duplicate", False)):
-                with self._lock:
-                    self._pending_decisions.pop(str(decision_id), None)
-                return {
-                    **dict(learned),
-                    "learned": False,
-                    "duplicate": True,
-                    "decision_id": str(decision_id),
-                    "outcome_id": str(outcome.get("outcome_id") or ""),
-                }
             return {
                 **dict(learned),
                 "learned": False,
