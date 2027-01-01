@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import time
 from collections.abc import Mapping
@@ -57,6 +58,9 @@ class ExecutionEventJournalRepository:
 
     def _ensure(self) -> None:
         with self.db.connect() as conn:
+            dedupe_table_exists = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='execution_event_dedupe'"
+            ).fetchone() is not None
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS execution_event_sequences (
@@ -110,6 +114,55 @@ class ExecutionEventJournalRepository:
                 "CREATE INDEX IF NOT EXISTS idx_execution_events_chain_route "
                 "ON execution_event_journal(chain, route_id, sequence)"
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS execution_event_dedupe (
+                    chain TEXT NOT NULL,
+                    event_id TEXT NOT NULL,
+                    sequence INTEGER NOT NULL,
+                    event_type TEXT NOT NULL,
+                    occurred_ts_ms INTEGER NOT NULL,
+                    recorded_ts_ms INTEGER NOT NULL,
+                    decision_id TEXT NOT NULL DEFAULT '',
+                    sizing_id TEXT NOT NULL DEFAULT '',
+                    execution_id TEXT NOT NULL DEFAULT '',
+                    receipt_id TEXT NOT NULL DEFAULT '',
+                    route_id TEXT NOT NULL DEFAULT '',
+                    immutable_sha256 TEXT NOT NULL,
+                    PRIMARY KEY(chain, event_id),
+                    UNIQUE(chain, sequence)
+                )
+                """
+            )
+            if not dedupe_table_exists:
+                legacy_rows = conn.execute(
+                    "SELECT * FROM execution_event_journal"
+                ).fetchall()
+                for legacy_row in legacy_rows:
+                    legacy = dict(legacy_row)
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO execution_event_dedupe(
+                            chain, event_id, sequence, event_type, occurred_ts_ms,
+                            recorded_ts_ms, decision_id, sizing_id, execution_id,
+                            receipt_id, route_id, immutable_sha256
+                        ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                        """,
+                        (
+                            legacy["chain"],
+                            legacy["event_id"],
+                            legacy["sequence"],
+                            legacy["event_type"],
+                            legacy["occurred_ts_ms"],
+                            legacy["recorded_ts_ms"],
+                            legacy["decision_id"],
+                            legacy["sizing_id"],
+                            legacy["execution_id"],
+                            legacy["receipt_id"],
+                            legacy["route_id"],
+                            self._fingerprint(legacy),
+                        ),
+                    )
 
     @staticmethod
     def _identity(value: Any, field: str) -> str:
@@ -158,13 +211,15 @@ class ExecutionEventJournalRepository:
         if not any(identities.values()):
             raise ValueError("execution_event_canonical_identity_required")
 
-        return {
+        normalized = {
             "event_id": event_id,
             "event_type": event_type,
             "occurred_ts_ms": occurred_ts_ms,
             **identities,
             "payload_json": self._event_payload(event.get("payload")),
         }
+        normalized["immutable_sha256"] = self._fingerprint(normalized)
+        return normalized
 
     @staticmethod
     def _immutable_projection(row: Mapping[str, Any]) -> tuple[Any, ...]:
@@ -174,6 +229,14 @@ class ExecutionEventJournalRepository:
             *(str(row.get(field) or "") for field in IDENTITY_FIELDS),
             str(row.get("payload_json") or "{}"),
         )
+
+    @classmethod
+    def _fingerprint(cls, row: Mapping[str, Any]) -> str:
+        projection = cls._immutable_projection(row)
+        canonical = json.dumps(
+            projection, ensure_ascii=False, separators=(",", ":")
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
 
     @staticmethod
     def _row_to_event(row: Mapping[str, Any]) -> Dict[str, Any]:
@@ -227,16 +290,30 @@ class ExecutionEventJournalRepository:
         with self.db.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             existing = conn.execute(
-                "SELECT * FROM execution_event_journal WHERE chain=? AND event_id=?",
+                "SELECT * FROM execution_event_dedupe WHERE chain=? AND event_id=?",
                 (self.chain, normalized["event_id"]),
             ).fetchone()
             if existing is not None:
-                existing_event = self._row_to_event(existing)
-                if self._immutable_projection(dict(existing)) != self._immutable_projection(
-                    normalized
-                ):
+                if str(existing["immutable_sha256"]) != normalized["immutable_sha256"]:
                     raise ExecutionEventConflict("execution_event_id_payload_conflict")
-                return existing_event | {"created": False}
+                retained = conn.execute(
+                    "SELECT * FROM execution_event_journal WHERE chain=? AND event_id=?",
+                    (self.chain, normalized["event_id"]),
+                ).fetchone()
+                if retained is not None:
+                    return self._row_to_event(retained) | {"created": False}
+                return {
+                    "chain": self.chain,
+                    "sequence": int(existing["sequence"]),
+                    "event_id": str(existing["event_id"]),
+                    "event_type": str(existing["event_type"]),
+                    "occurred_ts_ms": int(existing["occurred_ts_ms"]),
+                    "recorded_ts_ms": int(existing["recorded_ts_ms"]),
+                    **{field: str(existing[field] or "") for field in IDENTITY_FIELDS},
+                    "payload": {},
+                    "created": False,
+                    "retained": False,
+                }
 
             counter = conn.execute(
                 "SELECT last_sequence FROM execution_event_sequences WHERE chain=?",
@@ -274,6 +351,29 @@ class ExecutionEventJournalRepository:
                 """,
                 (self.chain, sequence),
             )
+            conn.execute(
+                """
+                INSERT INTO execution_event_dedupe(
+                    chain, event_id, sequence, event_type, occurred_ts_ms,
+                    recorded_ts_ms, decision_id, sizing_id, execution_id,
+                    receipt_id, route_id, immutable_sha256
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    self.chain,
+                    normalized["event_id"],
+                    sequence,
+                    normalized["event_type"],
+                    normalized["occurred_ts_ms"],
+                    recorded_ts_ms,
+                    normalized["decision_id"],
+                    normalized["sizing_id"],
+                    normalized["execution_id"],
+                    normalized["receipt_id"],
+                    normalized["route_id"],
+                    normalized["immutable_sha256"],
+                ),
+            )
             prune_through = sequence - self.max_events_per_chain
             if prune_through > 0:
                 conn.execute(
@@ -287,7 +387,7 @@ class ExecutionEventJournalRepository:
             ).fetchone()
             if row is None:
                 raise RuntimeError("execution_event_insert_not_visible")
-            return self._row_to_event(row) | {"created": True}
+            return self._row_to_event(row) | {"created": True, "retained": True}
 
     def _encode_cursor(self, sequence: int) -> str:
         raw = json.dumps(
