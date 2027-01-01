@@ -98,6 +98,8 @@ def record_simulation_pass(
     block_number: int,
     calldata_sha256: str,
     simulation: Mapping[str, Any],
+    artifact_ref: str = "",
+    simulation_id: str = "",
 ) -> dict[str, Any]:
     safe_blocks = {
         str(key): {
@@ -109,18 +111,23 @@ def record_simulation_pass(
     }
     if not safe_blocks or not all(value["ok"] for value in safe_blocks.values()):
         raise ValueError("execution_simulation_pass_evidence_incomplete")
+    payload = {
+        "chain_id": int(chain_id),
+        "block_number": int(block_number),
+        "calldata_sha256": str(calldata_sha256),
+        "simulations": safe_blocks,
+        "evidence_source": "executor_pre_submission_simulation",
+    }
+    if artifact_ref:
+        payload["artifact_ref"] = str(artifact_ref)
+    if simulation_id:
+        payload["simulation_id"] = str(simulation_id)
     return append_execution_event(
         repository,
         event_type="SIM_PASS",
         identity=identity,
         event_key=f"{int(block_number)}:{calldata_sha256}",
-        payload={
-            "chain_id": int(chain_id),
-            "block_number": int(block_number),
-            "calldata_sha256": str(calldata_sha256),
-            "simulations": safe_blocks,
-            "evidence_source": "executor_pre_submission_simulation",
-        },
+        payload=payload,
     )
 
 
