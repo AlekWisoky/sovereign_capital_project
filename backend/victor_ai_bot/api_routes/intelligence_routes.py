@@ -48,11 +48,13 @@ def execution_events(
         page = repository.read_page(
             cursor=cursor,
             limit=limit,
-            decision_id=decision_id,
-            sizing_id=sizing_id,
-            execution_id=execution_id,
-            receipt_id=receipt_id,
-            route_id=route_id,
+            identity_filters={
+                "decision_id": decision_id,
+                "sizing_id": sizing_id,
+                "execution_id": execution_id,
+                "receipt_id": receipt_id,
+                "route_id": route_id,
+            },
         )
     except ExecutionEventCursorError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
