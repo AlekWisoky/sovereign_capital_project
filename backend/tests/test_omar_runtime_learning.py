@@ -178,6 +178,6 @@ def test_canonical_decision_id_is_the_only_learning_identity(tmp_path):
     assert result["decision_id"] == decision_id
     assert omar.last_outcome["decision_id"] == decision_id
     assert decision_id not in omar._pending_decisions
-    duplicate = omar.observe_outcome(decision_id=decision_id, ok=True, realized_net_usd=70.0, expected_net_usd=100.0, amount_in_wei=100, route_id="route-1", tx_hash="0xtx-5", metadata={"settlement": _settlement(decision_id, "corr-5", 100.0, 70.0), "canonical_lineage": {"decision_id": decision_id, "correlation_id": "corr-5"}, "source": "phase2_canonical_outcome_ledger"})
+    duplicate = omar.observe_outcome(decision_id=decision_id, ok=True, realized_net_usd=70.0, expected_net_usd=100.0, amount_in_wei=100, route_id="route-1", tx_hash="0xtx-5", metadata={"settlement": _settlement({"decision_id": decision_id, "correlation_id": "corr-5", "expected": 100.0, "realized": 70.0}), "canonical_lineage": {"decision_id": decision_id, "correlation_id": "corr-5"}, "source": "phase2_canonical_outcome_ledger"})
     assert duplicate["learned"] is False
     assert omar._real_learner.total_observations == 1
