@@ -11,7 +11,9 @@ def _runtime(tmp_path):
         chain_name="ethereum",
     )
     runtime.learning_path = str(tmp_path / "omar.json")
-    runtime._real_learner.path = runtime.learning_path
+    runtime._real_learner = OmarRealLearner(
+        path=runtime.learning_path, min_observations=1
+    )
     return runtime
 
 
