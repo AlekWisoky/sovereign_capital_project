@@ -273,6 +273,8 @@ def test_canonical_settlement_writer_and_reader_preserve_complete_lineage():
     assert metadata["capital_demand"]["authorized_usd_micro"] == 900000
     assert metadata["internal_prime_authority"]["authority_id"] == "prime-b3"
     assert metadata["settlement_verified"] is True
+    assert metadata["strategy_family"] == "flash_arb"
+    assert lineage["strategy_family"] == "flash_arb"
 
     class LedgerRepo:
         def all_transactions(self, *, chain):
@@ -391,6 +393,7 @@ def test_production_shaped_physical_ledger_to_omar_learning_preserves_loss_and_l
         net_realized_usd=-1.20,
         borrowing={"provider": "prime"},
         outcome_truth_verified=True,
+        strategy_family="flash_arb",
     )
     metadata = payload["metadata"]
     metadata.update({
