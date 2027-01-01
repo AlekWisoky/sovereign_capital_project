@@ -233,3 +233,39 @@ def test_wealth_goal_fallback_rolls_back_when_treasury_persistence_fails(tmp_pat
     assert body["ok"] is False
     assert body["reason_code"] == "wealth_goal_config_persistence_failed"
     assert runtime._treasury.cfg.goal.target_return_percentage == 11.0
+
+
+
+def test_partial_goal_update_as_first_request_after_restart_restores_persisted_fields(tmp_path: Path):
+    first_service = WealthGoalService(data_dir=str(tmp_path), chain="ethereum")
+    first_runtime = _Runtime()
+    first = first_service.set_goal(
+        first_runtime,
+        {
+            "target_return_pct": 13.0,
+            "time_horizon_seconds": 7200,
+            "risk_tolerance": "balanced",
+            "max_drawdown_pct": 8.0,
+            "capital_commitment_pct": 42.0,
+        },
+        actor="operator",
+        reason="persist_before_restart",
+    )
+    assert first["ok"] is True
+
+    second_service = WealthGoalService(data_dir=str(tmp_path), chain="ethereum")
+    second_runtime = _Runtime()
+    # No GET/state call occurs before this partial update.
+    updated = second_service.set_goal(
+        second_runtime,
+        {"target_return_pct": 15.0},
+        actor="operator",
+        reason="post_restart_partial_update",
+    )
+
+    assert updated["ok"] is True
+    assert updated["goal"]["target_return_percentage"] == 15.0
+    assert updated["goal"]["time_horizon_seconds"] == 7200
+    assert updated["goal"]["risk_tolerance"] == "balanced"
+    assert updated["goal"]["max_drawdown_pct"] == 8.0
+    assert updated["goal"]["capital_commitment_pct"] == 42.0

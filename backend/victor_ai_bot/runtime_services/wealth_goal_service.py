@@ -646,6 +646,12 @@ class WealthGoalService:
     def set_goal(
         self, runtime: Any, payload: Dict[str, Any], *, actor: str = "operator", reason: str = ""
     ) -> Dict[str, Any]:
+        if not self._restore_persisted_goal(runtime):
+            return unavailable_state(
+                "wealth_goal_config_restore_failed",
+                include_error=True,
+                extra={"goal": None, "state": {}, "recommendation": {}, "explanation": {}, "history": []},
+            )
         treasury = getattr(runtime, "_treasury", None)
         if treasury is None:
             return unavailable_state(
