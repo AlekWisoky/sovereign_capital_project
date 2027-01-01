@@ -2,7 +2,7 @@
   "backend": {
     "pytest_command": "cd backend && pytest -q",
     "runtime_legacy_lines": 203,
-    "test_file_count": 385,
+    "test_file_count": 386,
     "test_files": [
       "backend/tests/test_95plus_realism.py",
       "backend/tests/test_adaptation_maintenance.py",
@@ -203,6 +203,7 @@
       "backend/tests/test_quote_derived_sizing.py",
       "backend/tests/test_quote_diagnostics.py",
       "backend/tests/test_ratelimit_env.py",
+      "backend/tests/test_receipt_l1_fee_accounting.py",
       "backend/tests/test_receipt_settlement_truth_path.py",
       "backend/tests/test_receipt_terminal_profitability_chain.py",
       "backend/tests/test_registry_maintenance.py",
@@ -569,9 +570,9 @@
       ]
     }
   },
-  "generated_at": "2026-12-08T13:21:54.004000Z",
-  "generated_at_iso": "2026-12-08T13:21:54.004000Z",
-  "generated_at_ms": 1796736114004,
+  "generated_at": "2026-12-31T21:24:18.195Z",
+  "generated_at_iso": "2026-12-31T21:24:18.195Z",
+  "generated_at_ms": 1798752258195,
   "generator": "scripts/render_verification_report.py",
   "mobile": {
     "ci_script": "npm run typecheck:ci && npm run test:unit",

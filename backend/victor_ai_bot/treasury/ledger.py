@@ -314,7 +314,7 @@ class TreasuryLedger:
         realized_after_gas_usd = float(metadata.get("realized_after_gas_usd") or 0.0)
         borrow_cost_usd = float(metadata.get("borrow_cost_usd") or 0.0)
         gas_cost_usd = float(metadata.get("gas_cost_usd") or 0.0)
-        if status == 1 and realized_after_gas_usd > 0.0:
+        if status == 1 and abs(realized_after_gas_usd) > 1e-12:
             _append(
                 "realized_pnl", realized_after_gas_usd, "realized_after_gas_usd", "realized_pnl"
             )

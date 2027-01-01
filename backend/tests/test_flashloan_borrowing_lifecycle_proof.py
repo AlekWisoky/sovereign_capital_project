@@ -160,21 +160,18 @@ def test_flashloan_settlement_accounting_and_operator_reflection(tmp_path: Path)
     assert out["borrowing"]["source"] == "flashloan"
     assert out["borrowing"]["provider"] == "aave"
     assert out["borrowing"]["flashloanFeeWei"] == 4500
-    assert out["borrowing"]["borrowCostUsd"] == 1.25
+    assert out["borrowing"]["borrowCostUsd"] == 0.0
     assert out["borrowing"]["amountInWei"] == 1_500_000
 
     tx_rows = runtime._ledger.transactions_tail(limit=5)
     assert len(tx_rows) == 1
     tx_meta = tx_rows[0]["metadata"]
-    assert tx_meta["borrow_cost_usd"] == 1.25
+    assert tx_meta["borrow_cost_usd"] == 0.0
     assert tx_meta["profitabilityChain"]["realizedAfterGasWei"] == "6000000"
-    assert runtime._ledger.balance_report()["balances"]["USD"] == 4.75
-    assert runtime._ledger_repo.transaction_balance_report(chain="eth")["balances"]["USD"] == 4.75
+    assert runtime._ledger.balance_report()["balances"]["USD"] == 6.0
+    assert runtime._ledger_repo.transaction_balance_report(chain="eth")["balances"]["USD"] == 6.0
     tail = runtime._ledger.tail(limit=5)
-    borrow_cost = next(row for row in tail if row["entry_type"] == "borrow_cost")
-    assert borrow_cost["metadata"]["settlementRole"] == "borrow_cost"
-    assert borrow_cost["metadata"]["profitabilityChain"]["realizedAfterGasWei"] == "6000000"
-    assert any(row["entry_type"] == "borrow_cost" for row in tail)
+    assert not any(row["entry_type"] == "borrow_cost" for row in tail)
     assert any(row["entry_type"] == "realized_pnl" for row in tail)
 
     ledger_state = AuxiliaryStateService().ledger_state(runtime)
@@ -221,3 +218,18 @@ def test_flashloan_settlement_blocks_when_outcome_truth_is_unverified(tmp_path: 
     assert runtime.cfg.execution.auto_trading is False
     assert runtime._ledger.transactions_tail(limit=5) == []
     assert runtime._ledger_repo.all_transactions(chain="eth") == []
+
+
+
+def test_flashloan_settlement_does_not_subtract_provider_premium_twice():
+    assert ReceiptService._borrow_cost_usd(_flashloan_pending()) == 0.0
+
+
+def test_internal_prime_settlement_keeps_separate_financing_cost():
+    pending = {
+        "loan_id": "prime-loan-9",
+        "borrow_cost_usd": 0.42,
+        "route_family": "internal_prime",
+        "strategy_family": "internal_prime",
+    }
+    assert ReceiptService._borrow_cost_usd(pending) == 0.42

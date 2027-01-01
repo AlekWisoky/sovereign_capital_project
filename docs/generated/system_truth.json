@@ -55,7 +55,7 @@
       "path": "backend/victor_ai_bot/runtime_services/runtime_tick_iteration_facade.py"
     }
   ],
-  "backend_test_file_count": 385,
+  "backend_test_file_count": 386,
   "backend_test_files": [
     "test_95plus_realism.py",
     "test_adaptation_maintenance.py",
@@ -256,6 +256,7 @@
     "test_quote_derived_sizing.py",
     "test_quote_diagnostics.py",
     "test_ratelimit_env.py",
+    "test_receipt_l1_fee_accounting.py",
     "test_receipt_settlement_truth_path.py",
     "test_receipt_terminal_profitability_chain.py",
     "test_registry_maintenance.py",
@@ -726,12 +727,12 @@
     }
   },
   "framework_route_count": 4,
-  "generatedAt": "2026-12-09T20:08:45.957000Z",
-  "generatedAtIso": "2026-12-09T20:08:45.957000Z",
-  "generatedAtMs": 1796846925957,
-  "generated_at": "2026-12-09T20:08:45.957000Z",
-  "generated_at_iso": "2026-12-09T20:08:45.957000Z",
-  "generated_at_ms": 1796846925957,
+  "generatedAt": "2026-12-31T21:24:18.195Z",
+  "generatedAtIso": "2026-12-31T21:24:18.195Z",
+  "generatedAtMs": 1798752258195,
+  "generated_at": "2026-12-31T21:24:18.195Z",
+  "generated_at_iso": "2026-12-31T21:24:18.195Z",
+  "generated_at_ms": 1798752258195,
   "health_states": [
     "live",
     "degraded",

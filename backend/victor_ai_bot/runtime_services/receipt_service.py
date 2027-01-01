@@ -177,12 +177,32 @@ class ReceiptService:
         usd_value = cls._usd_from_micro(decoded.get("realized_profit_after_gas_usd_micro"))
         if usd_value is None:
             return None
-        return max(0.0, float(usd_value))
+        return float(usd_value)
 
     @classmethod
     def _gas_cost_usd(cls, decoded: Mapping[str, Any]) -> float:
         usd_value = cls._usd_from_micro(decoded.get("realized_gas_cost_usd_micro"))
         return max(0.0, float(usd_value or 0.0))
+
+    @classmethod
+    def _external_flashloan_premium_already_net(
+        cls,
+        pending: Mapping[str, Any],
+        flashloan: Mapping[str, Any],
+        sizing: Mapping[str, Any],
+    ) -> bool:
+        if cls._loan_id(pending):
+            return False
+        provider = str(
+            flashloan.get("selected_provider")
+            or flashloan.get("provider")
+            or sizing.get("selected_provider")
+            or sizing.get("provider")
+            or ""
+        )
+        route_family = str(pending.get("route_family") or "")
+        strategy_family = str(pending.get("strategy_family") or "")
+        return bool(provider or "flash" in route_family or "flash" in strategy_family)
 
     @classmethod
     def _borrow_cost_usd(cls, pending: Mapping[str, Any]) -> float:
@@ -195,6 +215,9 @@ class ReceiptService:
             if isinstance(pending.get("prime_loan"), Mapping)
             else {}
         )
+        # ArbExecuted.profit is already net of external flashloan principal+premium.
+        if cls._external_flashloan_premium_already_net(pending, flashloan, sizing):
+            return 0.0
         candidates = [
             pending.get("borrow_cost_usd"),
             pending.get("borrowCostUsd"),
@@ -433,7 +456,17 @@ class ReceiptService:
         return repo
 
     def settled_outcome_truth(self, *, status: int, decoded: Mapping[str, Any]) -> Dict[str, Any]:
+        if decoded.get("receipt_cost_truth_verified") is False:
+            reason_code = str(
+                decoded.get("receipt_cost_truth_reason_code")
+                or "receipt_cost_truth_unavailable"
+            )
+            return {"ok": False, "reason_code": reason_code, "reason_codes": [reason_code], "verified": False}
         if int(status) != 1:
+            gas_usd = self._usd_from_micro(decoded.get("realized_gas_cost_usd_micro"))
+            if gas_usd is None:
+                reason_code = "settled_gas_cost_usd_unavailable"
+                return {"ok": False, "reason_code": reason_code, "reason_codes": [reason_code], "verified": False}
             return {"ok": True, "reason_code": "ok", "reason_codes": [], "verified": True}
         raw_usd = decoded.get("realized_profit_after_gas_usd_micro")
         usd_value = self._usd_from_micro(raw_usd)
