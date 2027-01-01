@@ -30,7 +30,15 @@ cp /opt/sovereign_capital/repo/env/caddy.env.example /opt/sovereign_capital/env/
 chmod 600 /opt/sovereign_capital/env/backend.env /opt/sovereign_capital/env/caddy.env
 ```
 
-`backend.env` contains the privileged `VICTOR_ADMIN_KEY` and exact frontend CORS origin. Never commit the real files.
+`backend.env` contains the privileged `VICTOR_ADMIN_KEY`, exact frontend CORS origin, and optional `VICTOR_EXECUTION_ARTIFACT_KEY`. Never commit the real files.
+
+For encrypted execution calldata and simulation-trace retrieval, generate a separate 32-byte AES-256 key on the server:
+
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Set the resulting 64-character hex value as `VICTOR_EXECUTION_ARTIFACT_KEY` in the untracked `backend.env` (or the equivalent secret in the deployment platform). Keep it stable and backed up securely: artifacts encrypted under a previous key are not readable after replacing the key. If the variable is absent or invalid, execution continues without storing raw calldata, but the exact-artifact read endpoint remains unavailable. Do not put this key in the mobile app or source control.
 
 ## 3) Backend
 
