@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import math
+import time
 from types import SimpleNamespace
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Mapping
 
 from victor_ai_bot.aqe.arbitrage.cross_cex_dex_engine import CrossCEXDEXArbitrageEngine
 from victor_ai_bot.aqe.cross_chain import CrossChainArbitrageEngine
 from victor_ai_bot.aqe.funding import FundingArbStrategy, FundingArbConfig
 from victor_ai_bot.aqe.mev.flash_arb_adapter import opportunity_from_engine_candidate
 from victor_ai_bot.aqe.mev.search_engine import MEVSearchEngine
-from victor_ai_bot.aqe.mev.simulator import AnvilForkExecutor
+from victor_ai_bot.aqe.mev.simulator import (
+    AnvilForkExecutor,
+    validate_deterministic_simulation_evidence,
+)
 from victor_ai_bot.aqe.meta.predictor import predict_candidate_success
 from victor_ai_bot.engine_control import (
     EngineAdmissionGovernor,
@@ -70,45 +75,266 @@ class EngineService:
             if str((row.get("payload") or {}).get("engine_type") or "") == str(engine_type)
         )
 
-    def _pseudo_opp(self, opportunity: EngineOpportunity) -> Any:
-        legs = [
-            SimpleNamespace(venue=v, token_in="USD", token_out="USD")
-            for v in (opportunity.venues or ["unknown"])
-        ]
+    @staticmethod
+    def _is_evm_address(value: Any) -> bool:
+        text = str(value or "")
+        if len(text) != 42 or not text.startswith("0x"):
+            return False
+        try:
+            int(text[2:], 16)
+        except ValueError:
+            return False
+        return True
+
+    @staticmethod
+    def _verified_simulation_economics(
+        evidence: Mapping[str, Any],
+        *,
+        gross_profit_micro: int,
+        expected_net_profit_micro: int,
+        gas_cost_micro: int,
+        borrow_cost_micro: int,
+    ) -> tuple[Mapping[str, Any] | None, str]:
+        simulation = evidence.get("simulation_evidence")
+        if not isinstance(simulation, Mapping):
+            return None, "capture_simulation_unverified"
+        gate = validate_deterministic_simulation_evidence(simulation)
+        if gate.get("ok") is not True:
+            return None, str(gate.get("reason_code") or "capture_simulation_unverified")
+        if str(gate.get("simulation_id") or "") != str(evidence.get("simulation_id") or ""):
+            return None, "capture_simulation_identity_mismatch"
+        try:
+            simulated_net = int(round(float(gate.get("expected_realized_profit_usd")) * 1_000_000))
+            economics = simulation.get("economics")
+            if not isinstance(economics, Mapping):
+                return None, "capture_simulation_cost_economics_missing"
+            simulated_gross = int(round(float(economics.get("gross_asset_delta_usd")) * 1_000_000))
+            simulated_gas = int(round(float(economics.get("gas_cost_usd")) * 1_000_000))
+            simulated_borrow = int(round(float(economics.get("borrow_cost_usd")) * 1_000_000))
+        except (TypeError, ValueError, OverflowError):
+            return None, "capture_cost_economics_invalid"
+        if abs(simulated_net - expected_net_profit_micro) > 1:
+            return None, "capture_profit_not_reconciled_to_simulation"
+        if abs(simulated_gross - gross_profit_micro) > 1:
+            return None, "capture_gross_profit_not_reconciled_to_simulation"
+        if abs(simulated_gas - gas_cost_micro) > 1:
+            return None, "capture_gas_not_reconciled_to_simulation"
+        if abs(simulated_borrow - borrow_cost_micro) > 1:
+            return None, "capture_borrow_cost_not_reconciled_to_simulation"
+        if int(evidence.get("other_costs_usd_micro") or 0) != 0:
+            return None, "capture_other_costs_not_supported_by_simulation_contract"
+        return simulation, "capture_simulation_verified"
+
+    @classmethod
+    def _verified_route_legs(cls, raw_legs: Any) -> tuple[list[Any] | None, str]:
+        if not isinstance(raw_legs, list) or not raw_legs:
+            return None, "capture_route_legs_missing"
+        legs = []
+        for raw_leg in raw_legs:
+            if not isinstance(raw_leg, Mapping):
+                return None, "capture_route_leg_invalid"
+            venue = str(raw_leg.get("venue") or "").strip()
+            token_in = str(raw_leg.get("token_in") or "").strip()
+            token_out = str(raw_leg.get("token_out") or "").strip()
+            dex = str(raw_leg.get("dex") or "").strip()
+            try:
+                amount_in = int(raw_leg.get("amount_in"))
+                min_out = int(raw_leg.get("min_out"))
+            except (TypeError, ValueError, OverflowError):
+                return None, "capture_route_amount_invalid"
+            if (
+                not venue or not dex or not cls._is_evm_address(token_in)
+                or not cls._is_evm_address(token_out) or amount_in <= 0 or min_out <= 0
+            ):
+                return None, "capture_route_leg_unverified"
+            legs.append(SimpleNamespace(
+                venue=venue, dex=dex, token_in=token_in, token_out=token_out,
+                amount_in=str(amount_in), min_out=str(min_out),
+                data=str(raw_leg.get("data") or "0x"),
+            ))
+        return legs, "capture_route_verified"
+
+    @staticmethod
+    def _verified_size_curve(raw_curve: Any) -> tuple[list[dict[str, float]] | None, str]:
+        if not isinstance(raw_curve, list) or not raw_curve:
+            return None, "capture_quote_size_curve_missing"
+        curve = []
+        for point in raw_curve:
+            if not isinstance(point, Mapping):
+                return None, "capture_quote_size_curve_invalid"
+            try:
+                size_mult = float(point.get("size_mult"))
+                after_cost_profit = float(point.get("after_cost_profit_usd"))
+            except (TypeError, ValueError, OverflowError):
+                return None, "capture_quote_size_curve_invalid"
+            if (
+                not math.isfinite(size_mult) or not math.isfinite(after_cost_profit)
+                or size_mult <= 0.0 or after_cost_profit <= 0.0
+            ):
+                return None, "capture_quote_size_curve_invalid"
+            curve.append({"size_mult": size_mult, "after_cost_profit_usd": after_cost_profit})
+        return curve, "capture_quote_size_curve_verified"
+
+    def _evidence_backed_capture_opp(
+        self, opportunity: EngineOpportunity, *, chain_id: int
+    ) -> tuple[Any | None, str]:
+        """Build a capture input only from an explicit, fresh quote/simulation contract."""
         metadata = dict(opportunity.metadata or {})
-        metadata.update(
-            {
-                "route_family": opportunity.route_family,
-                "capital_required_usd": float(opportunity.capital_required_usd),
-                "p_success": opportunity.confidence,
-                "freshness_score": max(0.15, 1.0 - opportunity.latency_sensitivity * 0.4),
-                "liquidity_fragility": (
-                    0.40 if "inventory_thin" in set(opportunity.risk_flags) else 0.18
-                ),
-                "slippage_sensitivity": 0.22 if opportunity.engine_type != "funding_arb" else 0.08,
-                "private_send_preference": (
-                    True if opportunity.engine_type in {"mev_search", "cross_chain_arb"} else False
-                ),
-                "venue_reliability_score": 0.70,
-                "safety": {"exec_ready": opportunity.policy_eligibility in {"capped_live", "live"}},
-                "unit_econ": {
-                    "expected_profit_usd_micro": str(
-                        int(max(0.0, opportunity.expected_profit_usd) * 1_000_000)
-                    ),
-                    "gas_cost_usd_micro": str(
-                        int(max(0.0, opportunity.capital_required_usd * 0.002) * 1_000_000)
-                    ),
-                },
-            }
+        evidence = metadata.get("execution_capture_evidence")
+        if not isinstance(evidence, Mapping):
+            return None, "capture_evidence_missing"
+
+        required = (
+            "evidence_id",
+            "source",
+            "status",
+            "quote_id",
+            "quoted_at_ms",
+            "expires_at_ms",
+            "max_age_ms",
+            "chain_id",
+            "route_id",
+            "capital_required_usd",
+            "executable_depth_usd",
+            "gross_profit_usd_micro",
+            "expected_net_profit_usd_micro",
+            "gas_cost_usd_micro",
+            "borrow_cost_usd_micro",
+            "other_costs_usd_micro",
+            "p_success",
+            "freshness_score",
+            "liquidity_fragility",
+            "slippage_sensitivity",
+            "venue_reliability_score",
+            "private_send_preference",
+            "exec_ready",
+            "route_legs",
+            "quote_economic_size_curve",
+            "simulation_id",
+            "simulation_evidence",
         )
-        return SimpleNamespace(
-            id=opportunity.opportunity_id,
-            route_id=opportunity.opportunity_id,
-            strategy=opportunity.strategy_family,
-            expected_profit_usd=opportunity.expected_realized_profit_usd,
-            capital_required_usd=float(opportunity.capital_required_usd),
-            meta=metadata,
-            route=SimpleNamespace(legs=legs),
+        if any(evidence.get(key) in (None, "") for key in required):
+            return None, "capture_evidence_incomplete"
+        if str(evidence.get("status") or "").lower() != "verified":
+            return None, "capture_evidence_unverified"
+        if evidence.get("exec_ready") is not True:
+            return None, "capture_evidence_not_execution_ready"
+
+        try:
+            quoted_at_ms = int(evidence["quoted_at_ms"])
+            expires_at_ms = int(evidence["expires_at_ms"])
+            evidence_chain_id = int(evidence["chain_id"])
+            capital_required_usd = float(evidence["capital_required_usd"])
+            executable_depth_usd = float(evidence["executable_depth_usd"])
+            max_age_ms = int(evidence["max_age_ms"])
+            gross_profit_micro = int(evidence["gross_profit_usd_micro"])
+            expected_net_profit_micro = int(evidence["expected_net_profit_usd_micro"])
+            gas_cost_micro = int(evidence["gas_cost_usd_micro"])
+            borrow_cost_micro = int(evidence["borrow_cost_usd_micro"])
+            other_costs_micro = int(evidence["other_costs_usd_micro"])
+            p_success = float(evidence["p_success"])
+            freshness_score = float(evidence["freshness_score"])
+            liquidity_fragility = float(evidence["liquidity_fragility"])
+            slippage_sensitivity = float(evidence["slippage_sensitivity"])
+            venue_reliability = float(evidence["venue_reliability_score"])
+        except (TypeError, ValueError, OverflowError):
+            return None, "capture_evidence_numeric_invalid"
+
+        now_ms = int(time.time() * 1000)
+        if (
+            quoted_at_ms <= 0
+            or quoted_at_ms > now_ms
+            or expires_at_ms <= now_ms
+            or max_age_ms <= 0
+            or now_ms - quoted_at_ms > max_age_ms
+        ):
+            return None, "capture_quote_stale_or_invalid"
+        if evidence_chain_id != int(chain_id):
+            return None, "capture_chain_mismatch"
+        if not str(evidence.get("quote_id") or "").strip():
+            return None, "capture_quote_identity_missing"
+        if not str(evidence.get("route_id") or "").strip():
+            return None, "capture_route_identity_missing"
+        if capital_required_usd <= 0.0 or executable_depth_usd <= 0.0:
+            return None, "capture_depth_or_capital_invalid"
+        if capital_required_usd > executable_depth_usd:
+            return None, "capture_notional_exceeds_verified_depth"
+        if (
+            gross_profit_micro <= 0
+            or expected_net_profit_micro <= 0
+            or gas_cost_micro < 0
+            or borrow_cost_micro < 0
+            or other_costs_micro < 0
+            or abs(gross_profit_micro - gas_cost_micro - borrow_cost_micro - other_costs_micro - expected_net_profit_micro) > 1
+        ):
+            return None, "capture_unit_economics_invalid"
+        bounded = (p_success, freshness_score, liquidity_fragility, slippage_sensitivity, venue_reliability)
+        if any(not math.isfinite(value) or value < 0.0 or value > 1.0 for value in bounded):
+            return None, "capture_quality_evidence_invalid"
+
+        simulation, simulation_reason = self._verified_simulation_economics(
+            evidence,
+            gross_profit_micro=gross_profit_micro,
+            expected_net_profit_micro=expected_net_profit_micro,
+            gas_cost_micro=gas_cost_micro,
+            borrow_cost_micro=borrow_cost_micro,
+        )
+        if simulation is None:
+            return None, simulation_reason
+
+        legs, legs_reason = self._verified_route_legs(evidence.get("route_legs"))
+        if legs is None:
+            return None, legs_reason
+
+        quote_curve, curve_reason = self._verified_size_curve(
+            evidence.get("quote_economic_size_curve")
+        )
+        if quote_curve is None:
+            return None, curve_reason
+
+        route_id = str(evidence["route_id"])
+        declared_route_id = str(metadata.get("route_id") or "").strip()
+        if declared_route_id and route_id != declared_route_id:
+            return None, "capture_route_identity_mismatch"
+        if not isinstance(evidence.get("private_send_preference"), bool):
+            return None, "capture_private_send_policy_invalid"
+        capture_metadata = {
+            "route_family": str(opportunity.route_family),
+            "strategy_family": str(opportunity.strategy_family),
+            "capital_required_usd": capital_required_usd,
+            "executable_depth_usd": executable_depth_usd,
+            "p_success": p_success,
+            "freshness_score": freshness_score,
+            "liquidity_fragility": liquidity_fragility,
+            "slippage_sensitivity": slippage_sensitivity,
+            "venue_reliability_score": venue_reliability,
+            "private_send_preference": bool(evidence["private_send_preference"]),
+            "safety": {"exec_ready": True},
+            "unit_econ": {
+                "expected_profit_usd_micro": str(gross_profit_micro),
+                "gas_cost_usd_micro": str(gas_cost_micro),
+                "borrow_cost_usd_micro": str(borrow_cost_micro),
+            },
+            "quote_economic_size_curve": quote_curve,
+            "age_ms": max(0, now_ms - quoted_at_ms),
+            "expected_net_profit_usd_micro": str(expected_net_profit_micro),
+            "capture_evidence_id": str(evidence["evidence_id"]),
+            "quote_id": str(evidence["quote_id"]),
+            "simulation_evidence": dict(simulation),
+            "economics_status": "quote_and_simulation_verified",
+            "economics_source": str(evidence["source"]),
+        }
+        return (
+            SimpleNamespace(
+                id=str(opportunity.opportunity_id),
+                route_id=route_id,
+                strategy=str(opportunity.strategy_family),
+                expected_profit_usd=gross_profit_micro / 1_000_000.0,
+                capital_required_usd=capital_required_usd,
+                meta=capture_metadata,
+                route=SimpleNamespace(legs=legs),
+            ),
+            "capture_evidence_verified",
         )
 
     def flash_arb_opportunities(self) -> List[Any]:
@@ -125,6 +351,10 @@ class EngineService:
                 continue
             if not bool(admission.get("allowed", False)):
                 continue
+            if str(entry.get("capture_status") or "") != "evidence_backed":
+                continue
+            if not isinstance(entry.get("capture"), dict):
+                continue
             try:
                 engine_candidate = EngineOpportunity(**candidate)
             except (TypeError, ValueError):
@@ -133,6 +363,39 @@ class EngineService:
             if opportunity is not None:
                 out.append(opportunity)
         return out
+
+    def _evaluate_capture(
+        self,
+        opportunity: EngineOpportunity,
+        *,
+        chain_id: int,
+        regime: str,
+        public_mode: bool,
+    ) -> tuple[Any | None, str, str]:
+        if self.capture_engine is None:
+            return None, "unavailable", "capture_engine_unavailable"
+        capture_input, evidence_reason = self._evidence_backed_capture_opp(
+            opportunity, chain_id=chain_id
+        )
+        if capture_input is None:
+            return None, "research_only", evidence_reason
+        try:
+            capture = self.capture_engine.evaluate(
+                capture_input,
+                chain_id=chain_id,
+                regime=regime,
+                public_mode=public_mode,
+                force_send_mode=(
+                    "PRIVATE"
+                    if bool(capture_input.meta.get("private_send_preference"))
+                    else ""
+                ),
+            )
+        except (AttributeError, KeyError, TypeError, ValueError, OverflowError, RuntimeError):
+            return None, "evaluation_failed", "capture_evaluation_failed"
+        if capture is None:
+            return None, "evaluation_failed", "capture_evaluation_failed"
+        return capture, "evidence_backed", "capture_evaluated"
 
     def scan(
         self,
@@ -234,17 +497,15 @@ class EngineService:
                 treasury_state=treasury_state,
             )
             capture = None
-            if admission.allowed and self.capture_engine is not None:
-                try:
-                    capture = self.capture_engine.evaluate(
-                        self._pseudo_opp(opp),
-                        chain_id=chain_id,
-                        regime=regime,
-                        public_mode=public_mode,
-                        force_send_mode="PRIVATE" if opp.engine_type == "mev_search" else "",
-                    )
-                except (AttributeError, KeyError, TypeError, ValueError):
-                    capture = None
+            capture_status = "not_admitted"
+            capture_reason = "engine_admission_denied"
+            if admission.allowed:
+                capture, capture_status, capture_reason = self._evaluate_capture(
+                    opp,
+                    chain_id=chain_id,
+                    regime=regime,
+                    public_mode=public_mode,
+                )
             entry = {
                 "opportunity": opp.to_dict(),
                 "admission": admission.to_dict(),
@@ -252,6 +513,8 @@ class EngineService:
                     engine_type=opp.engine_type, treasury_state=treasury_state
                 ),
                 "capture": capture.to_dict() if capture is not None else None,
+                "capture_status": capture_status,
+                "capture_reason_code": capture_reason,
             }
             entries.append(entry)
             if self.telemetry_service is not None:
