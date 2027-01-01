@@ -196,18 +196,31 @@ class TreasuryRuntime:
         out["capital_efficiency_metrics"] = capital_efficiency_metrics
         return out
 
-    def set_goal(self, *, goal: ProfitGoal) -> None:
-        self._goal = goal
-        self._audit({"event": "set_goal", "goal": asdict(goal)})
+    def set_goal(self, *, goal: ProfitGoal) -> bool:
+        previous_goal = self._goal
+        previous_config_goal = self.cfg.goal
+        try:
+            self.cfg.goal = goal
+            self._goal = goal
+            if not self._audit({"event": "set_goal", "goal": asdict(goal)}):
+                self.cfg.goal = previous_config_goal
+                self._goal = previous_goal
+                return False
+            return True
+        except (AttributeError, OSError, TypeError, ValueError):
+            self.cfg.goal = previous_config_goal
+            self._goal = previous_goal
+            return False
 
-    def _audit(self, row: Dict[str, Any]) -> None:
+    def _audit(self, row: Dict[str, Any]) -> bool:
         try:
             payload = dict(row)
             payload.setdefault("ts", int(time.time()))
             with open(self._audit_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps(payload) + "\n")
+            return True
         except (OSError, TypeError, ValueError):
-            return
+            return False
 
     def compute_aggressiveness(
         self,

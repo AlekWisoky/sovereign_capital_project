@@ -22,8 +22,13 @@ class _Treasury:
     def snapshot(self):
         return {'aggressiveness': {'current_return_pct': 4.0}}
 
+    def set_goal(self, *, goal):
+        self.cfg.goal = goal
+        self._goal = goal
+        return True
+
     def _save_goal(self):
-        return None
+        return True
 
 
 class _Runtime:
@@ -142,3 +147,24 @@ def test_zero_capital_commitment_is_preserved_in_goal_and_runtime_state(tmp_path
     cached = svc.state(rt)
     assert cached["goal"]["capital_commitment_pct"] == 0.0
     assert cached["state"]["capitalCommitmentPct"] == 0.0
+
+
+
+def test_wealth_goal_service_rehydrates_persisted_goal_after_restart(tmp_path: Path):
+    first_service = WealthGoalService(data_dir=str(tmp_path), chain="ethereum")
+    first_runtime = _Runtime()
+    updated = first_service.set_goal(
+        first_runtime,
+        {"target_return_pct": 13.0, "timeframe_days": 28, "risk_tolerance": "aggressive"},
+        actor="operator",
+        reason="restart_recovery",
+    )
+    assert updated["ok"] is True
+
+    second_service = WealthGoalService(data_dir=str(tmp_path), chain="ethereum")
+    second_runtime = _Runtime()
+    state = second_service.state(second_runtime)
+    assert state["ok"] is True
+    assert state["goal"]["target_return_percentage"] == 13.0
+    assert second_runtime._treasury.cfg.goal.target_return_percentage == 13.0
+    assert second_runtime._treasury._goal.target_return_percentage == 13.0

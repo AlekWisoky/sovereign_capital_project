@@ -325,7 +325,22 @@ def set_goal(request: Request, payload: Dict[str, Any] = Body(...)):
     goal.max_drawdown_pct = float(resolved["max_drawdown_pct"])
     goal.capital_commitment_pct = float(resolved["capital_commitment_pct"])
     rt._treasury.cfg.goal = goal
-    rt._treasury._save_goal()
+    try:
+        setter = getattr(rt._treasury, "set_goal", None)
+        if callable(setter):
+            saved = setter(goal=goal)
+        else:
+            legacy_saver = getattr(rt._treasury, "_save_goal", None)
+            saved = legacy_saver() if callable(legacy_saver) else False
+    except (AttributeError, OSError, TypeError, ValueError):
+        saved = False
+    if saved is False:
+        return json_safe({
+            "ok": False,
+            "status": "unavailable",
+            "reason_code": "wealth_goal_config_persistence_failed",
+            "error": "wealth_goal_config_persistence_failed",
+        })
     append_optional_audit(
         getattr(getattr(rt, "_cc", None), "audit", None),
         "wealth_goal_update",
