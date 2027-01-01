@@ -193,6 +193,7 @@ def test_runtime_request_dependencies_are_not_query_parameters():
 
 def test_execution_event_route_reads_canonical_replay_page(monkeypatch):
     _install_fakes(monkeypatch)
+    monkeypatch.setenv("VICTOR_ADMIN_KEY", "test-admin-key")
     runtime = _FakeRuntime()
     calls = []
 
@@ -236,6 +237,7 @@ def test_execution_event_route_reads_canonical_replay_page(monkeypatch):
                 "decision_id": "decision-1",
                 "execution_id": "execution-1",
             },
+            headers={"X-Admin-Key": "test-admin-key"},
         )
 
         assert response.status_code == 200
@@ -264,11 +266,17 @@ def test_execution_event_route_reads_canonical_replay_page(monkeypatch):
 
 def test_execution_event_route_fails_closed_when_repository_or_cursor_is_invalid(monkeypatch):
     _install_fakes(monkeypatch)
+    monkeypatch.setenv("VICTOR_ADMIN_KEY", "test-admin-key")
     runtime = _FakeRuntime()
     app.dependency_overrides[RuntimeBundle.dep] = lambda request=None: runtime
     client = TestClient(app)
     try:
-        unavailable = client.get("/api/execution/events")
+        unauthorized = client.get("/api/execution/events")
+        assert unauthorized.status_code == 401
+        assert unauthorized.json()["detail"] == "admin_key_required"
+
+        headers = {"X-Admin-Key": "test-admin-key"}
+        unavailable = client.get("/api/execution/events", headers=headers)
         assert unavailable.status_code == 503
         assert unavailable.json()["detail"] == "execution_event_journal_unavailable"
 
@@ -277,8 +285,67 @@ def test_execution_event_route_fails_closed_when_repository_or_cursor_is_invalid
                 raise ExecutionEventCursorError("execution_event_cursor_invalid")
 
         runtime._execution_event_repo = _InvalidCursorRepo()
-        invalid = client.get("/api/execution/events", params={"cursor": "invalid"})
+        invalid = client.get(
+            "/api/execution/events", params={"cursor": "invalid"}, headers=headers
+        )
         assert invalid.status_code == 400
         assert invalid.json()["detail"] == "execution_event_cursor_invalid"
+    finally:
+        app.dependency_overrides.pop(RuntimeBundle.dep, None)
+
+def test_execution_artifact_route_requires_admin_and_exact_identity(monkeypatch):
+    _install_fakes(monkeypatch)
+    monkeypatch.setenv("VICTOR_ADMIN_KEY", "test-admin-key")
+    runtime = _FakeRuntime()
+    calls = []
+
+    class _ArtifactRepo:
+        available = True
+
+        def get_artifact(self, artifact_ref, *, identity_filters):
+            calls.append((artifact_ref, dict(identity_filters)))
+            if identity_filters["decision_id"] != "decision-1":
+                return None
+            if identity_filters["execution_id"] != "execution-1":
+                return None
+            return {
+                "artifact_ref": artifact_ref,
+                "decision_id": "decision-1",
+                "execution_id": "execution-1",
+                "sizing_id": "sizing-1",
+                "route_id": "route-1",
+                "calldata": "0x1234",
+                "calldata_sha256": "digest",
+                "simulation_id": "sim-1",
+                "block_number": 123,
+                "simulation_trace": {"calls": [{"method": "eth_call", "ok": True}]},
+            }
+
+    runtime._execution_artifact_repo = _ArtifactRepo()
+    app.dependency_overrides[RuntimeBundle.dep] = lambda request=None: runtime
+    client = TestClient(app)
+    try:
+        params = {
+            "decision_id": "decision-1",
+            "execution_id": "execution-1",
+            "sizing_id": "sizing-1",
+            "route_id": "route-1",
+        }
+        path = "/api/execution/artifacts/" + ("a" * 32)
+        unauthorized = client.get(path, params=params)
+        assert unauthorized.status_code == 401
+
+        response = client.get(path, params=params, headers={"X-Admin-Key": "test-admin-key"})
+        assert response.status_code == 200
+        assert response.json()["artifact"]["calldata"] == "0x1234"
+
+        mismatch = client.get(
+            path,
+            params={**params, "execution_id": "other-execution"},
+            headers={"X-Admin-Key": "test-admin-key"},
+        )
+        assert mismatch.status_code == 404
+        assert mismatch.json()["detail"] == "execution_artifact_not_found"
+        assert len(calls) == 2
     finally:
         app.dependency_overrides.pop(RuntimeBundle.dep, None)
