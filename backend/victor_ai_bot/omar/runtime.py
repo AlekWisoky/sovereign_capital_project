@@ -59,6 +59,12 @@ class OmarRuntime:
             return {}
         if not all(math.isfinite(value) for value in economics.values()):
             return {}
+        try:
+            principal_usd = float(outcome["principal_usd"])
+        except (TypeError, ValueError, OverflowError):
+            return {}
+        if not math.isfinite(principal_usd) or principal_usd <= 0.0:
+            return {}
         return {"prior_canonical_outcome": {
             "decision_id": str(outcome["decision_id"]),
             "expected_net_usd": economics["expected_net_usd"],
