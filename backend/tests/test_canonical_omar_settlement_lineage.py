@@ -169,7 +169,7 @@ def test_settled_learning_record_preserves_operator_goal_ai_and_capital_context(
 
 def _production_pending():
     pending = _pending(
-        {"decision_id": "decision-production-69", "correlation_id": "corr-production-69", "expected": 12.0}
+        "decision-production-69", "corr-production-69", expected=12.0
     )
     pending.update(
         {
