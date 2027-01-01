@@ -377,28 +377,29 @@ class ExecutionArtifactRepository:
             raise ExecutionArtifactUnavailable("execution_artifact_trace_invalid")
         return calldata, trace
 
-    def get_artifact(
+    @staticmethod
+    def _normalize_artifact_ref(artifact_ref: str) -> str | None:
+        ref = str(artifact_ref or "").strip()
+        return ref if re.fullmatch(r"[0-9a-f]{32}", ref) else None
+
+    def _load_authorized_row(
         self,
         artifact_ref: str,
-        *,
-        identity_filters: Mapping[str, Any],
-    ) -> dict[str, Any] | None:
-        if self._key is None:
-            raise ExecutionArtifactUnavailable("execution_artifact_encryption_key_unavailable")
-        ref = str(artifact_ref or "").strip()
-        if not re.fullmatch(r"[0-9a-f]{32}", ref):
-            return None
-        filters = self._normalize_filters(identity_filters)
-        row = self._fetch_row(ref)
+        filters: Mapping[str, str],
+    ):
+        row = self._fetch_row(artifact_ref)
         if row is None or not self._matches_identity(row, filters):
             return None
+        return row
+
+    def _materialize_artifact(self, row: Any, *, artifact_ref: str) -> dict[str, Any]:
         identity = {field: str(row[field] or "") for field in _IDENTITY_FIELDS}
-        payload = self._decrypt_payload(row, artifact_ref=ref, identity=identity)
+        payload = self._decrypt_payload(row, artifact_ref=artifact_ref, identity=identity)
         calldata, trace = self._validated_artifact_payload(
             payload, expected_digest=str(row["calldata_sha256"])
         )
         return {
-            "artifact_ref": ref,
+            "artifact_ref": artifact_ref,
             "chain": self.chain,
             "chain_id": self.chain_id,
             **identity,
@@ -409,3 +410,19 @@ class ExecutionArtifactRepository:
             "created_ts_ms": int(row["created_ts_ms"]),
             "simulation_trace": trace,
         }
+
+    def get_artifact(
+        self,
+        artifact_ref: str,
+        *,
+        identity_filters: Mapping[str, Any],
+    ) -> dict[str, Any] | None:
+        self._require_encryption_key()
+        filters = self._normalize_filters(identity_filters)
+        ref = self._normalize_artifact_ref(artifact_ref)
+        if ref is None:
+            return None
+        row = self._load_authorized_row(ref, filters)
+        if row is None:
+            return None
+        return self._materialize_artifact(row, artifact_ref=ref)
