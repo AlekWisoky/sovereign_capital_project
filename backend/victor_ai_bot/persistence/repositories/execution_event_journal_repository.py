@@ -191,31 +191,45 @@ class ExecutionEventJournalRepository:
             raise ValueError("execution_event_payload_too_large")
         return encoded
 
-    def _normalize_event(self, event: Mapping[str, Any]) -> Dict[str, Any]:
+    @staticmethod
+    def _normalized_event_id(event: Mapping[str, Any]) -> str:
         event_id = str(event.get("event_id") or "").strip()
         if not event_id or len(event_id) > 128:
             raise ValueError("execution_event_id_required_or_invalid")
+        return event_id
+
+    @staticmethod
+    def _normalized_event_type(event: Mapping[str, Any]) -> str:
         event_type = str(event.get("event_type") or "").strip().upper()
         if event_type not in EXECUTION_EVENT_TYPES:
             raise ValueError("execution_event_type_unsupported")
+        return event_type
+
+    @staticmethod
+    def _normalized_timestamp(event: Mapping[str, Any]) -> int:
         try:
-            occurred_ts_ms = int(event.get("occurred_ts_ms"))
+            timestamp = int(event.get("occurred_ts_ms"))
         except (TypeError, ValueError, OverflowError) as exc:
             raise ValueError("execution_event_timestamp_invalid") from exc
-        if occurred_ts_ms < 0:
+        if timestamp < 0:
             raise ValueError("execution_event_timestamp_invalid")
+        return timestamp
 
+    @classmethod
+    def _normalized_identities(cls, event: Mapping[str, Any]) -> Dict[str, str]:
         identities = {
-            field: self._identity(event.get(field), field) for field in IDENTITY_FIELDS
+            field: cls._identity(event.get(field), field) for field in IDENTITY_FIELDS
         }
         if not any(identities.values()):
             raise ValueError("execution_event_canonical_identity_required")
+        return identities
 
+    def _normalize_event(self, event: Mapping[str, Any]) -> Dict[str, Any]:
         normalized = {
-            "event_id": event_id,
-            "event_type": event_type,
-            "occurred_ts_ms": occurred_ts_ms,
-            **identities,
+            "event_id": self._normalized_event_id(event),
+            "event_type": self._normalized_event_type(event),
+            "occurred_ts_ms": self._normalized_timestamp(event),
+            **self._normalized_identities(event),
             "payload_json": self._event_payload(event.get("payload")),
         }
         normalized["immutable_sha256"] = self._fingerprint(normalized)
