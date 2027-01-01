@@ -166,3 +166,15 @@ def test_wealth_goal_noop_patch_skips_save_and_audit(tmp_path, monkeypatch):
     assert body['goal']['target_return_percentage'] == 11.0
     assert runtime._treasury.saved == 0
     assert runtime._cc.audit.items == []
+
+
+
+def test_goal_patch_normalizer_preserves_sub_day_seconds():
+    from victor_ai_bot.wealth_goals import normalize_goal_payload, resolve_goal_patch_payload
+
+    normalized = normalize_goal_payload({"time_horizon_seconds": 7_200})
+    resolved = resolve_goal_patch_payload({"time_horizon_seconds": 7_200})
+
+    assert normalized["time_horizon_seconds"] == 7_200
+    assert normalized["timeframe_days"] == 1
+    assert resolved["time_horizon_seconds"] == 7_200
