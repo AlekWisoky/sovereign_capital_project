@@ -291,7 +291,8 @@ class DecisionEngine:
 
             # Apply action: size_mult is always <=1.0; borrow_mult may be >1.0.
             size_mult = float(action.size_mult)
-            borrow_mult = float(getattr(action, "borrow_mult", 1.0) or 1.0)
+            raw_borrow_mult = getattr(action, "borrow_mult", None)
+            borrow_mult = float(1.0 if raw_borrow_mult is None else raw_borrow_mult)
 
             # Apply risk multiplier as a pure shrink factor (organizational/human control).
             if risk_mult_safe < 1.0:
@@ -578,12 +579,22 @@ class DecisionEngine:
                 pass
         gas_mode = str(bm.get("gas_mode") or getattr(cfg.execution, "gas_mode", "standard"))
         size_mult = float(bm.get("size_mult") or 1.0)
-        borrow_mult = float(bm.get("borrow_mult") or 1.0)
+        raw_borrow_mult = bm.get("borrow_mult")
+        borrow_mult = float(1.0 if raw_borrow_mult is None else raw_borrow_mult)
 
         # Human/organizational risk multiplier (pure shrink).
         if risk_mult_safe < 1.0:
             size_mult = float(max(0.10, min(1.0, size_mult * risk_mult_safe)))
-            borrow_mult = float(max(0.25, min(borrow_mult, borrow_mult * risk_mult_safe)))
+            borrow_mult = float(max(0.0, min(borrow_mult, borrow_mult * risk_mult_safe)))
+
+        # The final execution decision is the last sizing boundary: reapply the
+        # absolute amount ceiling after every downstream risk adjustment.
+        max_borrow = _int(getattr(cfg.safety, "max_borrow_amount", "0") or "0")
+        borrow_mult = _cap_borrow_multiplier(
+            borrow_mult,
+            max_borrow_amount=max_borrow,
+            base_amount=max(1, int(feats.amount_in_wei)),
+        )
 
         return TradeDecision(
             action="trade",
