@@ -120,8 +120,11 @@ class OmarRealLearner:
     def _apply_event(self, event: Mapping[str, Any]) -> bool:
         state_key = str(event.get("state_key") or "").strip()
         action = str(event.get("action") or "").strip()
+        raw_reward = event.get("reward_bps")
+        if raw_reward is None:
+            return False
         try:
-            reward = float(event.get("reward_bps"))
+            reward = float(raw_reward)
         except (TypeError, ValueError, OverflowError):
             return False
         if not state_key or action not in ACTIONS or not math.isfinite(reward):
@@ -231,12 +234,13 @@ class OmarRealLearner:
                 return {"ok": False, "learned": False, "reason": "invalid_learning_reward"}
             if not math.isfinite(reward_value):
                 return {"ok": False, "learned": False, "reason": "invalid_learning_reward"}
+            bounded_reward = max(-REWARD_CAP_BPS, min(REWARD_CAP_BPS, reward_value))
             event = {
                 "event": "omar_real_outcome",
                 "ts_ms": int(time.time() * 1000),
                 "state_key": str(state_key),
                 "action": str(action),
-                "reward_bps": max(-REWARD_CAP_BPS, min(REWARD_CAP_BPS, reward_value)),
+                "reward_bps": bounded_reward,
                 "outcome_id": outcome_id,
                 "receipt_id": receipt_id,
                 "strategy_family": str(outcome_row.get("strategy_family") or ""),
@@ -268,7 +272,7 @@ class OmarRealLearner:
                 "learned": True,
                 "state_key": state_key,
                 "action": action,
-                "reward_bps": float(event["reward_bps"]),
+                "reward_bps": bounded_reward,
                 "observations": self.total_observations,
                 "state_observations": self.n[state_key],
                 "outcome_id": outcome_id,
