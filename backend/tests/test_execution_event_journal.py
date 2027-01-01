@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -164,7 +165,7 @@ def test_failed_persistence_rolls_back_event_and_sequence_allocation(tmp_path: P
             """
         )
 
-    with pytest.raises(Exception, match="injected persistence failure"):
+    with pytest.raises(sqlite3.IntegrityError, match="injected persistence failure"):
         _append(repo, "event-failed")
 
     with repo.db.connect() as conn:
