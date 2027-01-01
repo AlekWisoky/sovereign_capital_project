@@ -149,16 +149,22 @@ class ExecutionEventJournalRepository:
             row = dict(raw_row)
             record = dict(row)
             record["immutable_sha256"] = self._fingerprint(row)
-            self._insert_dedupe_row(conn, record, ignore_conflicts=True)
+            self._insert_legacy_dedupe_row(conn, record)
+
+    def _insert_dedupe_row(
+        self, conn: Any, event: Mapping[str, Any]
+    ) -> None:
+        self._execute_dedupe_insert(conn, event, "INSERT")
+
+    def _insert_legacy_dedupe_row(
+        self, conn: Any, event: Mapping[str, Any]
+    ) -> None:
+        self._execute_dedupe_insert(conn, event, "INSERT OR IGNORE")
 
     @staticmethod
-    def _insert_dedupe_row(
-        conn: Any,
-        event: Mapping[str, Any],
-        *,
-        ignore_conflicts: bool = False,
+    def _execute_dedupe_insert(
+        conn: Any, event: Mapping[str, Any], statement: str
     ) -> None:
-        statement = "INSERT OR IGNORE" if ignore_conflicts else "INSERT"
         conn.execute(
             f"""
             {statement} INTO execution_event_dedupe(
@@ -299,15 +305,12 @@ class ExecutionEventJournalRepository:
                 conn, normalized, sequence=sequence, recorded_ts_ms=recorded_ts_ms
             )
             self._update_sequence(conn, sequence)
-            self._insert_dedupe_row(
-                conn,
-                normalized
-                | {
-                    "chain": self.chain,
-                    "sequence": sequence,
-                    "recorded_ts_ms": recorded_ts_ms,
-                },
-            )
+            dedupe_record = normalized | {
+                "chain": self.chain,
+                "sequence": sequence,
+                "recorded_ts_ms": recorded_ts_ms,
+            }
+            self._insert_dedupe_row(conn, dedupe_record)
             self._prune_journal(conn, sequence)
             row = conn.execute(
                 "SELECT * FROM execution_event_journal WHERE chain=? AND sequence=?",
@@ -434,6 +437,10 @@ class ExecutionEventJournalRepository:
             raise ExecutionEventCursorError("execution_event_cursor_version_mismatch")
         if payload.get("chain") != self.chain:
             raise ExecutionEventCursorError("execution_event_cursor_chain_mismatch")
+        return self._cursor_sequence(payload)
+
+    @staticmethod
+    def _cursor_sequence(payload: Mapping[str, Any]) -> int:
         try:
             sequence = int(payload["sequence"])
         except (KeyError, TypeError, ValueError, OverflowError) as exc:
