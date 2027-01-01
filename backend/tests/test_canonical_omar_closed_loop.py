@@ -25,6 +25,7 @@ def _pending(decision_id="decision-1", correlation_id="corr-1", expected=100.0):
             "capital_authority_source": "capital_engine_state",
             "capital_authority_status": "authorized",
             "capital_authority_freshness": "fresh",
+            "strategy_family": "flash_arb",
         },
         "canonical_lineage": {
             "decision_id": decision_id,
@@ -55,6 +56,10 @@ def _settlement(decision_id="decision-1", correlation_id="corr-1", expected=100.
         "realized_net_usd": realized,
         "expected_net_usd": expected,
         "expectation_error": realized - expected,
+        "strategy_family": "flash_arb",
+        "principal_usd": 1000.0,
+        "principal_asset_token": "0xprincipal",
+        "principal_quote_id": "quote-1",
         "amount_in_wei": 100,
         "gas_cost_usd": 0.2,
         "slippage_bps": 3.0,
@@ -115,7 +120,7 @@ def test_new_state_after_global_warmup_uses_baseline(tmp_path):
     key = "new-state"
     learner._ensure(key); learner.q[key]["WAIT"] = 100.0
     rec = learner.recommend({"capital_authority_status": "authorized", "capital_authority_freshness": "fresh"})
-    assert rec.action == "EXECUTE"
+    assert rec.action == "OBSERVE"
     assert rec.trained is False
     assert rec.observations == 0
 
@@ -125,7 +130,7 @@ def test_state_local_threshold_controls_learned_eligibility(tmp_path):
     context = {"capital_authority_status": "authorized", "capital_authority_freshness": "fresh"}
     key = learner.state_key(context); learner._ensure(key); learner.q[key]["WAIT"] = 100.0
     learner.n[key] = 19; learner.total_observations = 100
-    assert learner.recommend(context).action == "EXECUTE"
+    assert learner.recommend(context).action == "OBSERVE"
     learner.n[key] = 20
     assert learner.recommend(context).action == "WAIT"
     assert learner.recommend(context).trained is True
@@ -358,6 +363,15 @@ def test_production_shaped_physical_ledger_to_omar_learning_preserves_loss_and_l
             "capital_authority": {"authority_id": "prime-production-69", "status": "authorized"},
             "internal_prime_authority": {"authority_id": "prime-production-69", "available": True},
             "prime_economics": {"borrow_cost_usd": 0.40},
+            "context": {
+                "b4_execution_quote": {
+                    "raw_amount": 10**18,
+                    "asset_decimals": 18,
+                    "asset_price_usd": 1000.0,
+                    "token": "0xprincipal",
+                    "quote_id": "quote-production-69",
+                }
+            },
             "operator_intent": pending["operator_intent"],
             "intent_fingerprint": pending["intent_fingerprint"],
         }
