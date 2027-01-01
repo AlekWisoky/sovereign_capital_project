@@ -13,6 +13,7 @@ from victor_ai_bot.persistence.repositories.execution_event_journal_repository i
     ExecutionEventJournalRepository,
 )
 from victor_ai_bot.persistence.repositories.execution_artifact_repository import (
+    ExecutionArtifactInput,
     ExecutionArtifactRepository,
     ExecutionArtifactUnavailable,
 )
@@ -387,11 +388,13 @@ def test_execution_artifact_repository_encrypts_payload_and_enforces_identity(tm
     }
 
     stored = repository.store_artifact(
-        identity=identity,
-        calldata="0x1234",
-        simulation_trace=trace,
-        block_number=291,
-        simulation_id="sim-291",
+        ExecutionArtifactInput(
+            identity=identity,
+            calldata="0x1234",
+            simulation_trace=trace,
+            block_number=291,
+            simulation_id="sim-291",
+        )
     )
 
     assert repository.available is True
@@ -436,14 +439,16 @@ def test_execution_artifact_repository_fails_closed_without_encryption_key(tmp_p
     assert repository.available is False
     with pytest.raises(ExecutionArtifactUnavailable):
         repository.store_artifact(
-            identity={
-                "decision_id": "decision-1",
-                "execution_id": "execution-1",
-            },
-            calldata="0x1234",
-            simulation_trace={"calls": []},
-            block_number=1,
-            simulation_id="sim-1",
+            ExecutionArtifactInput(
+                identity={
+                    "decision_id": "decision-1",
+                    "execution_id": "execution-1",
+                },
+                calldata="0x1234",
+                simulation_trace={"calls": []},
+                block_number=1,
+                simulation_id="sim-1",
+            )
         )
 
 
@@ -459,11 +464,13 @@ def test_execution_artifact_repository_retains_only_newest_chain_artifacts(tmp_p
     refs = []
     for index in range(3):
         stored = repository.store_artifact(
-            identity=identity,
-            calldata="0x1234",
-            simulation_trace={"calls": [{"block_tag": hex(index + 1)}]},
-            block_number=index + 1,
-            simulation_id=f"sim-{index + 1}",
+            ExecutionArtifactInput(
+                identity=identity,
+                calldata="0x1234",
+                simulation_trace={"calls": [{"block_tag": hex(index + 1)}]},
+                block_number=index + 1,
+                simulation_id=f"sim-{index + 1}",
+            )
         )
         refs.append(stored["artifact_ref"])
 
