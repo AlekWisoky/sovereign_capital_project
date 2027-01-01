@@ -199,6 +199,8 @@ class OmarRuntime:
             "realized_net_usd": realized,
             "expectation_error": expectation_error,
             "principal_usd": principal_usd,
+            "principal_asset_token": str(outcome.get("principal_asset_token") or ""),
+            "principal_quote_id": str(outcome.get("principal_quote_id") or ""),
             "reward_bps": float(learned.get("reward_bps", reward_bps)),
             "reward_basis": "verified_net_return_bps",
             "settlement_verified": True,
