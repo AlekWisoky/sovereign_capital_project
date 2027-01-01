@@ -305,3 +305,22 @@ def test_startup_applies_reduced_retention_without_waiting_for_an_append(tmp_pat
 
     assert journal_count == 2
     assert dedupe_count == 5
+
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"privateKey": "not-for-storage"},
+        {"nested": {"rawTx": "0xdeadbeef"}},
+        {"items": [{"signature": "secret-material"}]},
+        {"calldata": "0x1234"},
+    ],
+)
+def test_payload_rejects_sensitive_and_raw_transaction_fields(tmp_path: Path, payload):
+    repo = _repo(tmp_path)
+
+    with pytest.raises(ValueError, match="payload_contains_sensitive_field"):
+        _append(repo, "sensitive-event", payload=payload)
+
+    assert repo.latest_sequence() == 0
