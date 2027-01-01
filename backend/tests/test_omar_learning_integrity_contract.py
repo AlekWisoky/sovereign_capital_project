@@ -27,10 +27,13 @@ def _pending(decision_id="decision-1", correlation_id="corr-1", expected=100.0):
         },
     }
 
-def _settlement(decision_id="decision-1", correlation_id="corr-1", **options):
-    expected = options.get("expected", 100.0)
-    realized = options.get("realized", 70.0)
-    verified = options.get("verified", True)
+def _settlement(options=None):
+    values = dict(options or {})
+    decision_id = values.get("decision_id", "decision-1")
+    correlation_id = values.get("correlation_id", "corr-1")
+    expected = values.get("expected", 100.0)
+    realized = values.get("realized", 70.0)
+    verified = values.get("verified", True)
     return {
         "status": "settled",
         "source": "phase2_canonical_outcome_ledger",
@@ -61,7 +64,7 @@ def _settlement(decision_id="decision-1", correlation_id="corr-1", **options):
 
 def test_learning_integrity_rejects_authority_and_lineage_mutations():
     pending = _pending("decision-negative", "corr-negative", expected=12.0)
-    settled = _settlement("decision-negative", "corr-negative", expected=12.0, realized=15.0)
+    settled = _settlement({"decision_id": "decision-negative", "correlation_id": "corr-negative", "expected": 12.0, "realized": 15.0})
 
     cases = [
         ("noncanonical_learning_source", {"source": "receipt"}),
@@ -90,7 +93,7 @@ def test_learning_integrity_rejects_authority_and_lineage_mutations():
 
 def test_learning_integrity_rejects_each_required_physical_identity():
     pending = _pending("decision-identities", "corr-identities", expected=5.0)
-    settled = _settlement("decision-identities", "corr-identities", expected=5.0, realized=6.0)
+    settled = _settlement({"decision_id": "decision-identities", "correlation_id": "corr-identities", "expected": 5.0, "realized": 6.0})
     for field in ("execution_id", "outcome_id", "sizing_id", "opportunity_id", "route_id"):
         outcome = dict(settled)
         outcome[field] = ""
@@ -100,7 +103,7 @@ def test_learning_integrity_rejects_each_required_physical_identity():
 
 def test_learning_integrity_rejects_unsettled_outcome_before_economic_processing():
     pending = _pending("decision-pending", "corr-pending", expected=8.0)
-    outcome = _settlement("decision-pending", "corr-pending", expected=8.0, realized=9.0)
+    outcome = _settlement({"decision_id": "decision-pending", "correlation_id": "corr-pending", "expected": 8.0, "realized": 9.0})
     outcome["status"] = "pending"
     outcome["realized_net_usd"] = None
     result = validate_learning_transition(pending, outcome, decision_id="decision-pending")
