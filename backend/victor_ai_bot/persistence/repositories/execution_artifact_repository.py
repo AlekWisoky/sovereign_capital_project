@@ -31,12 +31,22 @@ class ExecutionArtifactRepository:
     supply exact canonical identity filters when reading an artifact.
     """
 
-    def __init__(self, db: PersistenceDB, *, chain: str, chain_id: int) -> None:
+    def __init__(
+        self,
+        db: PersistenceDB,
+        *,
+        chain: str,
+        chain_id: int,
+        max_artifacts_per_chain: int = 25_000,
+    ) -> None:
         self.db = db
         self.chain = str(chain or "").strip()
         self.chain_id = int(chain_id or 0)
+        self.max_artifacts_per_chain = int(max_artifacts_per_chain)
         if not self.chain or self.chain_id < 1:
             raise ValueError("execution_artifact_chain_identity_required")
+        if self.max_artifacts_per_chain < 1:
+            raise ValueError("execution_artifact_retention_must_be_positive")
         self._key = self._load_key()
         self.key_id = hashlib.sha256(self._key).hexdigest()[:16] if self._key else ""
         self._ensure()
@@ -211,6 +221,18 @@ class ExecutionArtifactRepository:
                     ciphertext,
                     auth_tag,
                 ),
+            )
+            conn.execute(
+                """
+                DELETE FROM execution_artifacts
+                WHERE chain=? AND artifact_ref IN (
+                    SELECT artifact_ref FROM execution_artifacts
+                    WHERE chain=?
+                    ORDER BY created_ts_ms DESC, rowid DESC
+                    LIMIT -1 OFFSET ?
+                )
+                """,
+                (self.chain, self.chain, self.max_artifacts_per_chain),
             )
         return {
             "artifact_ref": artifact_ref,
