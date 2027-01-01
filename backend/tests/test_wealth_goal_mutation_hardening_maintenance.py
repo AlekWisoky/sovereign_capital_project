@@ -236,7 +236,7 @@ def test_wealth_goal_fallback_rolls_back_when_treasury_persistence_fails(tmp_pat
 
 
 
-def test_partial_goal_update_as_first_request_after_restart_restores_persisted_fields(tmp_path: Path):
+def test_partial_goal_update_as_first_request_after_restart_restores_persisted_fields(tmp_path):
     first_service = WealthGoalService(data_dir=str(tmp_path), chain="ethereum")
     first_runtime = _Runtime()
     first = first_service.set_goal(
