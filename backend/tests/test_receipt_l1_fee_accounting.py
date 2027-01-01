@@ -96,3 +96,14 @@ def test_reverted_receipt_records_negative_gas_only():
         profit_usd_micro=None,
         gas_usd_micro=500_000,
     ) == -500_000
+
+
+def test_receipt_without_observed_l2_gas_fields_is_incomplete_on_all_chains():
+    for chain_id, receipt in (
+        (1, {"gasUsed": "0x5208"}),
+        (1, {"effectiveGasPrice": "0x3b9aca00"}),
+        (8453, {"gasUsed": "0x5208", "effectiveGasPrice": "not-a-quantity", "l1Fee": "0x64"}),
+    ):
+        costs = RuntimeReceiptFacade._receipt_cost_components(receipt, chain_id=chain_id)
+        assert costs["complete"] is False
+        assert costs["reason_code"] == "receipt_gas_fields_unavailable"
