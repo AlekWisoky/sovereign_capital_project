@@ -44,7 +44,11 @@ class OmarRuntime:
             outcome = copy.deepcopy(self.last_outcome or {})
         if not isinstance(outcome, dict):
             return {}
-        required = ("decision_id", "expected_net_usd", "realized_net_usd", "expectation_error", "execution_id", "outcome_id", "sizing_id", "opportunity_id", "route_id")
+        required = (
+            "decision_id", "expected_net_usd", "realized_net_usd", "expectation_error",
+            "principal_usd", "principal_asset_token", "principal_quote_id",
+            "execution_id", "outcome_id", "sizing_id", "opportunity_id", "route_id",
+        )
         if any(outcome.get(key) in (None, "") for key in required):
             return {}
         if outcome.get("source") != "phase2_canonical_outcome_ledger" or not bool(outcome.get("settlement_verified")) or not bool(outcome.get("outcome_truth_verified")):
@@ -60,6 +64,9 @@ class OmarRuntime:
             "expected_net_usd": economics["expected_net_usd"],
             "realized_net_usd": economics["realized_net_usd"],
             "expectation_error": economics["expectation_error"],
+            "principal_usd": float(outcome["principal_usd"]),
+            "principal_asset_token": str(outcome["principal_asset_token"]),
+            "principal_quote_id": str(outcome["principal_quote_id"]),
             "strategy_family": str(outcome.get("strategy_family") or ""),
             "execution_id": str(outcome["execution_id"]),
             "outcome_id": str(outcome["outcome_id"]),
