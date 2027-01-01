@@ -569,9 +569,9 @@
       ]
     }
   },
-  "generated_at": "2027-01-01T16:42:50.900000Z",
-  "generated_at_iso": "2027-01-01T16:42:50.900000Z",
-  "generated_at_ms": 1798821770900,
+  "generated_at": "2027-01-01T18:14:26.189000Z",
+  "generated_at_iso": "2027-01-01T18:14:26.189000Z",
+  "generated_at_ms": 1798827266189,
   "generator": "scripts/render_verification_report.py",
   "mobile": {
     "ci_script": "npm run typecheck:ci && npm run test:unit",
@@ -641,7 +641,7 @@
   "runtime_surface": {
     "api_legacy_lines": 83,
     "backend_broad_except_count": 1,
-    "route_count": 168,
+    "route_count": 169,
     "runtime_legacy_lines": 203,
     "websocket_route_count": 4
   },
