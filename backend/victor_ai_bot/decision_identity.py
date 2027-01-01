@@ -226,6 +226,58 @@ def attach_execution_identity(identity: ExecutionIdentity, *, decision: Any, opp
         except (AttributeError, TypeError): pass
 
 
+
+def build_execution_event_identity(
+    *,
+    decision: Any,
+    opportunity: Any,
+    execution_identity: Any,
+) -> dict[str, str]:
+    """Project existing canonical lineage; never mint or substitute identities."""
+    decision_meta = _mapping(getattr(decision, "metadata", None))
+    meta = _mapping(getattr(opportunity, "meta", None))
+    brain = _mapping(meta.get("brain"))
+    lineage = _mapping(meta.get("canonical_lineage"))
+    execution_lineage = _mapping(decision_meta.get("execution_lineage"))
+    return {
+        "decision_id": str(
+            getattr(execution_identity, "decision_id", "")
+            or decision_meta.get("canonical_decision_id")
+            or brain.get("canonical_decision_id")
+            or lineage.get("decision_id")
+            or ""
+        ).strip(),
+        "sizing_id": str(
+            decision_meta.get("sizing_id")
+            or execution_lineage.get("sizing_id")
+            or brain.get("sizing_id")
+            or lineage.get("sizing_id")
+            or meta.get("sizing_id")
+            or ""
+        ).strip(),
+        "execution_id": str(
+            getattr(execution_identity, "execution_id", "")
+            or decision_meta.get("execution_id")
+            or brain.get("execution_id")
+            or lineage.get("execution_id")
+            or ""
+        ).strip(),
+        "receipt_id": "",
+        "route_id": str(
+            getattr(opportunity, "route_id", "")
+            or meta.get("route_id")
+            or ""
+        ).strip(),
+        "correlation_id": str(
+            getattr(execution_identity, "correlation_id", "")
+            or decision_meta.get("correlation_id")
+            or brain.get("correlation_id")
+            or lineage.get("correlation_id")
+            or ""
+        ).strip(),
+    }
+
+
 def lineage_from_opportunity(opp: Any) -> dict[str, str]:
     meta = _dict(getattr(opp, "meta", None)); brain = _dict(meta.get("brain")); lineage = _dict(meta.get("canonical_lineage"))
     result = {"decision_id": _text(brain.get("canonical_decision_id") or lineage.get("decision_id")), "correlation_id": _text(brain.get("correlation_id") or lineage.get("correlation_id"))}
