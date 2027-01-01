@@ -64,6 +64,38 @@ class ExecutionEventJournalRepository:
             self._create_dedupe_table(conn)
             if not has_dedupe:
                 self._backfill_dedupe(conn)
+            self._reconcile_sequence_counters(conn)
+            self._prune_existing_events(conn)
+
+    def _reconcile_sequence_counters(self, conn: Any) -> None:
+        conn.execute(
+            """
+            INSERT INTO execution_event_sequences(chain, last_sequence)
+            SELECT chain, MAX(sequence)
+            FROM execution_event_journal
+            WHERE 1
+            GROUP BY chain
+            ON CONFLICT(chain) DO UPDATE SET
+                last_sequence=MAX(
+                    execution_event_sequences.last_sequence,
+                    excluded.last_sequence
+                )
+            """
+        )
+
+    def _prune_existing_events(self, conn: Any) -> None:
+        row = conn.execute(
+            "SELECT last_sequence FROM execution_event_sequences WHERE chain=?",
+            (self.chain,),
+        ).fetchone()
+        if row is None:
+            return
+        prune_through = int(row["last_sequence"]) - self.max_events_per_chain
+        if prune_through > 0:
+            conn.execute(
+                "DELETE FROM execution_event_journal WHERE chain=? AND sequence<=?",
+                (self.chain, prune_through),
+            )
 
     @staticmethod
     def _table_exists(conn: Any, table_name: str) -> bool:
