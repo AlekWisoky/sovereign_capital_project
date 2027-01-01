@@ -272,91 +272,100 @@ def get_goal(request: Request):
     )
 
 
+def _set_goal_without_canonical_service(runtime: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
+    treasury = getattr(runtime, "_treasury", None)
+    goal = getattr(getattr(treasury, "cfg", None), "goal", None)
+    if goal is None:
+        return {"ok": False, "status": "unavailable", "reason_code": "goal_missing", "error": "goal_missing"}
+
+    current_goal = dict(getattr(goal, "__dict__", {}) or {})
+    resolved = resolve_goal_patch_payload(payload, current_goal=current_goal)
+    if not goal_patch_changes_state(resolved, current_goal=current_goal):
+        return {
+            "ok": True,
+            "goal": current_goal,
+            "recommendation": recommend_goal(
+                current_return_pct=0.0,
+                risk_tolerance=goal.risk_tolerance,
+                previous_target_pct=goal.target_return_percentage,
+            ),
+            "changed": False,
+        }
+
+    attributes = (
+        "target_return_percentage",
+        "time_horizon_seconds",
+        "risk_tolerance",
+        "max_drawdown_pct",
+        "capital_commitment_pct",
+    )
+    original = {attr: getattr(goal, attr) for attr in attributes}
+    try:
+        for attr in attributes:
+            setattr(goal, attr, resolved[attr])
+        treasury.cfg.goal = goal
+        setter = getattr(treasury, "set_goal", None)
+        if callable(setter):
+            saved = setter(goal=goal)
+        else:
+            saver = getattr(treasury, "_save_goal", None)
+            saved = saver() if callable(saver) else False
+    except (AttributeError, OSError, TypeError, ValueError):
+        saved = False
+    if saved is False:
+        for attr, value in original.items():
+            setattr(goal, attr, value)
+        treasury.cfg.goal = goal
+        return {
+            "ok": False,
+            "status": "unavailable",
+            "reason_code": "wealth_goal_config_persistence_failed",
+            "error": "wealth_goal_config_persistence_failed",
+        }
+
+    return {
+        "ok": True,
+        "goal": dict(getattr(goal, "__dict__", {}) or {}),
+        "recommendation": recommend_goal(
+            current_return_pct=0.0,
+            risk_tolerance=goal.risk_tolerance,
+            previous_target_pct=goal.target_return_percentage,
+        ),
+        "changed": True,
+    }
+
+
 @router.post("/goal", dependencies=[Depends(require_admin)])
 def set_goal(request: Request, payload: Dict[str, Any] = Body(...)):
-    rt = _active_runtime(request)
-    if getattr(rt, "_treasury", None) is None:
+    runtime = _active_runtime(request)
+    if getattr(runtime, "_treasury", None) is None:
         return json_safe(_treasury_unavailable(include_goal=True))
 
     rejected = _validate_goal_patch_payload(payload)
     if rejected is not None:
         return json_safe(rejected)
 
-    if getattr(rt, "_wealth_goal_service", None) is not None:
-        actor = "operator"
-        reason = str(payload.get("reason") or "")
-        state = rt._wealth_goal_service.set_goal(rt, payload, actor=actor, reason=reason)
+    service = getattr(runtime, "_wealth_goal_service", None)
+    actor = "operator"
+    reason = str(payload.get("reason") or "")
+    if service is not None:
+        state = service.set_goal(runtime, payload, actor=actor, reason=reason)
         if isinstance(state, dict):
             state.setdefault("canonical", True)
             state.setdefault("service", "wealth_goal_service")
-        if (
-            isinstance(state, dict)
-            and bool(state.get("ok", False))
-            and bool(state.get("changed", True))
-        ):
-            append_optional_audit(
-                getattr(getattr(rt, "_cc", None), "audit", None),
-                "wealth_goal_update",
-                {"goal": state.get("goal")},
-                actor=actor,
-                reason=reason,
-            )
-        return json_safe(state)
+    else:
+        state = _set_goal_without_canonical_service(runtime, payload)
 
-    goal = rt._treasury.cfg.goal
-    current_goal = dict(getattr(goal, "__dict__", {}) or {})
-    resolved = resolve_goal_patch_payload(payload, current_goal=current_goal)
-    if not goal_patch_changes_state(resolved, current_goal=current_goal):
-        return json_safe(
-            {
-                "ok": True,
-                "goal": goal.__dict__,
-                "recommendation": recommend_goal(
-                    current_return_pct=0.0,
-                    risk_tolerance=goal.risk_tolerance,
-                    previous_target_pct=goal.target_return_percentage,
-                ),
-                "changed": False,
-            }
+    if (
+        isinstance(state, dict)
+        and bool(state.get("ok", False))
+        and bool(state.get("changed", True))
+    ):
+        append_optional_audit(
+            getattr(getattr(runtime, "_cc", None), "audit", None),
+            "wealth_goal_update",
+            {"goal": state.get("goal")},
+            actor=actor,
+            reason=reason,
         )
-    goal.target_return_percentage = float(resolved["target_return_percentage"])
-    goal.time_horizon_seconds = int(resolved["time_horizon_seconds"])
-    goal.risk_tolerance = str(resolved["risk_tolerance"])
-    goal.max_drawdown_pct = float(resolved["max_drawdown_pct"])
-    goal.capital_commitment_pct = float(resolved["capital_commitment_pct"])
-    rt._treasury.cfg.goal = goal
-    try:
-        setter = getattr(rt._treasury, "set_goal", None)
-        if callable(setter):
-            saved = setter(goal=goal)
-        else:
-            legacy_saver = getattr(rt._treasury, "_save_goal", None)
-            saved = legacy_saver() if callable(legacy_saver) else False
-    except (AttributeError, OSError, TypeError, ValueError):
-        saved = False
-    if saved is False:
-        return json_safe({
-            "ok": False,
-            "status": "unavailable",
-            "reason_code": "wealth_goal_config_persistence_failed",
-            "error": "wealth_goal_config_persistence_failed",
-        })
-    append_optional_audit(
-        getattr(getattr(rt, "_cc", None), "audit", None),
-        "wealth_goal_update",
-        {"goal": goal.__dict__},
-        actor="operator",
-        reason=str(payload.get("reason") or ""),
-    )
-    return json_safe(
-        {
-            "ok": True,
-            "goal": goal.__dict__,
-            "recommendation": recommend_goal(
-                current_return_pct=0.0,
-                risk_tolerance=goal.risk_tolerance,
-                previous_target_pct=goal.target_return_percentage,
-            ),
-            "changed": True,
-        }
-    )
+    return json_safe(state)

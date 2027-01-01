@@ -570,6 +570,79 @@ class WealthGoalService:
         self._cache_state = dict(state)
         return state
 
+    @staticmethod
+    def _goal_attributes() -> tuple[str, ...]:
+        return (
+            "target_return_percentage",
+            "time_horizon_seconds",
+            "risk_tolerance",
+            "max_drawdown_pct",
+            "capital_commitment_pct",
+        )
+
+    def _apply_goal_patch(
+        self, goal: Any, payload: Dict[str, Any], current_goal: Dict[str, Any]
+    ) -> tuple[Dict[str, Any], bool]:
+        attributes = self._goal_attributes()
+        original_values = {attr: getattr(goal, attr) for attr in attributes}
+        resolved = resolve_goal_patch_payload(payload, current_goal=current_goal)
+        changed = goal_patch_changes_state(resolved, current_goal=current_goal)
+        for attr in attributes:
+            if getattr(goal, attr) != resolved[attr]:
+                setattr(goal, attr, resolved[attr])
+                changed = True
+        return original_values, changed
+
+    def _record_goal_revision(
+        self, *, goal: Any, previous_state: Dict[str, Any], actor: str, reason: str
+    ) -> bool:
+        timestamp = int(time.time() * 1000)
+        meta = self._goal_meta()
+        previous_goal = dict(previous_state.get("goal") or {})
+        if previous_goal:
+            previous_target = previous_goal.get("target_return_percentage")
+            if previous_target is None:
+                previous_target = previous_goal.get("target_return_pct") or 0.0
+            self._history.append(
+                {
+                    "goal_id": meta.get("active_goal_id"),
+                    "target_return_pct": float(previous_target),
+                    "closed_at_ms": timestamp,
+                    "status": "replaced",
+                    "reason": str(reason or "goal_update"),
+                }
+            )
+        revision = int(meta.get("goal_revision") or 0) + 1
+        self._state["meta"] = {
+            "active_goal_id": f"goal-{self.chain}-{timestamp}-r{revision}",
+            "active_since_ms": timestamp,
+            "goal_revision": revision,
+            "achieved_at_ms": 0,
+            "updated_by": actor,
+            "reason": reason,
+        }
+        self._state["goal"] = dict(getattr(goal, "__dict__", {}) or {})
+        return self._save_json(self._history_path, self._history)
+
+    def _rollback_goal_update(
+        self,
+        *,
+        treasury: Any,
+        goal: Any,
+        original_values: Dict[str, Any],
+        previous_state: Dict[str, Any],
+        previous_history: List[Dict[str, Any]],
+    ) -> None:
+        self._state = previous_state
+        self._history = previous_history
+        self._save_json(self._history_path, self._history)
+        for attr, value in original_values.items():
+            setattr(goal, attr, value)
+        treasury.cfg.goal = goal
+        self._commit_treasury_goal(treasury, goal)
+        self._cache_key = None
+        self._cache_state = None
+
     def set_goal(
         self, runtime: Any, payload: Dict[str, Any], *, actor: str = "operator", reason: str = ""
     ) -> Dict[str, Any]:
@@ -587,20 +660,7 @@ class WealthGoalService:
         current_goal = self._goal_dict(runtime)
         previous_state = copy.deepcopy(self._state)
         previous_history = list(self._history)
-        attrs = (
-            "target_return_percentage",
-            "time_horizon_seconds",
-            "risk_tolerance",
-            "max_drawdown_pct",
-            "capital_commitment_pct",
-        )
-        original_values = {attr: getattr(goal, attr) for attr in attrs}
-        resolved = resolve_goal_patch_payload(payload, current_goal=current_goal)
-        changed = goal_patch_changes_state(resolved, current_goal=current_goal)
-        for attr in attrs:
-            if getattr(goal, attr) != resolved[attr]:
-                setattr(goal, attr, resolved[attr])
-                changed = True
+        original_values, changed = self._apply_goal_patch(goal, payload, current_goal)
         if not changed:
             state = self.state(runtime)
             state["changed"] = False
@@ -608,48 +668,22 @@ class WealthGoalService:
 
         treasury.cfg.goal = goal
         if not self._commit_treasury_goal(treasury, goal):
-            for attr, value in original_values.items():
-                setattr(goal, attr, value)
-            treasury.cfg.goal = goal
+            self._rollback_goal_update(
+                treasury=treasury, goal=goal, original_values=original_values,
+                previous_state=previous_state, previous_history=previous_history,
+            )
             return unavailable_state(
                 "wealth_goal_config_persistence_failed",
                 include_error=True,
                 extra={"goal": current_goal, "state": {}, "recommendation": {}, "explanation": {}, "history": []},
             )
-
-        ts = int(time.time() * 1000)
-        meta = self._goal_meta()
-        previous_goal = dict(previous_state.get("goal") or {})
-        if previous_goal:
-            previous_target = previous_goal.get("target_return_percentage")
-            if previous_target is None:
-                previous_target = previous_goal.get("target_return_pct") or 0.0
-            self._history.append(
-                {
-                    "goal_id": meta.get("active_goal_id"),
-                    "target_return_pct": float(previous_target),
-                    "closed_at_ms": ts,
-                    "status": "replaced",
-                    "reason": str(reason or "goal_update"),
-                }
+        if not self._record_goal_revision(
+            goal=goal, previous_state=previous_state, actor=actor, reason=reason
+        ):
+            self._rollback_goal_update(
+                treasury=treasury, goal=goal, original_values=original_values,
+                previous_state=previous_state, previous_history=previous_history,
             )
-        next_revision = int(meta.get("goal_revision") or 0) + 1
-        self._state["meta"] = {
-            "active_goal_id": f"goal-{self.chain}-{ts}-r{next_revision}",
-            "active_since_ms": ts,
-            "goal_revision": next_revision,
-            "achieved_at_ms": 0,
-            "updated_by": actor,
-            "reason": reason,
-        }
-        self._state["goal"] = dict(getattr(goal, "__dict__", {}) or {})
-        if not self._save_json(self._history_path, self._history):
-            self._state = previous_state
-            self._history = previous_history
-            for attr, value in original_values.items():
-                setattr(goal, attr, value)
-            treasury.cfg.goal = goal
-            self._commit_treasury_goal(treasury, goal)
             return unavailable_state(
                 "wealth_goal_history_persistence_failed",
                 include_error=True,
@@ -660,15 +694,10 @@ class WealthGoalService:
         self._cache_state = None
         state = self.state(runtime)
         if not bool(state.get("ok")):
-            self._state = previous_state
-            self._history = previous_history
-            self._save_json(self._history_path, self._history)
-            for attr, value in original_values.items():
-                setattr(goal, attr, value)
-            treasury.cfg.goal = goal
-            self._commit_treasury_goal(treasury, goal)
-            self._cache_key = None
-            self._cache_state = None
+            self._rollback_goal_update(
+                treasury=treasury, goal=goal, original_values=original_values,
+                previous_state=previous_state, previous_history=previous_history,
+            )
             return state
         state["changed"] = True
         return state
