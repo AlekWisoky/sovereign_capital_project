@@ -58,13 +58,19 @@ class RuntimeReceiptFacade:
         l1_fee = quantity(receipt.get("l1Fee"))
         l2_cost = int(gas_used or 0) * int(gas_price or 0)
         l1_required = int(chain_id or 0) == 8453
-        complete = bool(not l1_required or l1_fee is not None)
+        gas_fields_complete = gas_used is not None and gas_price is not None
+        complete = bool(gas_fields_complete and (not l1_required or l1_fee is not None))
+        reason_code = (
+            "receipt_gas_fields_unavailable"
+            if not gas_fields_complete
+            else ("base_l1_fee_receipt_unavailable" if l1_required and l1_fee is None else "ok")
+        )
         return {
             "l2_gas_cost_wei": l2_cost,
             "l1_fee_wei": l1_fee,
             "total_gas_cost_wei": l2_cost + int(l1_fee or 0),
             "complete": complete,
-            "reason_code": "ok" if complete else "base_l1_fee_receipt_unavailable",
+            "reason_code": reason_code,
         }
 
     def _update_settlement_followthrough(
