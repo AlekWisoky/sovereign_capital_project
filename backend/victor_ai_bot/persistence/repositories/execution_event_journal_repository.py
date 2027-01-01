@@ -232,7 +232,7 @@ class ExecutionEventJournalRepository:
             ).fetchone()
             if existing is not None:
                 existing_event = self._row_to_event(existing)
-                if self._immutable_projection(existing) != self._immutable_projection(
+                if self._immutable_projection(dict(existing)) != self._immutable_projection(
                     normalized
                 ):
                     raise ExecutionEventConflict("execution_event_id_payload_conflict")
