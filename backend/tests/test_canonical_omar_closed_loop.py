@@ -641,3 +641,33 @@ def test_omar_untrained_fallback_is_observe_and_exploration_is_shadow_only(tmp_p
             explored = candidate
             break
     assert explored is not None
+
+
+def test_learning_integrity_requires_verified_principal_quote_and_matching_family():
+    pending = _pending("decision-principal", "corr-principal", expected=5.0)
+    settled = _settlement(
+        "decision-principal", "corr-principal", expected=5.0, realized=6.0
+    )
+    missing_principal = dict(settled)
+    missing_principal["principal_usd"] = None
+    result = validate_learning_transition(
+        pending, missing_principal, decision_id="decision-principal"
+    )
+    assert result.allowed is False
+    assert result.reason == "missing_or_invalid_principal_usd"
+
+    missing_quote = dict(settled)
+    missing_quote["principal_quote_id"] = ""
+    result = validate_learning_transition(
+        pending, missing_quote, decision_id="decision-principal"
+    )
+    assert result.allowed is False
+    assert result.reason == "principal_quote_evidence_missing"
+
+    wrong_family = dict(settled)
+    wrong_family["strategy_family"] = "mev_arb"
+    result = validate_learning_transition(
+        pending, wrong_family, decision_id="decision-principal"
+    )
+    assert result.allowed is False
+    assert result.reason == "strategy_family_mismatch"
