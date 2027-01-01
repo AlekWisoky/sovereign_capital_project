@@ -211,3 +211,53 @@ def test_invalid_event_type_and_missing_canonical_identity_fail_closed(tmp_path:
         )
 
     assert repo.latest_sequence() == 0
+
+
+
+def test_idempotency_tombstone_survives_event_retention(tmp_path: Path):
+    repo = _repo(tmp_path, retention=1)
+    original = _append(repo, "event-expired")
+    newest = _append(repo, "event-retained")
+
+    assert original["sequence"] == 1
+    assert newest["sequence"] == 2
+    assert [item["event_id"] for item in repo.read_page()["events"]] == ["event-retained"]
+
+    duplicate = _append(repo, "event-expired")
+    assert duplicate["created"] is False
+    assert duplicate["retained"] is False
+    assert duplicate["sequence"] == 1
+    assert repo.latest_sequence() == 2
+
+    with pytest.raises(ExecutionEventConflict):
+        _append(repo, "event-expired", payload={"simulation_id": "different"})
+
+    with repo.db.connect() as conn:
+        retained_count = conn.execute(
+            "SELECT COUNT(*) AS count FROM execution_event_journal WHERE chain=?",
+            ("base",),
+        ).fetchone()["count"]
+        tombstone_count = conn.execute(
+            "SELECT COUNT(*) AS count FROM execution_event_dedupe WHERE chain=?",
+            ("base",),
+        ).fetchone()["count"]
+
+    assert retained_count == 1
+    assert tombstone_count == 2
+
+
+def test_dedupe_tombstones_backfill_for_existing_journal_rows(tmp_path: Path):
+    repo = _repo(tmp_path)
+    original = _append(repo, "event-before-schema-upgrade")
+
+    with repo.db.connect() as conn:
+        conn.execute("DROP TABLE execution_event_dedupe")
+
+    upgraded = ExecutionEventJournalRepository(
+        repo.db, chain="base", max_events_per_chain=100
+    )
+    duplicate = _append(upgraded, "event-before-schema-upgrade")
+
+    assert duplicate["created"] is False
+    assert duplicate["sequence"] == original["sequence"] == 1
+    assert upgraded.latest_sequence() == 1
