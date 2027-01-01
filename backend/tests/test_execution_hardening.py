@@ -223,6 +223,26 @@ async def test_prepared_route_plan_is_not_applied_twice(monkeypatch):
     assert calls["count"] == 0
 
 
+class _MemoryEventJournal:
+    def __init__(self):
+        self.events = []
+
+    def append_event(self, event):
+        row = dict(event)
+        row.update({
+            "chain": "eth",
+            "chain_id": 1,
+            "sequence": len(self.events) + 1,
+            "recorded_ts_ms": 1_700_000_000_001,
+            "created": True,
+        })
+        self.events.append(row)
+        return dict(row)
+
+    def read_page(self, *, limit=100, **_kwargs):
+        return {"events": list(self.events[:int(limit)])}
+
+
 class _RelayRpc:
     async def estimate_gas(self, tx):
         return 21_000
@@ -295,7 +315,7 @@ def _relay_cfg():
             slippage_bps=50,
             max_borrow_amount="0",
             require_estimate_gas=False,
-            require_simulation=False,
+            require_simulation=True,
             mev_adversarial_eval_enabled=False,
         ),
         chain=SimpleNamespace(chain_id=1),
@@ -303,13 +323,20 @@ def _relay_cfg():
 
 
 @pytest.mark.asyncio
-async def test_private_execution_routes_through_relay_client(monkeypatch):
+async def test_private_execution_routes_through_relay_client(monkeypatch, tmp_path):
     class _Relay:
         calls = []
 
-        def __init__(self, rpc, *, quality_store=None):
+        def __init__(
+            self, rpc, *, quality_store=None, event_journal=None,
+            event_identity=None, chain_id=0
+        ):
             self.rpc = rpc
             self.quality_store = quality_store
+            self.event_journal = event_journal
+            self.event_identity = dict(event_identity or {})
+            self.chain_id = chain_id
+            self.last_submission_evidence = {"accepted": True, "recorded": True}
 
         async def send_private_transaction(self, raw_tx_hex, *, max_block=None):
             self.calls.append({
@@ -340,6 +367,14 @@ async def test_private_execution_routes_through_relay_client(monkeypatch):
     monkeypatch.setattr(execution, "suggest_gas", _gas)
     monkeypatch.setenv("EXEC_KEY", "0x" + "11" * 32)
     quality_store = object()
+    event_journal = _MemoryEventJournal()
+    event_identity = {
+        "decision_id": "decision-1",
+        "sizing_id": "sizing-1",
+        "execution_id": "execution-1",
+        "receipt_id": "",
+        "route_id": "route-1",
+    }
 
     result = await try_execute_opportunity(
         _RelayRpc(),
@@ -349,6 +384,9 @@ async def test_private_execution_routes_through_relay_client(monkeypatch):
         current_block=100,
         last_submitted_block=99,
         endpoint_quality=quality_store,
+        event_journal=event_journal,
+        event_identity=event_identity,
+        require_event_journal=True,
     )
 
     assert result.ok is True
@@ -356,6 +394,11 @@ async def test_private_execution_routes_through_relay_client(monkeypatch):
     assert _Relay.calls == [
         {"raw": "0x7369676e6564", "max_block": 102, "quality_store": quality_store}
     ]
+    events = event_journal.read_page(limit=10)["events"]
+    assert [event["event_type"] for event in events] == ["SIM_PASS"]
+    assert events[0]["execution_id"] == "execution-1"
+    assert events[0]["payload"]["block_number"] == 100
+    assert "calldata" not in events[0]["payload"]
 
 
 @pytest.mark.asyncio

@@ -62,7 +62,7 @@ async def test_relay_client_records_success_latency_in_existing_quality_store(tm
         url = 'https://relay.example'
 
         async def send_private_tx(self, raw_tx_hex, *, max_block_number=None):
-            return RpcResult(True, result='0xsent', latency_ms=42.0)
+            return RpcResult(True, result='0x' + ('a' * 64), latency_ms=42.0)
 
     store = EndpointQualityStore(data_dir=str(tmp_path), chain='eth')
     result = await RelayClient(_Rpc(), quality_store=store).send_private_transaction('0xabc')
@@ -91,3 +91,5 @@ async def test_relay_client_records_failed_bundle_as_error(tmp_path):
     summary = store.summary(lane='PRIVATE', endpoint='https://relay.example', relay=True)
     assert summary['attempts'] == 1
     assert summary['error_rate'] == 1.0
+
+

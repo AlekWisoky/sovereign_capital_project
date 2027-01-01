@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional, Dict, Any, Tuple
-import asyncio, math, os, time
+import asyncio, hashlib, math, os, time
 
 try:
     from eth_account import Account  # type: ignore
@@ -27,7 +27,12 @@ from .arb_engine import requote_opportunity
 from .usd_pricing import gas_wei_to_token_wei
 from .cache import PerBlockCache
 from .aqe.mev.evaluator import evaluate_adversarial_execution
-from .aqe.mev.relay import RelayClient
+from .aqe.mev.relay import (
+    RelayClient,
+    provider_key,
+    record_simulation_pass,
+    record_submission_accepted,
+)
 from .execution_capture.route_execution_plan import apply_execution_route_plan
 from .domain_errors import ExecutionError, RouteUnavailableError, SettlementRiskError
 from .latency_profiler import LatencySpan
@@ -180,10 +185,20 @@ async def try_execute_opportunity(
     mev_guard: Any | None = None,
     profiler: LatencySpan | None = None,
     endpoint_quality: Any | None = None,
+    event_journal: Any | None = None,
+    event_identity: Dict[str, Any] | None = None,
+    require_event_journal: bool = False,
 ) -> ExecResult:
     # Observability-only stage profiling. MUST NOT affect decisions.
     profiler = _mark_profiler(profiler, "enter")
     effective_dry_run = bool(cfg.execution.dry_run or force_dry_run)
+    if require_event_journal and not effective_dry_run and event_journal is None:
+        return ExecResult(False, False, "execution_event_journal_unavailable", attempted=False)
+    if require_event_journal and not effective_dry_run and not any(
+        str((event_identity or {}).get(key) or "").strip()
+        for key in ("decision_id", "sizing_id", "execution_id", "route_id")
+    ):
+        return ExecResult(False, False, "execution_event_identity_unavailable", attempted=False)
     decision_send_mode = (
         str(getattr(decision, "send_mode", "") or "") if decision is not None else ""
     )
@@ -851,6 +866,24 @@ async def try_execute_opportunity(
                 simulation_details["pending"] = {"tag": "pending", "ok": False, "reason": str(e)}
 
         simulation_info = simulation_details
+        if event_journal is not None and event_identity:
+            try:
+                record_simulation_pass(
+                    event_journal,
+                    identity=event_identity,
+                    chain_id=int(cfg.chain.chain_id),
+                    block_number=int(current_block),
+                    calldata_sha256=hashlib.sha256(calldata.encode("utf-8")).hexdigest(),
+                    simulation=simulation_info,
+                )
+            except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
+                return ExecResult(
+                    False,
+                    False,
+                    "execution_simulation_evidence_persistence_failed",
+                    attempted=True,
+                    plan={"event_evidence": {"recorded": False, "error_type": type(exc).__name__}},
+                )
 
     profiler = _mark_profiler(profiler, "simulate")
 
@@ -893,13 +926,46 @@ async def try_execute_opportunity(
 
     profiler = _mark_profiler(profiler, "sign")
 
-    # Send modes
+    # Send modes. Provider acceptance and its returned submission identity are
+    # persisted separately from local simulation; no receipt or landing is inferred.
+    event_evidence: Dict[str, Any] = {}
     if send_mode == "private":
-        r = await RelayClient(rpc_send, quality_store=endpoint_quality).send_private_transaction(
-            raw, max_block=current_block + 2
+        relay_client = RelayClient(
+            rpc_send,
+            quality_store=endpoint_quality,
+            event_journal=event_journal,
+            event_identity=dict(event_identity or {}),
+            chain_id=int(cfg.chain.chain_id),
         )
+        r = await relay_client.send_private_transaction(raw, max_block=current_block + 2)
+        event_evidence = dict(relay_client.last_submission_evidence or {})
     else:
         r = await rpc_send.send_raw_tx(raw)
+        if r.ok and isinstance(r.result, str) and event_journal is not None and event_identity:
+            try:
+                event = record_submission_accepted(
+                    event_journal,
+                    identity=event_identity,
+                    provider=provider_key(getattr(rpc_send, "url", "")),
+                    method="eth_sendRawTransaction",
+                    submission_id=r.result,
+                    submission_kind="public_transaction",
+                    chain_id=int(cfg.chain.chain_id),
+                    latency_ms=r.latency_ms,
+                )
+                event_evidence = {
+                    "accepted": True,
+                    "recorded": True,
+                    "event_sequence": int(event.get("sequence") or 0),
+                    "event_id": str(event.get("event_id") or ""),
+                }
+            except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
+                event_evidence = {
+                    "accepted": True,
+                    "recorded": False,
+                    "reason_code": "execution_event_persistence_failed",
+                    "error_type": type(exc).__name__,
+                }
 
     profiler = _mark_profiler(profiler, "send")
 
@@ -917,6 +983,7 @@ async def try_execute_opportunity(
 
     send_plan: Dict[str, Any] = {
         "tx_hash": r.result,
+        "event_evidence": event_evidence,
         "profit_after_costs": str(sr.profit_after_costs_wei),
         "profitability": profitability_plan,
         "terminalProfitabilityAuthority": terminal_authority,
@@ -943,8 +1010,13 @@ async def try_execute_opportunity(
     if latency_stages is not None:
         send_plan["latency_stages_ms"] = latency_stages
 
+    sent_reason = (
+        "sent"
+        if event_evidence.get("recorded", True)
+        else "sent_evidence_persistence_failed"
+    )
     return ExecResult(
-        True, False, "sent", tx_hash=r.result, attempted=True, submitted=True, plan=send_plan
+        True, False, sent_reason, tx_hash=r.result, attempted=True, submitted=True, plan=send_plan
     )
 
 
