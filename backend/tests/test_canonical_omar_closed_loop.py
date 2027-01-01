@@ -73,7 +73,9 @@ def _settlement(decision_id="decision-1", correlation_id="corr-1", expected=100.
 def _runtime(tmp_path, min_observations=1):
     omar = OmarRuntime(OmarConfig(enabled=True, real_learning_enabled=True, real_learning_min_observations=min_observations), chain_name="ethereum")
     omar.learning_path = str(tmp_path / "omar.json")
-    omar._real_learner.path = omar.learning_path
+    omar._real_learner = OmarRealLearner(
+        path=omar.learning_path, min_observations=min_observations
+    )
     return omar
 
 
