@@ -32,10 +32,13 @@ def _pending(decision_id="decision-1", correlation_id="corr-1", expected=100.0):
         },
     }
 
-def _settlement(decision_id="decision-1", correlation_id="corr-1", **options):
-    expected = options.get("expected", 100.0)
-    realized = options.get("realized", 70.0)
-    verified = options.get("verified", True)
+def _settlement(options=None):
+    values = dict(options or {})
+    decision_id = values.get("decision_id", "decision-1")
+    correlation_id = values.get("correlation_id", "corr-1")
+    expected = values.get("expected", 100.0)
+    realized = values.get("realized", 70.0)
+    verified = values.get("verified", True)
     return {
         "status": "settled",
         "source": "phase2_canonical_outcome_ledger",
@@ -89,7 +92,7 @@ def test_canonical_decision_to_settlement_to_learning_closed_loop(tmp_path):
     pending["canonical_lineage"]["execution_id"] = "execution-1"
     omar._pending_decisions[identity.decision_id] = pending
     runtime = SimpleNamespace(_omar=omar)
-    result = _observe_settled_outcome(runtime, pending=pending, outcome=_settlement(identity.decision_id, identity.correlation_id, expected=4.0, realized=7.0))
+    result = _observe_settled_outcome(runtime, pending=pending, outcome=_settlement({"decision_id": identity.decision_id, "correlation_id": identity.correlation_id, "expected": 4.0, "realized": 7.0}))
     assert result["ok"] is True
     assert result["expected_net_usd"] == 4.0
     assert result["realized_net_usd"] == 7.0
@@ -134,11 +137,11 @@ def test_expectation_error_learned_only_after_verified_settlement(tmp_path):
     decision_id = "decision-3"
     pending = _pending(decision_id, "corr-3", expected=100.0)
     omar._pending_decisions[decision_id] = pending
-    unverified = _settlement(decision_id, "corr-3", expected=100.0, realized=70.0, verified=False)
+    unverified = _settlement({"decision_id": decision_id, "correlation_id": "corr-3", "expected": 100.0, "realized": 70.0, "verified": False})
     first = omar.observe_outcome(decision_id=decision_id, ok=True, realized_net_usd=70.0, expected_net_usd=100.0, amount_in_wei=100, route_id="route-1", tx_hash="0xtx-1", metadata={"settlement": unverified, "canonical_lineage": {"decision_id": decision_id, "correlation_id": "corr-3"}, "source": "phase2_canonical_outcome_ledger"})
     assert first["learned"] is False
     assert omar._real_learner.total_observations == 0
-    verified = _settlement(decision_id, "corr-3", expected=100.0, realized=70.0, verified=True)
+    verified = _settlement({"decision_id": decision_id, "correlation_id": "corr-3", "expected": 100.0, "realized": 70.0, "verified": True})
     second = omar.observe_outcome(decision_id=decision_id, ok=True, realized_net_usd=70.0, expected_net_usd=100.0, amount_in_wei=100, route_id="route-1", tx_hash="0xtx-1", metadata={"settlement": verified, "canonical_lineage": {"decision_id": decision_id, "correlation_id": "corr-3"}, "source": "phase2_canonical_outcome_ledger"})
     assert second["learned"] is True
     assert second["expectation_error"] == -30.0
@@ -150,7 +153,7 @@ def test_invalid_or_missing_economics_fail_closed(tmp_path):
         omar = _runtime(tmp_path / str(index), min_observations=1)
         decision_id = f"decision-invalid-{index}"
         omar._pending_decisions[decision_id] = _pending(decision_id, f"corr-invalid-{index}", expected=expected)
-        settlement = _settlement(decision_id, f"corr-invalid-{index}", expected=100.0, realized=70.0)
+        settlement = _settlement({"decision_id": decision_id, "correlation_id": f"corr-invalid-{index}", "expected": 100.0, "realized": 70.0})
         if expected is None:
             settlement.pop("expected_net_usd", None)
             settlement.pop("expectation_error", None)
@@ -171,7 +174,7 @@ def test_canonical_decision_id_is_the_only_learning_identity(tmp_path):
     pending = _pending(decision_id, "corr-5", expected=100.0)
     omar.observe_decision(decision_id=decision_id, opportunity_id="opp-1", route_id="route-1", action="EXECUTE", state_key="state-1", context=pending["context"], metadata={"canonical_lineage": {"decision_id": decision_id, "correlation_id": "corr-5"}, "expected_net_usd": 100.0})
     assert list(omar._pending_decisions) == [decision_id]
-    result = omar.observe_outcome(decision_id=decision_id, ok=True, realized_net_usd=70.0, expected_net_usd=100.0, amount_in_wei=100, route_id="route-1", tx_hash="0xtx-5", metadata={"settlement": _settlement(decision_id, "corr-5", 100.0, 70.0), "canonical_lineage": {"decision_id": decision_id, "correlation_id": "corr-5"}, "source": "phase2_canonical_outcome_ledger"})
+    result = omar.observe_outcome(decision_id=decision_id, ok=True, realized_net_usd=70.0, expected_net_usd=100.0, amount_in_wei=100, route_id="route-1", tx_hash="0xtx-5", metadata={"settlement": _settlement({"decision_id": decision_id, "correlation_id": "corr-5", "expected": 100.0, "realized": 70.0}), "canonical_lineage": {"decision_id": decision_id, "correlation_id": "corr-5"}, "source": "phase2_canonical_outcome_ledger"})
     assert result["decision_id"] == decision_id
     assert omar.last_outcome["decision_id"] == decision_id
     assert decision_id not in omar._pending_decisions
