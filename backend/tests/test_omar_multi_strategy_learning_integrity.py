@@ -32,10 +32,13 @@ def _pending(decision_id="decision-1", correlation_id="corr-1", expected=100.0):
     }
 
 
-def _settlement(decision_id="decision-1", correlation_id="corr-1", **options):
-    expected = options.get("expected", 100.0)
-    realized = options.get("realized", 70.0)
-    verified = options.get("verified", True)
+def _settlement(options=None):
+    values = dict(options or {})
+    decision_id = values.get("decision_id", "decision-1")
+    correlation_id = values.get("correlation_id", "corr-1")
+    expected = values.get("expected", 100.0)
+    realized = values.get("realized", 70.0)
+    verified = values.get("verified", True)
     return {
         "status": "settled",
         "source": "phase2_canonical_outcome_ledger",
@@ -95,9 +98,12 @@ def test_omar_reward_is_normalized_by_verified_usd_principal(tmp_path):
         correlation_id = f"corr-{label}"
         pending = _pending(decision_id, correlation_id, expected=realized)
         omar._pending_decisions[decision_id] = pending
-        settlement = _settlement(
-            decision_id, correlation_id, expected=realized, realized=realized
-        )
+        settlement = _settlement({
+            "decision_id": decision_id,
+            "correlation_id": correlation_id,
+            "expected": realized,
+            "realized": realized,
+        })
         settlement.update(
             {
                 "principal_usd": principal,
@@ -269,9 +275,12 @@ def test_omar_untrained_fallback_is_observe_and_exploration_is_shadow_only(tmp_p
 
 def test_learning_integrity_requires_verified_principal_quote_and_matching_family():
     pending = _pending("decision-principal", "corr-principal", expected=5.0)
-    settled = _settlement(
-        "decision-principal", "corr-principal", expected=5.0, realized=6.0
-    )
+    settled = _settlement({
+        "decision_id": "decision-principal",
+        "correlation_id": "corr-principal",
+        "expected": 5.0,
+        "realized": 6.0,
+    })
     missing_principal = dict(settled)
     missing_principal["principal_usd"] = None
     result = validate_learning_transition(
