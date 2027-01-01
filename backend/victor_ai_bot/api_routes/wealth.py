@@ -272,36 +272,33 @@ def get_goal(request: Request):
     )
 
 
-def _set_goal_without_canonical_service(runtime: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
-    treasury = getattr(runtime, "_treasury", None)
-    goal = getattr(getattr(treasury, "cfg", None), "goal", None)
-    if goal is None:
-        return {"ok": False, "status": "unavailable", "reason_code": "goal_missing", "error": "goal_missing"}
+_GOAL_PATCH_ATTRIBUTES = (
+    "target_return_percentage",
+    "time_horizon_seconds",
+    "risk_tolerance",
+    "max_drawdown_pct",
+    "capital_commitment_pct",
+)
 
-    current_goal = dict(getattr(goal, "__dict__", {}) or {})
-    resolved = resolve_goal_patch_payload(payload, current_goal=current_goal)
-    if not goal_patch_changes_state(resolved, current_goal=current_goal):
-        return {
-            "ok": True,
-            "goal": current_goal,
-            "recommendation": recommend_goal(
-                current_return_pct=0.0,
-                risk_tolerance=goal.risk_tolerance,
-                previous_target_pct=goal.target_return_percentage,
-            ),
-            "changed": False,
-        }
 
-    attributes = (
-        "target_return_percentage",
-        "time_horizon_seconds",
-        "risk_tolerance",
-        "max_drawdown_pct",
-        "capital_commitment_pct",
-    )
-    original = {attr: getattr(goal, attr) for attr in attributes}
+def _goal_update_response(goal: Any, *, changed: bool) -> Dict[str, Any]:
+    goal_view = dict(getattr(goal, "__dict__", {}) or {})
+    return {
+        "ok": True,
+        "goal": goal_view,
+        "recommendation": recommend_goal(
+            current_return_pct=0.0,
+            risk_tolerance=str(getattr(goal, "risk_tolerance", "moderate") or "moderate"),
+            previous_target_pct=float(getattr(goal, "target_return_percentage", 0.0) or 0.0),
+        ),
+        "changed": bool(changed),
+    }
+
+
+def _apply_and_persist_legacy_goal(treasury: Any, goal: Any, resolved: Dict[str, Any]) -> bool:
+    original = {attr: getattr(goal, attr) for attr in _GOAL_PATCH_ATTRIBUTES}
     try:
-        for attr in attributes:
+        for attr in _GOAL_PATCH_ATTRIBUTES:
             setattr(goal, attr, resolved[attr])
         treasury.cfg.goal = goal
         setter = getattr(treasury, "set_goal", None)
@@ -312,27 +309,37 @@ def _set_goal_without_canonical_service(runtime: Any, payload: Dict[str, Any]) -
             saved = saver() if callable(saver) else False
     except (AttributeError, OSError, TypeError, ValueError):
         saved = False
-    if saved is False:
-        for attr, value in original.items():
-            setattr(goal, attr, value)
-        treasury.cfg.goal = goal
+    if saved is not False:
+        return True
+    for attr, value in original.items():
+        setattr(goal, attr, value)
+    treasury.cfg.goal = goal
+    return False
+
+
+def _set_goal_without_canonical_service(runtime: Any, payload: Dict[str, Any]) -> Dict[str, Any]:
+    treasury = getattr(runtime, "_treasury", None)
+    goal = getattr(getattr(treasury, "cfg", None), "goal", None)
+    if goal is None:
+        return {
+            "ok": False,
+            "status": "unavailable",
+            "reason_code": "goal_missing",
+            "error": "goal_missing",
+        }
+    current_goal = dict(getattr(goal, "__dict__", {}) or {})
+    resolved = resolve_goal_patch_payload(payload, current_goal=current_goal)
+    changed = goal_patch_changes_state(resolved, current_goal=current_goal)
+    if not changed:
+        return _goal_update_response(goal, changed=False)
+    if not _apply_and_persist_legacy_goal(treasury, goal, resolved):
         return {
             "ok": False,
             "status": "unavailable",
             "reason_code": "wealth_goal_config_persistence_failed",
             "error": "wealth_goal_config_persistence_failed",
         }
-
-    return {
-        "ok": True,
-        "goal": dict(getattr(goal, "__dict__", {}) or {}),
-        "recommendation": recommend_goal(
-            current_return_pct=0.0,
-            risk_tolerance=goal.risk_tolerance,
-            previous_target_pct=goal.target_return_percentage,
-        ),
-        "changed": True,
-    }
+    return _goal_update_response(goal, changed=True)
 
 
 @router.post("/goal", dependencies=[Depends(require_admin)])

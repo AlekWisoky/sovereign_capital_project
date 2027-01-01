@@ -195,3 +195,41 @@ def test_goal_patch_normalizer_preserves_legacy_balanced_risk_tolerance():
             "capital_commitment_pct": 40.0,
         },
     )["risk_tolerance"] == "balanced"
+
+
+
+def test_wealth_goal_fallback_path_uses_treasury_setter_when_service_missing(tmp_path, monkeypatch):
+    monkeypatch.setenv("VICTOR_ADMIN_KEY", "secret")
+    client, runtime = _client(tmp_path)
+    runtime._wealth_goal_service = None
+
+    response = client.post(
+        "/api/wealth/goal",
+        headers={"X-Admin-Key": "secret"},
+        json={"target_return_pct": 16.0},
+    )
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["ok"] is True
+    assert body["goal"]["target_return_percentage"] == 16.0
+    assert runtime._treasury.saved == 1
+
+
+def test_wealth_goal_fallback_rolls_back_when_treasury_persistence_fails(tmp_path, monkeypatch):
+    monkeypatch.setenv("VICTOR_ADMIN_KEY", "secret")
+    client, runtime = _client(tmp_path)
+    runtime._wealth_goal_service = None
+    runtime._treasury._save_goal = lambda: False
+
+    response = client.post(
+        "/api/wealth/goal",
+        headers={"X-Admin-Key": "secret"},
+        json={"target_return_pct": 16.0},
+    )
+
+    body = response.json()
+    assert response.status_code == 200
+    assert body["ok"] is False
+    assert body["reason_code"] == "wealth_goal_config_persistence_failed"
+    assert runtime._treasury.cfg.goal.target_return_percentage == 11.0
