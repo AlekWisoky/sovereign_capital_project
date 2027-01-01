@@ -37,10 +37,13 @@ def _pending(decision_id="decision-1", correlation_id="corr-1", expected=100.0):
         },
     }
 
-def _settlement(decision_id="decision-1", correlation_id="corr-1", **options):
-    expected = options.get("expected", 100.0)
-    realized = options.get("realized", 70.0)
-    verified = options.get("verified", True)
+def _settlement(options=None):
+    values = dict(options or {})
+    decision_id = values.get("decision_id", "decision-1")
+    correlation_id = values.get("correlation_id", "corr-1")
+    expected = values.get("expected", 100.0)
+    realized = values.get("realized", 70.0)
+    verified = values.get("verified", True)
     return {
         "status": "settled",
         "source": "phase2_canonical_outcome_ledger",
@@ -151,7 +154,7 @@ def test_settled_learning_record_preserves_operator_goal_ai_and_capital_context(
     pending["metadata"] = {
         "recommendation": {"action": "EXECUTE", "confidence": 0.82, "trained": True},
     }
-    outcome = _settlement("decision-context", "corr-context", expected=10.0, realized=8.0)
+    outcome = _settlement({"decision_id": "decision-context", "correlation_id": "corr-context", "expected": 10.0, "realized": 8.0})
     result = __import__("victor_ai_bot.omar.lifecycle_bridge", fromlist=["_observe_settled_outcome"])._observe_settled_outcome(
         SimpleNamespace(_omar=_Omar()),
         pending=pending,
