@@ -372,14 +372,14 @@ async def test_private_execution_routes_through_relay_client(monkeypatch, tmp_pa
     artifact_calls = []
 
     class _ArtifactRepo:
-        def store_artifact(self, **kwargs):
-            artifact_calls.append(kwargs)
+        def store_artifact(self, request):
+            artifact_calls.append(request)
             return {
                 "artifact_ref": "a" * 32,
                 "calldata_sha256": hashlib.sha256(
-                    bytes.fromhex(str(kwargs["calldata"])[2:])
+                    bytes.fromhex(str(request.calldata)[2:])
                 ).hexdigest(),
-                "simulation_id": str(kwargs["simulation_id"]),
+                "simulation_id": str(request.simulation_id),
             }
 
     event_identity = {
@@ -418,8 +418,8 @@ async def test_private_execution_routes_through_relay_client(monkeypatch, tmp_pa
     assert events[0]["payload"]["calldata_sha256"] == hashlib.sha256(bytes.fromhex("1234")).hexdigest()
     assert result.plan["simulation_artifact"]["available"] is True
     assert result.plan["simulation_artifact"]["artifact_ref"] == "a" * 32
-    assert artifact_calls[0]["calldata"] == "0x1234"
-    assert artifact_calls[0]["simulation_trace"]["calls"][0]["calldata"] == "0x1234"
+    assert artifact_calls[0].calldata == "0x1234"
+    assert artifact_calls[0].simulation_trace["calls"][0]["calldata"] == "0x1234"
 
 
 @pytest.mark.asyncio
