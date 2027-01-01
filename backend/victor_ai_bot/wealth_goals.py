@@ -46,7 +46,9 @@ def clamp_int(x: Any, lo: int, hi: int, default: int) -> int:
 
 def normalize_goal_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     risk = str((payload or {}).get("risk_tolerance") or "moderate").strip().lower()
-    if risk not in {"conservative", "moderate", "aggressive"}:
+    if risk == "balanced":
+        risk = "balanced"
+    elif risk not in {"conservative", "moderate", "aggressive"}:
         risk = "moderate"
     raw_horizon_seconds = (payload or {}).get("time_horizon_seconds")
     if raw_horizon_seconds not in (None, ""):

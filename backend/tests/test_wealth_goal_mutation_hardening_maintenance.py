@@ -178,3 +178,20 @@ def test_goal_patch_normalizer_preserves_sub_day_seconds():
     assert normalized["time_horizon_seconds"] == 7_200
     assert normalized["timeframe_days"] == 1
     assert resolved["time_horizon_seconds"] == 7_200
+
+
+
+def test_goal_patch_normalizer_preserves_legacy_balanced_risk_tolerance():
+    from victor_ai_bot.wealth_goals import normalize_goal_payload, resolve_goal_patch_payload
+
+    assert normalize_goal_payload({"risk_tolerance": "balanced"})["risk_tolerance"] == "balanced"
+    assert resolve_goal_patch_payload(
+        {"target_return_pct": 15.0},
+        current_goal={
+            "target_return_percentage": 11.0,
+            "time_horizon_seconds": 7200,
+            "risk_tolerance": "balanced",
+            "max_drawdown_pct": 7.5,
+            "capital_commitment_pct": 40.0,
+        },
+    )["risk_tolerance"] == "balanced"
