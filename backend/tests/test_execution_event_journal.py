@@ -261,3 +261,47 @@ def test_dedupe_tombstones_backfill_for_existing_journal_rows(tmp_path: Path):
     assert duplicate["created"] is False
     assert duplicate["sequence"] == original["sequence"] == 1
     assert upgraded.latest_sequence() == 1
+
+
+
+def test_sequence_counter_reconciles_from_existing_journal_rows(tmp_path: Path):
+    repo = _repo(tmp_path)
+    first = _append(repo, "existing-event")
+
+    with repo.db.connect() as conn:
+        conn.execute("DROP TABLE execution_event_sequences")
+
+    recovered = ExecutionEventJournalRepository(repo.db, chain="base")
+    next_event = _append(recovered, "after-counter-recovery")
+
+    assert first["sequence"] == 1
+    assert next_event["sequence"] == 2
+    assert recovered.latest_sequence() == 2
+
+
+def test_startup_applies_reduced_retention_without_waiting_for_an_append(tmp_path: Path):
+    repo = _repo(tmp_path, retention=10)
+    for index in range(5):
+        _append(repo, f"event-{index}")
+
+    bounded = ExecutionEventJournalRepository(
+        repo.db, chain="base", max_events_per_chain=2
+    )
+    page = bounded.read_page(cursor=bounded._encode_cursor(0), limit=10)
+
+    assert [item["sequence"] for item in page["events"]] == [4, 5]
+    assert page["cursor_expired"] is True
+    assert bounded.latest_sequence() == 5
+
+    with bounded.db.connect() as conn:
+        journal_count = conn.execute(
+            "SELECT COUNT(*) AS count FROM execution_event_journal WHERE chain=?",
+            ("base",),
+        ).fetchone()["count"]
+        dedupe_count = conn.execute(
+            "SELECT COUNT(*) AS count FROM execution_event_dedupe WHERE chain=?",
+            ("base",),
+        ).fetchone()["count"]
+
+    assert journal_count == 2
+    assert dedupe_count == 5
