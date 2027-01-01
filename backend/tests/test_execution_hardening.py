@@ -320,6 +320,7 @@ async def test_private_execution_routes_through_relay_client(monkeypatch, tmp_pa
             self.event_journal = event_journal
             self.event_identity = dict(event_identity or {})
             self.chain_id = chain_id
+            self.last_submission_evidence = {"accepted": True, "recorded": True}
 
         async def send_private_transaction(self, raw_tx_hex, *, max_block=None):
             self.calls.append({
