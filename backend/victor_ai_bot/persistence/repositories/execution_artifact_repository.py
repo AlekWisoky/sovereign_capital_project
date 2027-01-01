@@ -8,6 +8,7 @@ import re
 import secrets
 import time
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
 
@@ -22,6 +23,18 @@ _IDENTITY_FIELDS = ("decision_id", "sizing_id", "execution_id", "route_id")
 
 class ExecutionArtifactUnavailable(RuntimeError):
     """Encrypted execution artifact storage is not configured or readable."""
+
+
+@dataclass(frozen=True)
+class _ArtifactAad:
+    artifact_ref: str
+    chain: str
+    chain_id: int
+    identity: Mapping[str, str]
+    calldata_sha256: str
+    simulation_id: str
+    block_number: int
+    key_id: str
 
 
 class ExecutionArtifactRepository:
@@ -122,27 +135,17 @@ class ExecutionArtifactRepository:
         return normalized
 
     @staticmethod
-    def _aad(
-        *,
-        artifact_ref: str,
-        chain: str,
-        chain_id: int,
-        identity: Mapping[str, str],
-        calldata_sha256: str,
-        simulation_id: str,
-        block_number: int,
-        key_id: str,
-    ) -> bytes:
+    def _aad(context: _ArtifactAad) -> bytes:
         return json.dumps(
             {
-                "artifact_ref": artifact_ref,
-                "chain": chain,
-                "chain_id": int(chain_id),
-                **dict(identity),
-                "calldata_sha256": calldata_sha256,
-                "simulation_id": simulation_id,
-                "block_number": int(block_number),
-                "key_id": key_id,
+                "artifact_ref": context.artifact_ref,
+                "chain": context.chain,
+                "chain_id": int(context.chain_id),
+                **dict(context.identity),
+                "calldata_sha256": context.calldata_sha256,
+                "simulation_id": context.simulation_id,
+                "block_number": int(context.block_number),
+                "key_id": context.key_id,
                 "version": 1,
             },
             sort_keys=True,
@@ -185,14 +188,16 @@ class ExecutionArtifactRepository:
     ) -> tuple[bytes, bytes, bytes]:
         nonce = secrets.token_bytes(12)
         aad = self._aad(
-            artifact_ref=artifact_ref,
-            chain=self.chain,
-            chain_id=self.chain_id,
-            identity=identity,
-            calldata_sha256=calldata_sha256,
-            simulation_id=simulation_id,
-            block_number=block_number,
-            key_id=self.key_id,
+            _ArtifactAad(
+                artifact_ref=artifact_ref,
+                chain=self.chain,
+                chain_id=self.chain_id,
+                identity=identity,
+                calldata_sha256=calldata_sha256,
+                simulation_id=simulation_id,
+                block_number=block_number,
+                key_id=self.key_id,
+            )
         )
         cipher = AES.new(self._key, AES.MODE_GCM, nonce=nonce, mac_len=16)
         cipher.update(aad)
@@ -346,14 +351,16 @@ class ExecutionArtifactRepository:
         if str(row["key_id"] or "") != self.key_id:
             raise ExecutionArtifactUnavailable("execution_artifact_key_version_unavailable")
         aad = self._aad(
-            artifact_ref=artifact_ref,
-            chain=self.chain,
-            chain_id=self.chain_id,
-            identity=identity,
-            calldata_sha256=str(row["calldata_sha256"]),
-            simulation_id=str(row["simulation_id"]),
-            block_number=int(row["block_number"]),
-            key_id=self.key_id,
+            _ArtifactAad(
+                artifact_ref=artifact_ref,
+                chain=self.chain,
+                chain_id=self.chain_id,
+                identity=identity,
+                calldata_sha256=str(row["calldata_sha256"]),
+                simulation_id=str(row["simulation_id"]),
+                block_number=int(row["block_number"]),
+                key_id=self.key_id,
+            )
         )
         try:
             cipher = AES.new(self._key, AES.MODE_GCM, nonce=bytes(row["nonce"]), mac_len=16)
