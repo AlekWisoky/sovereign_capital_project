@@ -336,75 +336,83 @@ class OmarRealLearner:
         except (OSError, TypeError, ValueError):
             return False
 
-    def _load(self) -> None:
-        payload: Dict[str, Any] = {}
+    def _read_policy_payload(self) -> Dict[str, Any]:
         try:
-            if os.path.exists(self.path):
-                with open(self.path, "r", encoding="utf-8") as handle:
-                    raw = json.load(handle)
-                if isinstance(raw, dict) and int(raw.get("v", 0)) in {1, 2}:
-                    payload = raw
+            if not os.path.exists(self.path):
+                return {}
+            with open(self.path, "r", encoding="utf-8") as handle:
+                payload = json.load(handle)
+            if isinstance(payload, dict) and int(payload.get("v", 0)) in {1, 2}:
+                return payload
         except (OSError, TypeError, ValueError, json.JSONDecodeError):
-            payload = {}
+            return {}
+        return {}
 
-        # Version 1 rewards were absolute USD, not return basis points. They
-        # are intentionally not imported into the new normalized policy.
-        legacy_policy = bool(payload and int(payload.get("v", 0)) == 1)
-        if not legacy_policy:
-            self.total_observations = max(0, int(payload.get("total_observations", 0) or 0))
-            raw_q = payload.get("q")
-            if isinstance(raw_q, dict):
-                self.q = {
-                    str(key): {action: float(values.get(action, 0.0)) for action in ACTIONS}
-                    for key, values in raw_q.items()
+    def _load_policy_snapshot(self, payload: Mapping[str, Any]) -> None:
+        # Version 1 rewards were absolute USD, not return basis points.
+        if int(payload.get("v", 0)) != 2:
+            return
+        self.total_observations = max(0, int(payload.get("total_observations", 0) or 0))
+        raw_q = payload.get("q")
+        if isinstance(raw_q, dict):
+            self.q = {
+                str(key): {action: float(values.get(action, 0.0)) for action in ACTIONS}
+                for key, values in raw_q.items()
+                if isinstance(values, dict)
+            }
+        raw_n = payload.get("n")
+        if isinstance(raw_n, dict):
+            self.n = {str(key): max(0, int(value)) for key, value in raw_n.items()}
+        for key in self.q:
+            self._ensure(key)
+        self._load_action_counts(payload)
+        self._observed_outcome_ids = {
+            str(value).strip()
+            for value in list(payload.get("observed_outcome_ids") or [])
+            if str(value).strip()
+        }
+
+    def _load_action_counts(self, payload: Mapping[str, Any]) -> None:
+        raw_action_n = payload.get("action_n")
+        raw_successes = payload.get("action_successes")
+        if isinstance(raw_action_n, dict):
+            self._action_n.update(
+                {
+                    str(key): {action: max(0, int(values.get(action, 0))) for action in ACTIONS}
+                    for key, values in raw_action_n.items()
                     if isinstance(values, dict)
                 }
-            raw_n = payload.get("n")
-            if isinstance(raw_n, dict):
-                self.n = {str(key): max(0, int(value)) for key, value in raw_n.items()}
-            for key in self.q:
-                self._ensure(key)
-            raw_action_n = payload.get("action_n")
-            raw_successes = payload.get("action_successes")
-            if isinstance(raw_action_n, dict):
-                self._action_n.update(
-                    {
-                        str(key): {action: max(0, int(values.get(action, 0))) for action in ACTIONS}
-                        for key, values in raw_action_n.items()
-                        if isinstance(values, dict)
-                    }
-                )
-            if isinstance(raw_successes, dict):
-                self._action_successes.update(
-                    {
-                        str(key): {action: max(0, int(values.get(action, 0))) for action in ACTIONS}
-                        for key, values in raw_successes.items()
-                        if isinstance(values, dict)
-                    }
-                )
-            self._observed_outcome_ids = {
-                str(value).strip()
-                for value in list(payload.get("observed_outcome_ids") or [])
-                if str(value).strip()
-            }
+            )
+        if isinstance(raw_successes, dict):
+            self._action_successes.update(
+                {
+                    str(key): {action: max(0, int(values.get(action, 0))) for action in ACTIONS}
+                    for key, values in raw_successes.items()
+                    if isinstance(values, dict)
+                }
+            )
 
-        events = []
+    def _read_event_journal(self) -> list[dict[str, Any]]:
+        events: list[dict[str, Any]] = []
         event_path = self.path + ".jsonl"
         try:
-            if os.path.exists(event_path):
-                with open(event_path, "r", encoding="utf-8") as handle:
-                    for line in handle:
-                        try:
-                            event = json.loads(line)
-                        except json.JSONDecodeError:
-                            continue
-                        if isinstance(event, dict):
-                            events.append(event)
+            if not os.path.exists(event_path):
+                return events
+            with open(event_path, "r", encoding="utf-8") as handle:
+                for line in handle:
+                    try:
+                        event = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(event, dict):
+                        events.append(event)
         except OSError:
-            events = []
+            return []
+        return events
 
-        # Replay only normalized, identity-bearing events. Legacy v1 entries
-        # used absolute-USD rewards and are not economically comparable.
+    def _replay_event_journal(self, events: list[dict[str, Any]]) -> None:
+        # Replay only normalized, identity-bearing events. Legacy entries used
+        # absolute-USD rewards and are not economically comparable.
         for event in events:
             outcome_id = str(event.get("outcome_id") or "").strip()
             if not outcome_id or "reward_bps" not in event:
@@ -412,3 +420,8 @@ class OmarRealLearner:
             if outcome_id in self._observed_outcome_ids:
                 continue
             self._apply_event(event)
+
+    def _load(self) -> None:
+        payload = self._read_policy_payload()
+        self._load_policy_snapshot(payload)
+        self._replay_event_journal(self._read_event_journal())
