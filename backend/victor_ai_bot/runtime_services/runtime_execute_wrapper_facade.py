@@ -4,8 +4,11 @@ import importlib
 import time
 from typing import Any, Awaitable, Callable, Tuple
 
-from ..decision_identity import attach_execution_identity, create_execution_identity
-from ..aqe.mev.relay import build_execution_event_identity
+from ..decision_identity import (
+    attach_execution_identity,
+    build_execution_event_identity,
+    create_execution_identity,
+)
 from ..execution import try_execute_opportunity
 from ..execution_capture.b4_execution_binding import (
     ExecutionQuoteBindingError,
