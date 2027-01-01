@@ -263,7 +263,7 @@ def test_dedupe_tombstones_backfill_for_existing_journal_rows(tmp_path: Path):
         conn.execute("DROP TABLE execution_event_dedupe")
 
     upgraded = ExecutionEventJournalRepository(
-        repo.db, chain="base", max_events_per_chain=100
+        repo.db, chain="base", chain_id=8453, max_events_per_chain=100
     )
     duplicate = _append(upgraded, "event-before-schema-upgrade")
 
@@ -294,7 +294,7 @@ def test_startup_applies_reduced_retention_without_waiting_for_an_append(tmp_pat
         _append(repo, f"event-{index}")
 
     bounded = ExecutionEventJournalRepository(
-        repo.db, chain="base", max_events_per_chain=2
+        repo.db, chain="base", chain_id=8453, max_events_per_chain=2
     )
     page = bounded.read_page(cursor=bounded._encode_cursor(0), limit=10)
 
