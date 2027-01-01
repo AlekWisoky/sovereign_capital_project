@@ -10,6 +10,10 @@ from ..caq_kds.reliability import tracker as reliability_tracker
 from ..caq_kds.self_evolution import engine as kds_engine
 from ..caq_kds.xai import engine as xai_engine
 from ..jsonsafe import json_safe
+from ..auth import require_admin_read
+from ..persistence.repositories.execution_artifact_repository import (
+    ExecutionArtifactUnavailable,
+)
 from ..pathing import canonical_data_dir
 from ..runtime import MultiRuntimeBundle, RuntimeBundle
 from ..runtime_services.canonical_settlement_interface import canonical_settled_outcome
@@ -27,7 +31,7 @@ def _data_dir() -> str:
     return canonical_data_dir(os.environ.get("VICTOR_DATA_DIR", "backend/data"))
 
 
-@router.get("/api/execution/events")
+@router.get("/api/execution/events", dependencies=[Depends(require_admin_read)])
 def execution_events(
     cursor: str | None = Query(default=None, max_length=512),
     limit: int = Query(default=100, ge=1, le=250),
@@ -63,6 +67,45 @@ def execution_events(
             {"ok": True, **page},
             family="execution_events",
             read_model="execution_event_journal_v1",
+            runtime=rt,
+        )
+    )
+
+
+@router.get("/api/execution/artifacts/{artifact_ref}", dependencies=[Depends(require_admin_read)])
+def execution_artifact(
+    artifact_ref: str,
+    decision_id: str = Query(..., min_length=1, max_length=256),
+    execution_id: str = Query(..., min_length=1, max_length=256),
+    sizing_id: str = Query(default="", max_length=256),
+    route_id: str = Query(default="", max_length=256),
+    rt: RuntimeBundle = Depends(RuntimeBundle.dep),
+):
+    """Return exact calldata and encrypted simulation trace only for an authorized exact identity."""
+    repository = getattr(rt, "_execution_artifact_repo", None)
+    if repository is None or not bool(getattr(repository, "available", False)):
+        raise HTTPException(status_code=503, detail="execution_artifact_store_unavailable")
+    try:
+        artifact = repository.get_artifact(
+            artifact_ref,
+            identity_filters={
+                "decision_id": decision_id,
+                "execution_id": execution_id,
+                "sizing_id": sizing_id,
+                "route_id": route_id,
+            },
+        )
+    except ExecutionArtifactUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="execution_artifact_not_found")
+    return json_safe(
+        attach_summary_contract(
+            {"ok": True, "artifact": artifact},
+            family="execution_artifact",
+            read_model="execution_artifact_v1",
             runtime=rt,
         )
     )

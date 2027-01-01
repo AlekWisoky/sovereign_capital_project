@@ -144,6 +144,7 @@ class RuntimeExecuteWrapperFacade:
                             endpoint_quality=getattr(self, "_endpoint_quality", None),
                             event_journal=event_journal,
                             event_identity=event_identity,
+                            artifact_repository=getattr(self, "_execution_artifact_repo", None),
                             require_event_journal=not bool(
                                 force_dry or getattr(self.cfg.execution, "dry_run", False)
                             ),

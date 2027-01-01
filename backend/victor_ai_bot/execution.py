@@ -33,6 +33,7 @@ from .aqe.mev.relay import (
     record_simulation_pass,
     record_submission_accepted,
 )
+from .persistence.repositories.execution_artifact_repository import ExecutionArtifactInput
 from .execution_capture.route_execution_plan import apply_execution_route_plan
 from .domain_errors import ExecutionError, RouteUnavailableError, SettlementRiskError
 from .latency_profiler import LatencySpan
@@ -153,22 +154,56 @@ def _execution_route_plan_already_applied(opp: Any, route_plan: Dict[str, Any]) 
     return applied_plan == route_plan
 
 
+async def simulate_call_with_trace(
+    rpc: JsonRpcClient, *, to: str, data: str, from_addr: str, block_tag: str
+) -> Dict[str, Any]:
+    started_ns = time.perf_counter_ns()
+    result = await rpc.eth_call(to, data, block=block_tag, from_addr=from_addr)
+    latency_ms = max(0.0, (time.perf_counter_ns() - started_ns) / 1_000_000.0)
+    trace: Dict[str, Any] = {
+        "method": "eth_call",
+        "block_tag": str(block_tag),
+        "to": str(to),
+        "from": str(from_addr),
+        "calldata": str(data),
+        "latency_ms": latency_ms,
+        "ok": bool(result.ok),
+    }
+    if result.ok:
+        return_data = str(result.result or "")
+        trace["return_data"] = return_data
+        trace["return_data_sha256"] = hashlib.sha256(return_data.encode("utf-8")).hexdigest()
+        return {"ok": True, "reason": "ok", "trace": trace}
+
+    error_text = str(result.error or "rpc_error")
+    trace["provider_error"] = error_text[:8192]
+    revert_data = extract_revert_data(result.error)
+    if revert_data:
+        trace["revert_data"] = str(revert_data)
+        trace["revert_data_sha256"] = hashlib.sha256(
+            str(revert_data).encode("utf-8")
+        ).hexdigest()
+        decoded = decode_revert_data(revert_data)
+        if decoded.kind == "Error" and decoded.message:
+            reason = f"simulation_revert:{decoded.message}"
+        elif decoded.kind == "Panic":
+            reason = f"simulation_panic:{decoded.message}"
+        elif decoded.kind == "Custom" and decoded.selector:
+            reason = f"simulation_custom_error:{decoded.selector}"
+        else:
+            reason = f"simulation_failed:{error_text}"
+    else:
+        reason = f"simulation_failed:{error_text}"
+    return {"ok": False, "reason": reason, "trace": trace}
+
+
 async def simulate_call(
     rpc: JsonRpcClient, *, to: str, data: str, from_addr: str, block_tag: str
 ) -> Tuple[bool, str]:
-    r = await rpc.eth_call(to, data, block=block_tag, from_addr=from_addr)
-    if r.ok:
-        return True, "ok"
-    rev = extract_revert_data(r.error)
-    if rev:
-        d = decode_revert_data(rev)
-        if d.kind == "Error" and d.message:
-            return False, f"simulation_revert:{d.message}"
-        if d.kind == "Panic":
-            return False, f"simulation_panic:{d.message}"
-        if d.kind == "Custom" and d.selector:
-            return False, f"simulation_custom_error:{d.selector}"
-    return False, f"simulation_failed:{r.error}"
+    result = await simulate_call_with_trace(
+        rpc, to=to, data=data, from_addr=from_addr, block_tag=block_tag
+    )
+    return bool(result.get("ok")), str(result.get("reason") or "simulation_failed")
 
 
 async def try_execute_opportunity(
@@ -188,6 +223,7 @@ async def try_execute_opportunity(
     event_journal: Any | None = None,
     event_identity: Dict[str, Any] | None = None,
     require_event_journal: bool = False,
+    artifact_repository: Any | None = None,
 ) -> ExecResult:
     # Observability-only stage profiling. MUST NOT affect decisions.
     profiler = _mark_profiler(profiler, "enter")
@@ -507,7 +543,7 @@ async def try_execute_opportunity(
     # run the current-block simulation in parallel to reduce hot-path latency.
     gas_limit = gas_limit_cfg
     est_gas_pre: int | None = None
-    parallel_simulation: Tuple[bool, str] | None = None
+    parallel_simulation: Dict[str, Any] | None = None
     tx_for_est = None
     if executor and calldata != "0x" and from_addr:
         tx_for_est = {
@@ -520,7 +556,7 @@ async def try_execute_opportunity(
         tag0 = hex(int(current_block))
         est, sim = await asyncio.gather(
             rpc_read.estimate_gas(tx_for_est),
-            simulate_call(
+            simulate_call_with_trace(
                 rpc_read, to=executor, data=calldata, from_addr=from_addr, block_tag=tag0
             ),
         )
@@ -789,15 +825,24 @@ async def try_execute_opportunity(
         return ExecResult(False, False, "missing_calldata", attempted=False)
 
     simulation_info: Dict[str, Any] = {}
+    artifact_info: Dict[str, Any] = {
+        "available": False,
+        "reason_code": "simulation_not_required",
+    }
     if cfg.safety.require_simulation:
         simulation_details: Dict[str, Any] = {}
+        simulation_traces: list[Dict[str, Any]] = []
         tag0 = hex(int(current_block))
         if parallel_simulation is not None:
-            ok0, reason0 = parallel_simulation
+            current_simulation = dict(parallel_simulation)
         else:
-            ok0, reason0 = await simulate_call(
+            current_simulation = await simulate_call_with_trace(
                 rpc_read, to=executor, data=calldata, from_addr=from_addr, block_tag=tag0
             )
+        ok0 = bool(current_simulation.get("ok", False))
+        reason0 = str(current_simulation.get("reason") or "simulation_failed")
+        if isinstance(current_simulation.get("trace"), dict):
+            simulation_traces.append(dict(current_simulation["trace"]))
         simulation_details["block_current"] = {
             "tag": str(tag0),
             "ok": bool(ok0),
@@ -824,9 +869,13 @@ async def try_execute_opportunity(
                 if bn <= 0:
                     break
                 tag = hex(max(0, bn - i))
-                ok_i, rs_i = await simulate_call(
+                previous_simulation = await simulate_call_with_trace(
                     rpc_read, to=executor, data=calldata, from_addr=from_addr, block_tag=tag
                 )
+                ok_i = bool(previous_simulation.get("ok", False))
+                rs_i = str(previous_simulation.get("reason") or "simulation_failed")
+                if isinstance(previous_simulation.get("trace"), dict):
+                    simulation_traces.append(dict(previous_simulation["trace"]))
                 simulation_details[f"block_prev_{i}"] = {
                     "tag": str(tag),
                     "ok": bool(ok_i),
@@ -845,9 +894,13 @@ async def try_execute_opportunity(
         # Optional pending simulation (node support varies)
         if bool(getattr(cfg.safety, "simulation_try_pending", False)):
             try:
-                okp, rsp = await simulate_call(
+                pending_simulation = await simulate_call_with_trace(
                     rpc_read, to=executor, data=calldata, from_addr=from_addr, block_tag="pending"
                 )
+                okp = bool(pending_simulation.get("ok", False))
+                rsp = str(pending_simulation.get("reason") or "simulation_failed")
+                if isinstance(pending_simulation.get("trace"), dict):
+                    simulation_traces.append(dict(pending_simulation["trace"]))
                 simulation_details["pending"] = {
                     "tag": "pending",
                     "ok": bool(okp),
@@ -864,8 +917,59 @@ async def try_execute_opportunity(
                     )
             except _SAFE_OPTIONAL_RPC_EXCEPTIONS as e:
                 simulation_details["pending"] = {"tag": "pending", "ok": False, "reason": str(e)}
+                simulation_traces.append({
+                    "method": "eth_call",
+                    "block_tag": "pending",
+                    "ok": False,
+                    "error_type": type(e).__name__,
+                })
 
         simulation_info = simulation_details
+        artifact_info: Dict[str, Any] = {
+            "available": False,
+            "reason_code": "execution_artifact_store_unavailable",
+        }
+        calldata_bytes = (
+            bytes.fromhex(calldata[2:])
+            if isinstance(calldata, str) and calldata.startswith("0x")
+            else str(calldata).encode("utf-8")
+        )
+        calldata_digest = hashlib.sha256(calldata_bytes).hexdigest()
+        simulation_id = "sim_" + hashlib.sha256(
+            (
+                str((event_identity or {}).get("execution_id") or "")
+                + ":"
+                + str(int(current_block))
+                + ":"
+                + calldata_digest
+            ).encode("utf-8")
+        ).hexdigest()[:32]
+        if artifact_repository is not None and event_identity:
+            try:
+                stored_artifact = artifact_repository.store_artifact(
+                    ExecutionArtifactInput(
+                        identity=event_identity,
+                        calldata=calldata,
+                        simulation_trace={
+                            "trace_kind": "eth_call",
+                            "calls": simulation_traces,
+                        },
+                        block_number=int(current_block),
+                        simulation_id=simulation_id,
+                    )
+                )
+                artifact_info = {
+                    "available": True,
+                    "artifact_ref": str(stored_artifact.get("artifact_ref") or ""),
+                    "calldata_sha256": str(stored_artifact.get("calldata_sha256") or ""),
+                    "simulation_id": str(stored_artifact.get("simulation_id") or simulation_id),
+                }
+            except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
+                artifact_info = {
+                    "available": False,
+                    "reason_code": "execution_artifact_persistence_unavailable",
+                    "error_type": type(exc).__name__,
+                }
         if event_journal is not None and event_identity:
             try:
                 record_simulation_pass(
@@ -873,8 +977,10 @@ async def try_execute_opportunity(
                     identity=event_identity,
                     chain_id=int(cfg.chain.chain_id),
                     block_number=int(current_block),
-                    calldata_sha256=hashlib.sha256(calldata.encode("utf-8")).hexdigest(),
+                    calldata_sha256=calldata_digest,
                     simulation=simulation_info,
+                    artifact_ref=str(artifact_info.get("artifact_ref") or ""),
+                    simulation_id=simulation_id,
                 )
             except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
                 return ExecResult(
@@ -999,6 +1105,7 @@ async def try_execute_opportunity(
         "priority_fee": str(prio),
         "send_mode": send_mode,
         "simulation": simulation_info,
+        "simulation_artifact": artifact_info,
         "mev_guard": mev_info,
         "mev_adversarial": adv_info,
         "route_id": route_id,

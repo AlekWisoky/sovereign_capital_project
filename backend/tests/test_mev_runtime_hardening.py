@@ -531,3 +531,29 @@ def test_outbid_event_requires_explicit_provider_trace_evidence(tmp_path):
     assert event["payload"]["evidence_source"] == "bloxroute_builder_trace"
     assert event["payload"]["evidence_id"] == "builder-bid-77"
     assert event["payload"]["winning_bid_wei"] == 12
+
+
+def test_sim_pass_records_primary_success_and_discloses_soft_failed_probes():
+    from victor_ai_bot.aqe.mev.relay import record_simulation_pass
+
+    journal = _MemoryEventJournal()
+    event = record_simulation_pass(
+        journal,
+        identity={
+            "decision_id": "decision-1",
+            "sizing_id": "sizing-1",
+            "execution_id": "execution-1",
+            "route_id": "route-1",
+        },
+        chain_id=1,
+        block_number=100,
+        calldata_sha256="a" * 64,
+        simulation={
+            "block_current": {"tag": "0x64", "ok": True},
+            "block_prev_1": {"tag": "0x63", "ok": False},
+        },
+    )
+
+    assert event["event_type"] == "SIM_PASS"
+    assert event["payload"]["simulations"]["block_prev_1"]["ok"] is False
+    assert event["payload"]["soft_failed_observations"] == ["block_prev_1"]

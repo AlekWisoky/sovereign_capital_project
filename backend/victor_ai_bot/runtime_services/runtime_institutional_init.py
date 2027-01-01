@@ -21,6 +21,9 @@ from ..persistence.repositories.ledger_repository import LedgerRepository
 from ..persistence.repositories.execution_event_journal_repository import (
     ExecutionEventJournalRepository,
 )
+from ..persistence.repositories.execution_artifact_repository import (
+    ExecutionArtifactRepository,
+)
 from ..research_pipeline.candidates import CandidateStore
 from ..rl_training.policy_registry import PolicyRegistry
 from ..runtime_subsystems import ReplayBundleStore
@@ -147,6 +150,14 @@ def initialize_runtime_institutional_stack(runtime: Any, cfg: Any, data_dir: str
         )
     except _SAFE_RUNTIME_EXCEPTIONS:
         runtime._execution_event_repo = None
+    try:
+        runtime._execution_artifact_repo = ExecutionArtifactRepository(
+            runtime._db,
+            chain=cfg.chain.name,
+            chain_id=int(getattr(cfg.chain, "chain_id", 0) or 0),
+        )
+    except _SAFE_RUNTIME_EXCEPTIONS:
+        runtime._execution_artifact_repo = None
     runtime._ledger = TreasuryLedger(data_dir=data_dir, chain=cfg.chain.name)
     runtime._ledger_repo = LedgerRepository(
         runtime._db, capital_event_repo=runtime._capital_event_repo, chain=cfg.chain.name

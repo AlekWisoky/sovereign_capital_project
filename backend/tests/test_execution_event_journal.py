@@ -12,6 +12,11 @@ from victor_ai_bot.persistence.repositories.execution_event_journal_repository i
     ExecutionEventCursorError,
     ExecutionEventJournalRepository,
 )
+from victor_ai_bot.persistence.repositories.execution_artifact_repository import (
+    ExecutionArtifactInput,
+    ExecutionArtifactRepository,
+    ExecutionArtifactUnavailable,
+)
 
 
 def _repo(
@@ -355,3 +360,121 @@ def test_chain_id_is_migrated_and_bound_to_chain_partition(tmp_path: Path):
 
     with pytest.raises(ValueError, match="chain_id_mismatch"):
         ExecutionEventJournalRepository(repo.db, chain="base", chain_id=1)
+
+
+def test_execution_artifact_repository_encrypts_payload_and_enforces_identity(tmp_path, monkeypatch):
+    monkeypatch.setenv("VICTOR_EXECUTION_ARTIFACT_KEY", "ab" * 32)
+    db = PersistenceDB(str(tmp_path / "artifact-state.sqlite3"))
+    repository = ExecutionArtifactRepository(db, chain="base", chain_id=8453)
+    identity = {
+        "decision_id": "decision-1",
+        "sizing_id": "sizing-1",
+        "execution_id": "execution-1",
+        "route_id": "route-1",
+    }
+    trace = {
+        "trace_kind": "eth_call",
+        "calls": [
+            {
+                "method": "eth_call",
+                "block_tag": "0x123",
+                "to": "0x" + ("1" * 40),
+                "from": "0x" + ("2" * 40),
+                "calldata": "0x1234",
+                "return_data": "0xabcd",
+                "ok": True,
+            }
+        ],
+    }
+
+    stored = repository.store_artifact(
+        ExecutionArtifactInput(
+            identity=identity,
+            calldata="0x1234",
+            simulation_trace=trace,
+            block_number=291,
+            simulation_id="sim-291",
+        )
+    )
+
+    assert repository.available is True
+    assert len(stored["artifact_ref"]) == 32
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT ciphertext, nonce, auth_tag FROM execution_artifacts WHERE artifact_ref=?",
+            (stored["artifact_ref"],),
+        ).fetchone()
+    ciphertext = bytes(row["ciphertext"])
+    assert b"0x1234" not in ciphertext
+    assert b"return_data" not in ciphertext
+
+    artifact = repository.get_artifact(
+        stored["artifact_ref"],
+        identity_filters={
+            "decision_id": "decision-1",
+            "execution_id": "execution-1",
+            "sizing_id": "sizing-1",
+            "route_id": "route-1",
+        },
+    )
+    assert artifact["calldata"] == "0x1234"
+    assert artifact["calldata_sha256"] == stored["calldata_sha256"]
+    assert artifact["simulation_trace"] == trace
+    assert repository.get_artifact(
+        stored["artifact_ref"],
+        identity_filters={
+            "decision_id": "decision-1",
+            "execution_id": "other-execution",
+        },
+    ) is None
+
+
+def test_execution_artifact_repository_fails_closed_without_encryption_key(tmp_path, monkeypatch):
+    monkeypatch.delenv("VICTOR_EXECUTION_ARTIFACT_KEY", raising=False)
+    repository = ExecutionArtifactRepository(
+        PersistenceDB(str(tmp_path / "artifact-state.sqlite3")),
+        chain="base",
+        chain_id=8453,
+    )
+    assert repository.available is False
+    with pytest.raises(ExecutionArtifactUnavailable):
+        repository.store_artifact(
+            ExecutionArtifactInput(
+                identity={
+                    "decision_id": "decision-1",
+                    "execution_id": "execution-1",
+                },
+                calldata="0x1234",
+                simulation_trace={"calls": []},
+                block_number=1,
+                simulation_id="sim-1",
+            )
+        )
+
+
+def test_execution_artifact_repository_retains_only_newest_chain_artifacts(tmp_path, monkeypatch):
+    monkeypatch.setenv("VICTOR_EXECUTION_ARTIFACT_KEY", "cd" * 32)
+    repository = ExecutionArtifactRepository(
+        PersistenceDB(str(tmp_path / "artifact-retention.sqlite3")),
+        chain="base",
+        chain_id=8453,
+        max_artifacts_per_chain=2,
+    )
+    identity = {"decision_id": "decision-1", "execution_id": "execution-1"}
+    refs = []
+    for index in range(3):
+        stored = repository.store_artifact(
+            ExecutionArtifactInput(
+                identity=identity,
+                calldata="0x1234",
+                simulation_trace={"calls": [{"block_tag": hex(index + 1)}]},
+                block_number=index + 1,
+                simulation_id=f"sim-{index + 1}",
+            )
+        )
+        refs.append(stored["artifact_ref"])
+
+    filters = {"decision_id": "decision-1", "execution_id": "execution-1"}
+    assert repository.get_artifact(refs[0], identity_filters=filters) is None
+    assert repository.get_artifact(refs[1], identity_filters=filters) is not None
+    assert repository.get_artifact(refs[2], identity_filters=filters) is not None

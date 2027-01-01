@@ -60,15 +60,24 @@ These are lifecycle events, not mutually exclusive static opportunity states. Pr
 - DEX/token disable controls require a backend settings endpoint, validated token/pool identity, reasoned audit event, config revision and authoritative readback. A local checkbox must not claim to stop scanner discovery.
 - Push/audio/Telegram/Discord alerts must be triggered by canonical backend events, be user-configurable and rate-limited. Critical examples: proven on-chain revert, low executor gas balance and RPC disconnection.
 
-## Explicit gaps to close in a later backend phase
+## Backend gate status and mobile contract
 
-1. Append-only opportunity/execution event stream with replay cursor and bounded retention.
-2. Relay/builder submission, bundle trace and non-inclusion evidence adapters.
-3. Canonical exact-calldata and simulation-trace read surface, scoped by decision/execution identity.
-4. Per-chain explorer and analytics URL registry; no guessed EigenPhi deep links.
-5. DEX/pool/token registry read model with token risk, decimals, pool fee and liquidity freshness.
-6. Backend-governed DEX/token enable/disable controls with readback and audit.
-7. RPC health/latency and executor gas balance read models.
-8. Push/notification delivery service driven by canonical events.
+- **I1 journal:** canonical replayable event journal and `GET /api/execution/events` are implemented. The event endpoint requires `X-Admin-Key` with the existing `ADMIN_READ` capability.
+- **I2 relay evidence:** provider-accepted submissions produce `SENT` only with a valid provider submission identity. `OUTBID` is recorded only from an explicit structured builder/relay trace; missing receipts, timeouts and non-inclusion are not outbid evidence. Full provider polling and receipt-backed lifecycle producers remain open.
+- **I3 calldata evidence:** `SIM_PASS` may include an opaque `artifact_ref`, `simulation_id` and calldata digest. The event payload never contains raw calldata or trace data. Fetch the exact artifact only through the admin-read route:
+  `GET /api/execution/artifacts/{artifact_ref}?decision_id=...&execution_id=...&sizing_id=...&route_id=...`
+  with `X-Admin-Key`. Decision and execution identities are required; supplied sizing/route identities must match. Identity mismatch or expired/pruned references return 404. Missing encryption key or unreadable key version returns 503. The separate AES-256-GCM key stays on the backend and is never stored in the mobile app.
+- The stored trace is the exact executor `eth_call` request/response context. It is not an EVM opcode-level `debug_traceCall` trace; do not present it as one.
+- When `artifact_ref` is absent or the endpoint returns 404/503, display trace/calldata as unavailable. Never reconstruct calldata from a route summary or treat a digest as the calldata itself.
+
+## Remaining backend gates
+
+1. Complete provider-specific relay/builder trace polling and receipt-backed `LANDED`/`REVERTED` event producers.
+2. Exact EVM opcode-level trace support where the configured provider supports it, plus builder bid/inclusion analytics.
+3. Per-chain explorer and analytics URL registry; no guessed EigenPhi deep links.
+4. DEX/pool/token registry read model with token risk, decimals, pool fee and liquidity freshness.
+5. Backend-governed DEX/token enable/disable controls with readback and audit.
+6. RPC health/latency and executor gas balance read models.
+7. Push/notification delivery service driven by canonical events.
 
 No live trading, wallet signing, bundle submission or capital mutation is authorized by this UI specification.

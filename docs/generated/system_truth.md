@@ -1,19 +1,19 @@
 # System Truth
 
-- generated_at: 2026-12-09T20:08:45.957000Z
-- generated_at_ms: 1796846925957
-- generated_at_iso: 2026-12-09T20:08:45.957000Z
+- generated_at: 2027-01-01T18:13:52.125000Z
+- generated_at_ms: 1798827232125
+- generated_at_iso: 2027-01-01T18:13:52.125000Z
 - thin_shell_runtime_py_lines: 47
 - thin_shell_api_py_lines: 21
-- backend_test_file_count: 385
+- backend_test_file_count: 386
 - mobile_test_file_count: 19
-- route_count: 167
+- route_count: 169
 - route_count_basis: app_routes
-- http_route_count: 163
+- http_route_count: 165
 - http_route_count_basis: http_methods_excluding_head_options
-- application_route_count: 159
+- application_route_count: 161
 - framework_route_count: 4
-- app_route_count: 167
+- app_route_count: 169
 - websocket_route_count: 4
 - runtime_legacy_lines: 203
 - api_legacy_lines: 83
@@ -231,6 +231,7 @@
 - GET /api/deploy/info (victor_ai_bot.api_routes.runtime_routes.deploy_info)
 - GET /api/engines/state (victor_ai_bot.api_routes.engine_routes.engine_state)
 - GET /api/evolution/state (victor_ai_bot.api_routes.evolution.evolution_state)
+- GET /api/execution/artifacts/{artifact_ref} (victor_ai_bot.api_routes.intelligence_routes.execution_artifact)
 - GET /api/execution/calibration (victor_ai_bot.api_routes.telemetry.execution_calibration)
 - POST /api/fioa/agent/restrict (victor_ai_bot.api_routes.overlay_routes.fioa_restrict)
 - POST /api/fioa/agent/resume (victor_ai_bot.api_routes.overlay_routes.fioa_resume)
