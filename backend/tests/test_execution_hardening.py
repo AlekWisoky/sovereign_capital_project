@@ -6,10 +6,6 @@ import pytest
 
 from victor_ai_bot import execution
 from victor_ai_bot.execution import execution_outcome_from_result, try_execute_opportunity
-from victor_ai_bot.persistence.db import PersistenceDB
-from victor_ai_bot.persistence.repositories.execution_event_journal_repository import (
-    ExecutionEventJournalRepository,
-)
 
 
 ROOT = Path(__file__).resolve().parents[1] / 'victor_ai_bot'
@@ -227,6 +223,26 @@ async def test_prepared_route_plan_is_not_applied_twice(monkeypatch):
     assert calls["count"] == 0
 
 
+class _MemoryEventJournal:
+    def __init__(self):
+        self.events = []
+
+    def append_event(self, event):
+        row = dict(event)
+        row.update({
+            "chain": "eth",
+            "chain_id": 1,
+            "sequence": len(self.events) + 1,
+            "recorded_ts_ms": 1_700_000_000_001,
+            "created": True,
+        })
+        self.events.append(row)
+        return dict(row)
+
+    def read_page(self, *, limit=100, **_kwargs):
+        return {"events": list(self.events[:int(limit)])}
+
+
 class _RelayRpc:
     async def estimate_gas(self, tx):
         return 21_000
@@ -299,7 +315,7 @@ def _relay_cfg():
             slippage_bps=50,
             max_borrow_amount="0",
             require_estimate_gas=False,
-            require_simulation=False,
+            require_simulation=True,
             mev_adversarial_eval_enabled=False,
         ),
         chain=SimpleNamespace(chain_id=1),
@@ -351,11 +367,7 @@ async def test_private_execution_routes_through_relay_client(monkeypatch, tmp_pa
     monkeypatch.setattr(execution, "suggest_gas", _gas)
     monkeypatch.setenv("EXEC_KEY", "0x" + "11" * 32)
     quality_store = object()
-    event_journal = ExecutionEventJournalRepository(
-        PersistenceDB(str(tmp_path / "execution-events.sqlite3")),
-        chain="eth",
-        chain_id=1,
-    )
+    event_journal = _MemoryEventJournal()
     event_identity = {
         "decision_id": "decision-1",
         "sizing_id": "sizing-1",
