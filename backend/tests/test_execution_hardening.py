@@ -368,6 +368,17 @@ async def test_private_execution_routes_through_relay_client(monkeypatch, tmp_pa
     monkeypatch.setenv("EXEC_KEY", "0x" + "11" * 32)
     quality_store = object()
     event_journal = _MemoryEventJournal()
+    artifact_calls = []
+
+    class _ArtifactRepo:
+        def store_artifact(self, **kwargs):
+            artifact_calls.append(kwargs)
+            return {
+                "artifact_ref": "a" * 32,
+                "calldata_sha256": "b" * 64,
+                "simulation_id": str(kwargs["simulation_id"]),
+            }
+
     event_identity = {
         "decision_id": "decision-1",
         "sizing_id": "sizing-1",
@@ -387,6 +398,7 @@ async def test_private_execution_routes_through_relay_client(monkeypatch, tmp_pa
         event_journal=event_journal,
         event_identity=event_identity,
         require_event_journal=True,
+        artifact_repository=_ArtifactRepo(),
     )
 
     assert result.ok is True
@@ -399,6 +411,11 @@ async def test_private_execution_routes_through_relay_client(monkeypatch, tmp_pa
     assert events[0]["execution_id"] == "execution-1"
     assert events[0]["payload"]["block_number"] == 100
     assert "calldata" not in events[0]["payload"]
+    assert events[0]["payload"]["artifact_ref"] == "a" * 32
+    assert result.plan["simulation_artifact"]["available"] is True
+    assert result.plan["simulation_artifact"]["artifact_ref"] == "a" * 32
+    assert artifact_calls[0]["calldata"] == "0x1234"
+    assert artifact_calls[0]["simulation_trace"]["calls"][0]["calldata"] == "0x1234"
 
 
 @pytest.mark.asyncio
