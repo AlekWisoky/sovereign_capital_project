@@ -133,6 +133,7 @@
           "backend/tests/test_smmae_engine.py",
           "backend/tests/test_spread_engine_hardening.py",
           "backend/tests/test_spread_formulas.py",
+          "backend/tests/test_stage12_auxiliary_state_service.py",
           "backend/tests/test_stage27_ccxt_connector_hardening.py",
           "backend/tests/test_stage33_meta_runtime_hardening.py",
           "backend/tests/test_stage85_dex_adapters_hardening.py",
@@ -176,6 +177,7 @@
           "backend/tests/test_smmae_engine.py",
           "backend/tests/test_spread_engine_hardening.py",
           "backend/tests/test_spread_formulas.py",
+          "backend/tests/test_stage12_auxiliary_state_service.py",
           "backend/tests/test_stage27_ccxt_connector_hardening.py",
           "backend/tests/test_stage33_meta_runtime_hardening.py",
           "backend/tests/test_stage85_dex_adapters_hardening.py",
@@ -185,17 +187,17 @@
       },
       "family": "aqe",
       "path": "backend/victor_ai_bot/aqe",
-      "primaryEvidenceCount": 38,
+      "primaryEvidenceCount": 39,
       "pythonFileCount": 87,
-      "referenceCount": 66,
+      "referenceCount": 68,
       "status": "live",
       "statusInputs": {
         "gatingConditions": 0,
-        "importReachability": 35,
+        "importReachability": 36,
         "mountedRoutes": 0,
         "runtimeInitialization": 3
       },
-      "supplementalReferenceCount": 28,
+      "supplementalReferenceCount": 29,
       "why": "Mounted routes or ungated runtime initialization establish live reachability."
     },
     {
