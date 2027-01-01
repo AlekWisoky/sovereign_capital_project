@@ -23,17 +23,23 @@ IDENTITY_FIELDS = (
 )
 
 SENSITIVE_PAYLOAD_KEYS = frozenset(
-    {
+    key.replace("_", "")
+    for key in {
         "private_key",
         "mnemonic",
         "seed_phrase",
         "password",
         "secret",
         "api_key",
+        "access_token",
+        "refresh_token",
+        "auth_token",
         "authorization",
         "bearer_token",
+        "webhook_secret",
         "signature",
         "signed_transaction",
+        "signed_tx",
         "raw_transaction",
         "raw_tx",
         "calldata",
@@ -299,7 +305,9 @@ class ExecutionEventJournalRepository:
     @classmethod
     def _validate_payload_mapping(cls, payload: Mapping[str, Any]) -> None:
         for key, value in payload.items():
-            normalized_key = str(key).strip().lower().replace("-", "_")
+            normalized_key = (
+                str(key).strip().lower().replace("-", "").replace("_", "")
+            )
             if normalized_key in SENSITIVE_PAYLOAD_KEYS:
                 raise ValueError("execution_event_payload_contains_sensitive_field")
             cls._validate_payload_value(value)
@@ -308,7 +316,7 @@ class ExecutionEventJournalRepository:
     def _validate_payload_value(cls, value: Any) -> None:
         if isinstance(value, Mapping):
             cls._validate_payload_mapping(value)
-        elif isinstance(value, list):
+        elif isinstance(value, (list, tuple)):
             for item in value:
                 cls._validate_payload_value(item)
 
