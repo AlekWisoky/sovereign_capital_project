@@ -94,7 +94,7 @@ def test_execution_identity_is_first_class_and_preserves_sizing():
     assert result.plan["execution_lineage"]["sizing_id"] == "sizing-b3"
 
 def test_canonical_settlement_writer_and_reader_preserve_complete_lineage():
-    runtime = SimpleNamespace(_canonical_settlement_lineage={"decision_id": "decision-b3", "correlation_id": "corr-b3", "sizing_id": "sizing-b3", "execution_id": "execution-b3", "opportunity_id": "opp-b3", "route_id": "route-b3", "action": "EXECUTE", "expected_net_usd": 12.5, "capital_demand": {"authorized_usd_micro": 900000}, "capital_authority": {"authority_id": "prime-b3", "status": "authorized"}, "internal_prime_authority": {"authority_id": "prime-b3", "available": True}, "prime_economics": {"borrow_cost_usd": 0.4}, "latency_ms": 81, "slippage_bps": 2.5})
+    runtime = SimpleNamespace(_canonical_settlement_lineage={"decision_id": "decision-b3", "correlation_id": "corr-b3", "sizing_id": "sizing-b3", "execution_id": "execution-b3", "opportunity_id": "opp-b3", "route_id": "route-b3", "action": "EXECUTE", "expected_net_usd": 12.5, "strategy_family": "flash_arb", "capital_demand": {"authorized_usd_micro": 900000}, "capital_authority": {"authority_id": "prime-b3", "status": "authorized"}, "internal_prime_authority": {"authority_id": "prime-b3", "available": True}, "prime_economics": {"borrow_cost_usd": 0.4}, "latency_ms": 81, "slippage_bps": 2.5})
     payload = CanonicalCapitalWriteService()._annotate_settlement_payload(runtime, {"metadata": {"gas_cost_usd": 0.2}}, receipt_id="0xreceipt-b3", status=1, amount_in=500, submit_to_receipt_ms=81, route_id="route-b3", gas_cost_wei=123, realized_after_usd=13.1, net_realized_usd=12.5, borrowing={"provider": "prime"}, outcome_truth_verified=True)
     metadata = payload["metadata"]
     lineage = metadata["canonical_lineage"]
@@ -199,14 +199,12 @@ def _build_production_settlement_payload(pending):
         "action": pending["action"],
         "strategy_id": pending["strategy_id"],
         "expected_net_usd": pending["expected_net_usd"],
-        "context": {
-            "b4_execution_quote": {
-                "raw_amount": 10**18,
-                "asset_decimals": 18,
-                "asset_price_usd": 1000.0,
-                "token": "0xprincipal",
-                "quote_id": "quote-production-69",
-            }
+        "b4_execution_quote": {
+            "raw_amount": 10**18,
+            "asset_decimals": 18,
+            "asset_price_usd": 1000.0,
+            "token": "0x0000000000000000000000000000000000000001",
+            "quote_id": "quote-production-69",
         },
     }
     return CanonicalCapitalWriteService()._annotate_settlement_payload(
