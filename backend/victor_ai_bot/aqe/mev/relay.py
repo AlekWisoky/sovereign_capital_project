@@ -153,6 +153,8 @@ class RelayClient:
     async def send_bundle(self, bundle: Dict[str, Any]) -> BundleResult:
         r = await self.rpc.call("eth_sendBundle", [bundle])
         self._observe(r)
+        if r.ok and isinstance(r.result, dict):
+            self.record_builder_trace(r.result)
         self._record_submission(
             result=r,
             method="eth_sendBundle",
