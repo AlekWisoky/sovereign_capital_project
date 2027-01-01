@@ -445,3 +445,29 @@ def test_execution_artifact_repository_fails_closed_without_encryption_key(tmp_p
             block_number=1,
             simulation_id="sim-1",
         )
+
+
+def test_execution_artifact_repository_retains_only_newest_chain_artifacts(tmp_path, monkeypatch):
+    monkeypatch.setenv("VICTOR_EXECUTION_ARTIFACT_KEY", "cd" * 32)
+    repository = ExecutionArtifactRepository(
+        PersistenceDB(str(tmp_path / "artifact-retention.sqlite3")),
+        chain="base",
+        chain_id=8453,
+        max_artifacts_per_chain=2,
+    )
+    identity = {"decision_id": "decision-1", "execution_id": "execution-1"}
+    refs = []
+    for index in range(3):
+        stored = repository.store_artifact(
+            identity=identity,
+            calldata="0x1234",
+            simulation_trace={"calls": [{"block_tag": hex(index + 1)}]},
+            block_number=index + 1,
+            simulation_id=f"sim-{index + 1}",
+        )
+        refs.append(stored["artifact_ref"])
+
+    filters = {"decision_id": "decision-1", "execution_id": "execution-1"}
+    assert repository.get_artifact(refs[0], identity_filters=filters) is None
+    assert repository.get_artifact(refs[1], identity_filters=filters) is not None
+    assert repository.get_artifact(refs[2], identity_filters=filters) is not None
