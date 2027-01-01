@@ -12,6 +12,13 @@ def require_admin(
     return require_capability(Capability.ADMIN_WRITE, request=request, x_admin_key=x_admin_key)
 
 
+def require_admin_read(
+    request: Request, x_admin_key: str | None = Header(default=None, alias="X-Admin-Key")
+) -> bool:
+    """Require the existing backend admin-read capability for sensitive execution evidence."""
+    return require_capability(Capability.ADMIN_READ, request=request, x_admin_key=x_admin_key)
+
+
 def require_broadcast_enabled(
     request: Request,
     x_public_allow_broadcast: str | None = Header(default=None, alias="X-Public-Allow-Broadcast"),
