@@ -671,3 +671,38 @@ def test_learning_integrity_requires_verified_principal_quote_and_matching_famil
     )
     assert result.allowed is False
     assert result.reason == "strategy_family_mismatch"
+
+
+def test_omar_legacy_absolute_usd_policy_is_not_loaded_as_return_bps(tmp_path):
+    import json
+
+    path = tmp_path / "legacy-policy.json"
+    path.write_text(
+        json.dumps(
+            {
+                "v": 1,
+                "total_observations": 1,
+                "q": {"legacy-state": {"EXECUTE": 40.0}},
+                "n": {"legacy-state": 1},
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / "legacy-policy.json.jsonl").write_text(
+        json.dumps(
+            {
+                "event": "omar_real_outcome",
+                "state_key": "legacy-state",
+                "action": "EXECUTE",
+                "reward": 40.0,
+                "observations": 1,
+            }
+        )
+        + "\\n",
+        encoding="utf-8",
+    )
+
+    learner = OmarRealLearner(path=str(path), min_observations=1)
+    assert learner.total_observations == 0
+    assert learner.q == {}
+    assert learner.n == {}
