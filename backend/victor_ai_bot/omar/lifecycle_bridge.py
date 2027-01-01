@@ -205,7 +205,22 @@ def _observe_settled_outcome(runtime: Any, *, pending: Mapping[str, Any], outcom
         outcome_truth_verified=bool(row.get("truth_verified", False)),
         metadata=metadata,
     ))
-    calibration = _calibrate_from_attribution(runtime, decision_id=decision_id, receipt_id=receipt_id, outcome_id=outcome_id, opportunity_id=opportunity_id, route_id=route_id, realized_net_usd=row.get("realized_net_usd"), expected_net_usd=row.get("expected_net_usd", p.get("expected_net_usd")))
+    if bool(result.get("learned")) or bool(result.get("duplicate")):
+        calibration = _calibrate_from_attribution(
+            runtime,
+            decision_id=decision_id,
+            receipt_id=receipt_id,
+            outcome_id=outcome_id,
+            opportunity_id=opportunity_id,
+            route_id=route_id,
+            realized_net_usd=row.get("realized_net_usd"),
+            expected_net_usd=row.get("expected_net_usd", p.get("expected_net_usd")),
+        )
+    else:
+        calibration = {
+            "ok": False,
+            "reason_code": "learning_outcome_not_persisted",
+        }
     result["calibration"] = calibration
     result["strategy_id"] = strategy_id
     return result
