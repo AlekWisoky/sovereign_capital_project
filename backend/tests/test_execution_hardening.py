@@ -1,4 +1,5 @@
 import ast
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -375,7 +376,9 @@ async def test_private_execution_routes_through_relay_client(monkeypatch, tmp_pa
             artifact_calls.append(kwargs)
             return {
                 "artifact_ref": "a" * 32,
-                "calldata_sha256": "b" * 64,
+                "calldata_sha256": hashlib.sha256(
+                    bytes.fromhex(str(kwargs["calldata"])[2:])
+                ).hexdigest(),
                 "simulation_id": str(kwargs["simulation_id"]),
             }
 
@@ -412,6 +415,7 @@ async def test_private_execution_routes_through_relay_client(monkeypatch, tmp_pa
     assert events[0]["payload"]["block_number"] == 100
     assert "calldata" not in events[0]["payload"]
     assert events[0]["payload"]["artifact_ref"] == "a" * 32
+    assert events[0]["payload"]["calldata_sha256"] == artifact_calls[0]["calldata_sha256"]
     assert result.plan["simulation_artifact"]["available"] is True
     assert result.plan["simulation_artifact"]["artifact_ref"] == "a" * 32
     assert artifact_calls[0]["calldata"] == "0x1234"
