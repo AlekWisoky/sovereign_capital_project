@@ -159,10 +159,16 @@ class OmarRealLearner:
             key = self.state_key(context)
             self._ensure(key)
             observations = int(self.n[key])
-            if observations < self.min_observations:
+            minimum_action_observations = max(1, self.min_observations // 2)
+            eligible_actions = [
+                action
+                for action in ACTIONS
+                if int(self._action_n[key].get(action, 0)) >= minimum_action_observations
+            ]
+            if observations < self.min_observations or not eligible_actions:
                 rec = OmarRecommendation(
                     key, "OBSERVE", 0.0, False, 1.0, "standard", False, observations,
-                    "insufficient_real_outcomes",
+                    "insufficient_independent_action_outcomes",
                 )
             else:
                 mode = str(context.get("learning_mode") or "").strip().lower()
@@ -181,10 +187,10 @@ class OmarRealLearner:
                     reason = "shadow_exploration"
                 else:
                     action = sorted(
-                        self.q[key].items(), key=lambda item: (-item[1], item[0])
+                        ((action, self.q[key][action]) for action in eligible_actions),
+                        key=lambda item: (-item[1], item[0]),
                     )[0][0]
                     reason = "learned_policy"
-                value = float(self.q[key].get(action, 0.0))
                 action_n = int(self._action_n[key].get(action, 0))
                 action_successes = int(self._action_successes[key].get(action, 0))
                 confidence = self._wilson_lower_bound(action_successes, action_n)
