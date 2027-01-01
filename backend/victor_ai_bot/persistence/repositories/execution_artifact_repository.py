@@ -240,17 +240,8 @@ class ExecutionArtifactRepository:
             "simulation_id": simulation_key,
         }
 
-    def get_artifact(
-        self,
-        artifact_ref: str,
-        *,
-        identity_filters: Mapping[str, Any],
-    ) -> dict[str, Any] | None:
-        if self._key is None:
-            raise ExecutionArtifactUnavailable("execution_artifact_encryption_key_unavailable")
-        ref = str(artifact_ref or "").strip()
-        if not re.fullmatch(r"[0-9a-f]{32}", ref):
-            return None
+    @staticmethod
+    def _normalize_filters(identity_filters: Mapping[str, Any]) -> dict[str, str]:
         if not isinstance(identity_filters, Mapping):
             raise ValueError("execution_artifact_identity_filters_invalid")
         filters = {
@@ -259,22 +250,33 @@ class ExecutionArtifactRepository:
         }
         if not filters["decision_id"] or not filters["execution_id"]:
             raise ValueError("execution_artifact_canonical_identity_required")
+        return filters
+
+    def _fetch_row(self, artifact_ref: str):
         with self.db.connect() as conn:
-            row = conn.execute(
+            return conn.execute(
                 "SELECT * FROM execution_artifacts WHERE artifact_ref=? AND chain=? AND chain_id=?",
-                (ref, self.chain, self.chain_id),
+                (artifact_ref, self.chain, self.chain_id),
             ).fetchone()
-        if row is None:
-            return None
-        for field, value in filters.items():
-            if value and str(row[field] or "") != value:
-                return None
+
+    @staticmethod
+    def _matches_identity(row: Any, filters: Mapping[str, str]) -> bool:
+        return all(
+            not value or str(row[field] or "") == value
+            for field, value in filters.items()
+        )
+
+    def _decrypt_payload(
+        self,
+        row: Any,
+        *,
+        artifact_ref: str,
+        identity: Mapping[str, str],
+    ) -> dict[str, Any]:
         if str(row["key_id"] or "") != self.key_id:
             raise ExecutionArtifactUnavailable("execution_artifact_key_version_unavailable")
-
-        identity = {field: str(row[field] or "") for field in _IDENTITY_FIELDS}
         aad = self._aad(
-            artifact_ref=ref,
+            artifact_ref=artifact_ref,
             chain=self.chain,
             chain_id=self.chain_id,
             identity=identity,
@@ -286,28 +288,62 @@ class ExecutionArtifactRepository:
         try:
             cipher = AES.new(self._key, AES.MODE_GCM, nonce=bytes(row["nonce"]), mac_len=16)
             cipher.update(aad)
-            plaintext = cipher.decrypt_and_verify(bytes(row["ciphertext"]), bytes(row["auth_tag"]))
+            plaintext = cipher.decrypt_and_verify(
+                bytes(row["ciphertext"]), bytes(row["auth_tag"])
+            )
             payload = json.loads(plaintext.decode("utf-8"))
         except (ValueError, TypeError, KeyError, UnicodeDecodeError) as exc:
-            raise ExecutionArtifactUnavailable("execution_artifact_integrity_check_failed") from exc
+            raise ExecutionArtifactUnavailable(
+                "execution_artifact_integrity_check_failed"
+            ) from exc
         if not isinstance(payload, dict):
             raise ExecutionArtifactUnavailable("execution_artifact_payload_invalid")
+        return payload
+
+    @staticmethod
+    def _validated_artifact_payload(
+        payload: Mapping[str, Any],
+        *,
+        expected_digest: str,
+    ) -> tuple[str, dict[str, Any]]:
         calldata = str(payload.get("calldata") or "")
         if not _CALLDATA_PATTERN.fullmatch(calldata):
             raise ExecutionArtifactUnavailable("execution_artifact_calldata_invalid")
         actual_digest = hashlib.sha256(bytes.fromhex(calldata[2:])).hexdigest()
-        if actual_digest != str(row["calldata_sha256"]):
+        if actual_digest != expected_digest:
             raise ExecutionArtifactUnavailable("execution_artifact_digest_mismatch")
         trace = payload.get("simulation_trace")
         if not isinstance(trace, dict):
             raise ExecutionArtifactUnavailable("execution_artifact_trace_invalid")
+        return calldata, trace
+
+    def get_artifact(
+        self,
+        artifact_ref: str,
+        *,
+        identity_filters: Mapping[str, Any],
+    ) -> dict[str, Any] | None:
+        if self._key is None:
+            raise ExecutionArtifactUnavailable("execution_artifact_encryption_key_unavailable")
+        ref = str(artifact_ref or "").strip()
+        if not re.fullmatch(r"[0-9a-f]{32}", ref):
+            return None
+        filters = self._normalize_filters(identity_filters)
+        row = self._fetch_row(ref)
+        if row is None or not self._matches_identity(row, filters):
+            return None
+        identity = {field: str(row[field] or "") for field in _IDENTITY_FIELDS}
+        payload = self._decrypt_payload(row, artifact_ref=ref, identity=identity)
+        calldata, trace = self._validated_artifact_payload(
+            payload, expected_digest=str(row["calldata_sha256"])
+        )
         return {
             "artifact_ref": ref,
             "chain": self.chain,
             "chain_id": self.chain_id,
             **identity,
             "calldata": calldata,
-            "calldata_sha256": actual_digest,
+            "calldata_sha256": str(row["calldata_sha256"]),
             "simulation_id": str(row["simulation_id"]),
             "block_number": int(row["block_number"]),
             "created_ts_ms": int(row["created_ts_ms"]),
