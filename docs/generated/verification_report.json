@@ -1,7 +1,7 @@
 {
   "backend": {
     "pytest_command": "cd backend && pytest -q",
-    "test_file_count": 389,
+    "test_file_count": 390,
     "test_files": [
       "backend/tests/test_95plus_realism.py",
       "backend/tests/test_adaptation_maintenance.py",
@@ -84,6 +84,7 @@
       "backend/tests/test_determinism.py",
       "backend/tests/test_efficiency.py",
       "backend/tests/test_end_to_end_remediation_flow.py",
+      "backend/tests/test_engine_capture_evidence.py",
       "backend/tests/test_engine_routes.py",
       "backend/tests/test_engine_upgrades.py",
       "backend/tests/test_ethereum_discovery_config.py",
@@ -572,9 +573,9 @@
       ]
     }
   },
-  "generated_at": "2027-01-01T15:20:51.042000Z",
-  "generated_at_iso": "2027-01-01T15:20:51.042000Z",
-  "generated_at_ms": 1798816851042,
+  "generated_at": "2027-01-01T15:40:32.912000Z",
+  "generated_at_iso": "2027-01-01T15:40:32.912000Z",
+  "generated_at_ms": 1798818032912,
   "generator": "scripts/render_verification_report.py",
   "mobile": {
     "ci_script": "npm run typecheck:ci && npm run test:unit",
