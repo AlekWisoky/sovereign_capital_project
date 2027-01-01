@@ -32,7 +32,10 @@ def _pending(decision_id="decision-1", correlation_id="corr-1", expected=100.0):
     }
 
 
-def _settlement(decision_id="decision-1", correlation_id="corr-1", expected=100.0, realized=70.0, verified=True):
+def _settlement(decision_id="decision-1", correlation_id="corr-1", **options):
+    expected = options.get("expected", 100.0)
+    realized = options.get("realized", 70.0)
+    verified = options.get("verified", True)
     return {
         "status": "settled",
         "source": "phase2_canonical_outcome_ledger",
