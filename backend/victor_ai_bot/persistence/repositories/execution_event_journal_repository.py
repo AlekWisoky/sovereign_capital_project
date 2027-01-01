@@ -147,40 +147,35 @@ class ExecutionEventJournalRepository:
         rows = conn.execute("SELECT * FROM execution_event_journal").fetchall()
         for raw_row in rows:
             row = dict(raw_row)
-            self._insert_dedupe_row(
-                conn,
-                row,
-                sequence=int(row["sequence"]),
-                recorded_ts_ms=int(row["recorded_ts_ms"]),
-                fingerprint=self._fingerprint(row),
-            )
+            record = dict(row)
+            record["immutable_sha256"] = self._fingerprint(row)
+            self._insert_dedupe_row(conn, record, ignore_conflicts=True)
 
     @staticmethod
     def _insert_dedupe_row(
         conn: Any,
         event: Mapping[str, Any],
         *,
-        sequence: int,
-        recorded_ts_ms: int,
-        fingerprint: str,
+        ignore_conflicts: bool = False,
     ) -> None:
+        statement = "INSERT OR IGNORE" if ignore_conflicts else "INSERT"
         conn.execute(
-            """
-            INSERT OR IGNORE INTO execution_event_dedupe(
+            f"""
+            {statement} INTO execution_event_dedupe(
                 chain, event_id, sequence, event_type, occurred_ts_ms,
                 recorded_ts_ms, decision_id, sizing_id, execution_id,
                 receipt_id, route_id, immutable_sha256
             ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
-                event.get("chain", ""),
+                event["chain"],
                 event["event_id"],
-                int(sequence),
+                int(event["sequence"]),
                 event["event_type"],
                 int(event["occurred_ts_ms"]),
-                int(recorded_ts_ms),
+                int(event["recorded_ts_ms"]),
                 *(str(event.get(field) or "") for field in IDENTITY_FIELDS),
-                fingerprint,
+                event["immutable_sha256"],
             ),
         )
 
@@ -306,10 +301,12 @@ class ExecutionEventJournalRepository:
             self._update_sequence(conn, sequence)
             self._insert_dedupe_row(
                 conn,
-                normalized | {"chain": self.chain},
-                sequence=sequence,
-                recorded_ts_ms=recorded_ts_ms,
-                fingerprint=normalized["immutable_sha256"],
+                normalized
+                | {
+                    "chain": self.chain,
+                    "sequence": sequence,
+                    "recorded_ts_ms": recorded_ts_ms,
+                },
             )
             self._prune_journal(conn, sequence)
             row = conn.execute(
@@ -477,20 +474,23 @@ class ExecutionEventJournalRepository:
             "limit": page_limit,
         }
 
-    @staticmethod
     def _normalize_filters(
-        identity_filters: Mapping[str, str] | None,
+        self,
+        identity_filters: Mapping[str, Any] | None,
     ) -> Dict[str, str]:
         if identity_filters is None:
             return {}
         if not isinstance(identity_filters, Mapping):
             raise ValueError("execution_event_identity_filters_invalid")
-        return {
-            field: str(identity_filters[field]).strip()
-            for field in IDENTITY_FIELDS
-            if identity_filters.get(field) is not None
-            and str(identity_filters.get(field)).strip()
-        }
+        filters: Dict[str, str] = {}
+        for field in IDENTITY_FIELDS:
+            value = identity_filters.get(field)
+            if value is None:
+                continue
+            normalized = self._identity(value, field)
+            if normalized:
+                filters[field] = normalized
+        return filters
 
     def _event_bounds(self, conn: Any) -> tuple[int | None, int]:
         row = conn.execute(
