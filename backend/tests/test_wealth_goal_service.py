@@ -29,6 +29,12 @@ class _Treasury:
 class _Runtime:
     def __init__(self):
         self._treasury = _Treasury()
+        self._bankroll = type("Bankroll", (), {"state": type("State", (), {
+            "realized_pnl_usd": 4.0, "last_settled_receipt_id": "receipt-1"
+        })()})()
+
+    def capital_engine_state(self):
+        return {"capital_engine": {"estimated_capital_usd": 100.0}}
 
     def drawdown_state(self):
         return {'drawdownPct': 2.0, 'hardStop': {'active': False}}
@@ -64,7 +70,7 @@ def test_wealth_goal_update_creates_new_goal_id(tmp_path: Path):
 def test_wealth_goal_achievement_records_history(tmp_path: Path):
     svc = WealthGoalService(data_dir=str(tmp_path), chain='ethereum')
     rt = _Runtime()
-    rt._treasury.snapshot = lambda: {'aggressiveness': {'current_return_pct': 9.5}}
+    rt._bankroll.state.realized_pnl_usd = 9.5
     state = svc.state(rt)
     assert state['state']['goalAchieved'] is True
     assert state['state']['achievedAtMs'] > 0
@@ -75,7 +81,7 @@ def test_wealth_goal_blockers_and_ladder(tmp_path: Path):
     svc = WealthGoalService(data_dir=str(tmp_path), chain='ethereum')
     rt = _Runtime()
     rt.drawdown_state = lambda: {'drawdownPct': 9.0, 'hardStop': {'active': True}}
-    rt._treasury.snapshot = lambda: {'aggressiveness': {'current_return_pct': 8.5}}
+    rt._bankroll.state.realized_pnl_usd = 8.5
     state = svc.state(rt)
     assert state['state']['nextGoalAllowed'] is False
     assert 'drawdown_hard_stop_active' in state['state']['nextGoalBlockedReasons']
