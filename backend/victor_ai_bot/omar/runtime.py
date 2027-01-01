@@ -174,15 +174,24 @@ class OmarRuntime:
             state_key=state_key, action=action, reward=reward_bps, outcome=learner_outcome
         )
         if bool(learned.get("duplicate", False)):
-            with self._lock:
-                self._pending_decisions.pop(str(decision_id), None)
-            return {
+            duplicate_result = {
                 **dict(learned),
                 "learned": False,
                 "duplicate": True,
                 "decision_id": str(decision_id),
                 "outcome_id": str(outcome.get("outcome_id") or ""),
+                "principal_usd": principal_usd,
+                "principal_asset_token": str(outcome.get("principal_asset_token") or ""),
+                "principal_quote_id": str(outcome.get("principal_quote_id") or ""),
+                "strategy_family": str(outcome.get("strategy_family") or ""),
+                "strategy_id": str(outcome.get("strategy_id") or ""),
+                "settlement_verified": True,
+                "outcome_truth_verified": True,
             }
+            with self._lock:
+                self._pending_decisions.pop(str(decision_id), None)
+                self.last_outcome = {**duplicate_result, "action": action}
+            return duplicate_result
         if not bool(learned.get("ok", False)):
             return {
                 **dict(learned),
