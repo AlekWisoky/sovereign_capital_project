@@ -824,6 +824,10 @@ async def try_execute_opportunity(
         return ExecResult(False, False, "missing_calldata", attempted=False)
 
     simulation_info: Dict[str, Any] = {}
+    artifact_info: Dict[str, Any] = {
+        "available": False,
+        "reason_code": "simulation_not_required",
+    }
     if cfg.safety.require_simulation:
         simulation_details: Dict[str, Any] = {}
         simulation_traces: list[Dict[str, Any]] = []
