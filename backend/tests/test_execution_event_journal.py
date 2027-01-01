@@ -280,7 +280,7 @@ def test_sequence_counter_reconciles_from_existing_journal_rows(tmp_path: Path):
     with repo.db.connect() as conn:
         conn.execute("DROP TABLE execution_event_sequences")
 
-    recovered = ExecutionEventJournalRepository(repo.db, chain="base")
+    recovered = ExecutionEventJournalRepository(repo.db, chain="base", chain_id=8453)
     next_event = _append(recovered, "after-counter-recovery")
 
     assert first["sequence"] == 1
