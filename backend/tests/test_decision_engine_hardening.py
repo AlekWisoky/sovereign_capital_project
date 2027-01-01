@@ -523,3 +523,84 @@ def test_decision_engine_passes_canonical_identity_to_xai_build(monkeypatch, tmp
     assert captured["decision_id"] == "decision_canonical_2"
     assert captured["logged_id"] == "decision_canonical_2"
 
+
+
+
+def test_borrow_cap_helper_respects_amount_caps_below_quarter_multiplier():
+    assert decision_module._cap_borrow_multiplier(
+        1.0, max_borrow_amount=100, base_amount=1_000
+    ) == 0.1
+
+
+def test_borrow_cap_helper_preserves_request_when_no_absolute_cap_is_configured():
+    assert decision_module._cap_borrow_multiplier(
+        1.4, max_borrow_amount=0, base_amount=1_000
+    ) == 1.4
+
+
+def test_borrow_cap_helper_fails_closed_on_invalid_sizing_inputs():
+    assert decision_module._cap_borrow_multiplier(
+        1.0, max_borrow_amount=100, base_amount=0
+    ) == 0.0
+    assert decision_module._cap_borrow_multiplier(
+        float("nan"), max_borrow_amount=100, base_amount=1_000
+    ) == 0.0
+
+
+def test_decision_engine_reapplies_absolute_borrow_cap_after_final_risk_adjustment(
+    monkeypatch, tmp_path
+):
+    eng = DecisionEngine(chain_name="test", data_dir=str(tmp_path), brain_mode="auto")
+    eng._p_success_from_route = lambda _route_id: 0.95
+
+    class _Action:
+        gas_mode = "standard"
+        size_mult = 1.0
+        borrow_mult = 1.0
+
+    eng.rl.select = lambda *args, **kwargs: (0, _Action(), 0.0)
+    monkeypatch.setattr(
+        decision_module.BUS,
+        "snapshot",
+        lambda: {"command": {"data": {"risk_multiplier": 0.5}}},
+    )
+    cfg = _build_cfg(brain_mode="auto")
+    cfg.safety.max_borrow_amount = str(10**17)
+
+    decision = eng.annotate_and_decide(
+        [_Opp(opp_id="hard-cap", amount_in=10**18, profit_after=10**18, gas_cost=1)],
+        current_block=123,
+        pending_txs=0,
+        auto_enabled=True,
+        cfg=cfg,
+    )
+
+    assert decision.action == "trade"
+    assert decision.borrow_mult <= 0.1
+
+
+def test_decision_engine_preserves_explicit_zero_borrow_multiplier(monkeypatch, tmp_path):
+    eng = DecisionEngine(chain_name="test", data_dir=str(tmp_path), brain_mode="auto")
+    eng._p_success_from_route = lambda _route_id: 0.95
+
+    class _ZeroBorrowAction:
+        gas_mode = "standard"
+        size_mult = 1.0
+        borrow_mult = 0.0
+
+    eng.rl.select = lambda *args, **kwargs: (0, _ZeroBorrowAction(), 0.0)
+    monkeypatch.setattr(
+        decision_module.BUS,
+        "snapshot",
+        lambda: {"command": {"data": {"risk_multiplier": 1.0}}},
+    )
+    cfg = _build_cfg(brain_mode="auto")
+    decision = eng.annotate_and_decide(
+        [_Opp(opp_id="zero-borrow", amount_in=10**18, profit_after=10**18, gas_cost=1)],
+        current_block=123,
+        pending_txs=0,
+        auto_enabled=True,
+        cfg=cfg,
+    )
+
+    assert decision.action == "skip"
