@@ -69,12 +69,16 @@ class ExecutionEventJournalRepository:
         db: PersistenceDB,
         *,
         chain: str,
+        chain_id: int,
         max_events_per_chain: int = 100_000,
     ) -> None:
         self.db = db
         self.chain = str(chain or "").strip()
         if not self.chain:
             raise ValueError("execution_event_chain_required")
+        self.chain_id = int(chain_id or 0)
+        if self.chain_id < 1:
+            raise ValueError("execution_event_chain_id_required")
         self.max_events_per_chain = int(max_events_per_chain)
         if self.max_events_per_chain < 1:
             raise ValueError("execution_event_retention_must_be_positive")
@@ -86,6 +90,8 @@ class ExecutionEventJournalRepository:
             self._create_journal_tables(conn)
             self._create_journal_indexes(conn)
             self._create_dedupe_table(conn)
+            self._ensure_chain_id_columns(conn)
+            self._bind_chain_id(conn)
             if not has_dedupe:
                 self._backfill_dedupe(conn)
             self._reconcile_sequence_counters(conn)
@@ -143,6 +149,7 @@ class ExecutionEventJournalRepository:
             CREATE TABLE IF NOT EXISTS execution_event_journal (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 chain TEXT NOT NULL,
+                chain_id INTEGER NOT NULL DEFAULT 0,
                 sequence INTEGER NOT NULL,
                 event_id TEXT NOT NULL,
                 event_type TEXT NOT NULL,
@@ -182,6 +189,7 @@ class ExecutionEventJournalRepository:
             """
             CREATE TABLE IF NOT EXISTS execution_event_dedupe (
                 chain TEXT NOT NULL,
+                chain_id INTEGER NOT NULL DEFAULT 0,
                 event_id TEXT NOT NULL,
                 sequence INTEGER NOT NULL,
                 event_type TEXT NOT NULL,
@@ -198,6 +206,32 @@ class ExecutionEventJournalRepository:
             )
             """
         )
+
+    def _ensure_chain_id_columns(self, conn: Any) -> None:
+        for table_name in ("execution_event_journal", "execution_event_dedupe"):
+            columns = {
+                str(row["name"])
+                for row in conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+            }
+            if "chain_id" not in columns:
+                conn.execute(
+                    f"ALTER TABLE {table_name} "
+                    "ADD COLUMN chain_id INTEGER NOT NULL DEFAULT 0"
+                )
+
+    def _bind_chain_id(self, conn: Any) -> None:
+        for table_name in ("execution_event_journal", "execution_event_dedupe"):
+            conflicting = conn.execute(
+                f"SELECT chain_id FROM {table_name} "
+                "WHERE chain=? AND chain_id NOT IN (0, ?) LIMIT 1",
+                (self.chain, self.chain_id),
+            ).fetchone()
+            if conflicting is not None:
+                raise ValueError("execution_event_chain_id_mismatch")
+            conn.execute(
+                f"UPDATE {table_name} SET chain_id=? WHERE chain=? AND chain_id=0",
+                (self.chain_id, self.chain),
+            )
 
     def _backfill_dedupe(self, conn: Any) -> None:
         rows = conn.execute("SELECT * FROM execution_event_journal").fetchall()
@@ -224,13 +258,14 @@ class ExecutionEventJournalRepository:
         conn.execute(
             f"""
             {statement} INTO execution_event_dedupe(
-                chain, event_id, sequence, event_type, occurred_ts_ms,
+                chain, chain_id, event_id, sequence, event_type, occurred_ts_ms,
                 recorded_ts_ms, decision_id, sizing_id, execution_id,
                 receipt_id, route_id, immutable_sha256
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 event["chain"],
+                int(event["chain_id"]),
                 event["event_id"],
                 int(event["sequence"]),
                 event["event_type"],
@@ -358,6 +393,7 @@ class ExecutionEventJournalRepository:
             payload = {}
         return {
             "chain": str(row["chain"]),
+            "chain_id": int(row["chain_id"] or 0),
             "sequence": int(row["sequence"]),
             "event_id": str(row["event_id"]),
             "event_type": str(row["event_type"]),
@@ -382,6 +418,7 @@ class ExecutionEventJournalRepository:
             self._update_sequence(conn, sequence)
             dedupe_record = normalized | {
                 "chain": self.chain,
+                "chain_id": self.chain_id,
                 "sequence": sequence,
                 "recorded_ts_ms": recorded_ts_ms,
             }
@@ -417,6 +454,7 @@ class ExecutionEventJournalRepository:
     def _expired_duplicate(self, existing: Mapping[str, Any]) -> Dict[str, Any]:
         return {
             "chain": self.chain,
+            "chain_id": int(existing["chain_id"] or self.chain_id),
             "sequence": int(existing["sequence"]),
             "event_id": str(existing["event_id"]),
             "event_type": str(existing["event_type"]),
@@ -446,13 +484,14 @@ class ExecutionEventJournalRepository:
         conn.execute(
             """
             INSERT INTO execution_event_journal(
-                chain, sequence, event_id, event_type, occurred_ts_ms,
+                chain, chain_id, sequence, event_id, event_type, occurred_ts_ms,
                 recorded_ts_ms, decision_id, sizing_id, execution_id,
                 receipt_id, route_id, payload_json
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 self.chain,
+                self.chain_id,
                 sequence,
                 event["event_id"],
                 event["event_type"],

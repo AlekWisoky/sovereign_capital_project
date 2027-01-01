@@ -141,7 +141,9 @@ def initialize_runtime_institutional_stack(runtime: Any, cfg: Any, data_dir: str
         runtime._capital_event_repo = None
     try:
         runtime._execution_event_repo = ExecutionEventJournalRepository(
-            runtime._db, chain=cfg.chain.name
+            runtime._db,
+            chain=cfg.chain.name,
+            chain_id=int(getattr(cfg.chain, "chain_id", 0) or 0),
         )
     except _SAFE_RUNTIME_EXCEPTIONS:
         runtime._execution_event_repo = None

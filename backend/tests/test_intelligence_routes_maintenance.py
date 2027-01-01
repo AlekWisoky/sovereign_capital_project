@@ -203,6 +203,7 @@ def test_execution_event_route_reads_canonical_replay_page(monkeypatch):
                 "events": [
                     {
                         "chain": "base",
+                        "chain_id": 8453,
                         "sequence": 7,
                         "event_id": "event-7",
                         "event_type": "SIM_PASS",
@@ -240,6 +241,7 @@ def test_execution_event_route_reads_canonical_replay_page(monkeypatch):
         assert response.status_code == 200
         body = response.json()
         assert body["events"][0]["event_id"] == "event-7"
+        assert body["events"][0]["chain_id"] == 8453
         assert body["events"][0]["decision_id"] == "decision-1"
         assert body["events"][0]["execution_id"] == "execution-1"
         assert body["next_cursor"] == "next"

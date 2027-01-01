@@ -14,10 +14,16 @@ from victor_ai_bot.persistence.repositories.execution_event_journal_repository i
 )
 
 
-def _repo(tmp_path: Path, *, chain: str = "base", retention: int = 100):
+def _repo(
+    tmp_path: Path,
+    *,
+    chain: str = "base",
+    chain_id: int = 8453,
+    retention: int = 100,
+):
     db = PersistenceDB(str(tmp_path / "state.sqlite3"))
     return ExecutionEventJournalRepository(
-        db, chain=chain, max_events_per_chain=retention
+        db, chain=chain, chain_id=chain_id, max_events_per_chain=retention
     )
 
 
@@ -55,6 +61,7 @@ def test_append_preserves_canonical_identity_fields_without_aliasing(tmp_path: P
     assert event["execution_id"] == "execution-C"
     assert event["receipt_id"] == "receipt-D"
     assert event["route_id"] == "route-E"
+    assert event["chain_id"] == 8453
     assert len({event[name] for name in (
         "decision_id", "sizing_id", "execution_id", "receipt_id", "route_id"
     )}) == 5
@@ -86,8 +93,8 @@ def test_reusing_event_id_for_different_evidence_is_rejected(tmp_path: Path):
 
 def test_chain_scoped_sequences_and_event_ids_are_independent(tmp_path: Path):
     db = PersistenceDB(str(tmp_path / "state.sqlite3"))
-    base = ExecutionEventJournalRepository(db, chain="base")
-    mainnet = ExecutionEventJournalRepository(db, chain="ethereum")
+    base = ExecutionEventJournalRepository(db, chain="base", chain_id=8453)
+    mainnet = ExecutionEventJournalRepository(db, chain="ethereum", chain_id=1)
 
     base_event = _append(base, "same-event-id")
     ethereum_event = _append(mainnet, "same-event-id")
@@ -95,6 +102,8 @@ def test_chain_scoped_sequences_and_event_ids_are_independent(tmp_path: Path):
     assert base_event["sequence"] == ethereum_event["sequence"] == 1
     assert base_event["chain"] == "base"
     assert ethereum_event["chain"] == "ethereum"
+    assert base_event["chain_id"] == 8453
+    assert ethereum_event["chain_id"] == 1
 
 
 def test_replay_cursor_pages_in_sequence_order_and_is_chain_bound(tmp_path: Path):
@@ -113,7 +122,7 @@ def test_replay_cursor_pages_in_sequence_order_and_is_chain_bound(tmp_path: Path
     assert second["has_more"] is True
     assert third["has_more"] is False
 
-    other_chain = _repo(tmp_path, chain="optimism")
+    other_chain = _repo(tmp_path, chain="optimism", chain_id=10)
     with pytest.raises(ExecutionEventCursorError):
         other_chain.read_page(cursor=first["next_cursor"])
 
@@ -324,3 +333,25 @@ def test_payload_rejects_sensitive_and_raw_transaction_fields(tmp_path: Path, pa
         _append(repo, "sensitive-event", payload=payload)
 
     assert repo.latest_sequence() == 0
+
+
+
+def test_chain_id_is_migrated_and_bound_to_chain_partition(tmp_path: Path):
+    repo = _repo(tmp_path)
+    original = _append(repo, "before-chain-id-migration")
+
+    with repo.db.connect() as conn:
+        conn.execute("ALTER TABLE execution_event_journal DROP COLUMN chain_id")
+        conn.execute("ALTER TABLE execution_event_dedupe DROP COLUMN chain_id")
+
+    migrated = ExecutionEventJournalRepository(
+        repo.db, chain="base", chain_id=8453
+    )
+    duplicate = _append(migrated, "before-chain-id-migration")
+
+    assert duplicate["created"] is False
+    assert duplicate["sequence"] == original["sequence"] == 1
+    assert migrated.read_page()["events"][0]["chain_id"] == 8453
+
+    with pytest.raises(ValueError, match="chain_id_mismatch"):
+        ExecutionEventJournalRepository(repo.db, chain="base", chain_id=1)
