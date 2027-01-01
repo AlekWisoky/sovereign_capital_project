@@ -234,11 +234,11 @@ def build_execution_event_identity(
     execution_identity: Any,
 ) -> dict[str, str]:
     """Project existing canonical lineage; never mint or substitute identities."""
-    decision_meta = _mapping(getattr(decision, "metadata", None))
-    meta = _mapping(getattr(opportunity, "meta", None))
-    brain = _mapping(meta.get("brain"))
-    lineage = _mapping(meta.get("canonical_lineage"))
-    execution_lineage = _mapping(decision_meta.get("execution_lineage"))
+    decision_meta = _dict(getattr(decision, "metadata", None))
+    meta = _dict(getattr(opportunity, "meta", None))
+    brain = _dict(meta.get("brain"))
+    lineage = _dict(meta.get("canonical_lineage"))
+    execution_lineage = _dict(decision_meta.get("execution_lineage"))
     return {
         "decision_id": str(
             getattr(execution_identity, "decision_id", "")
