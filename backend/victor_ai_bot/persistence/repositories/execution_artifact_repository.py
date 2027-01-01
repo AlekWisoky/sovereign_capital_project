@@ -16,7 +16,7 @@ from Crypto.Cipher import AES
 from ..db import PersistenceDB
 
 _MAX_ARTIFACT_BYTES = 2_097_152
-_CALldata_PATTERN = re.compile(r"^0x(?:[0-9a-fA-F]{2})*$")
+_CALLDATA_PATTERN = re.compile(r"^0x(?:[0-9a-fA-F]{2})*$")
 _IDENTITY_FIELDS = ("decision_id", "sizing_id", "execution_id", "route_id")
 
 
@@ -142,7 +142,7 @@ class ExecutionArtifactRepository:
             raise ExecutionArtifactUnavailable("execution_artifact_encryption_key_unavailable")
         normalized_identity = self._normalize_identity(identity)
         calldata_text = str(calldata or "").strip()
-        if not _CALldata_PATTERN.fullmatch(calldata_text):
+        if not _CALLDATA_PATTERN.fullmatch(calldata_text):
             raise ValueError("execution_artifact_calldata_invalid")
         calldata_bytes = bytes.fromhex(calldata_text[2:])
         calldata_sha256 = hashlib.sha256(calldata_bytes).hexdigest()
@@ -271,7 +271,7 @@ class ExecutionArtifactRepository:
         if not isinstance(payload, dict):
             raise ExecutionArtifactUnavailable("execution_artifact_payload_invalid")
         calldata = str(payload.get("calldata") or "")
-        if not _CALldata_PATTERN.fullmatch(calldata):
+        if not _CALLDATA_PATTERN.fullmatch(calldata):
             raise ExecutionArtifactUnavailable("execution_artifact_calldata_invalid")
         actual_digest = hashlib.sha256(bytes.fromhex(calldata[2:])).hexdigest()
         if actual_digest != str(row["calldata_sha256"]):
