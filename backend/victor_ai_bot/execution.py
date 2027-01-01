@@ -27,8 +27,8 @@ from .arb_engine import requote_opportunity
 from .usd_pricing import gas_wei_to_token_wei
 from .cache import PerBlockCache
 from .aqe.mev.evaluator import evaluate_adversarial_execution
-from .aqe.mev.relay import RelayClient
-from .execution_event_producer import (
+from .aqe.mev.relay import (
+    RelayClient,
     provider_key,
     record_simulation_pass,
     record_submission_accepted,
