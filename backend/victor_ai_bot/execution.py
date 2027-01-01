@@ -928,13 +928,19 @@ async def try_execute_opportunity(
             "available": False,
             "reason_code": "execution_artifact_store_unavailable",
         }
+        calldata_bytes = (
+            bytes.fromhex(calldata[2:])
+            if isinstance(calldata, str) and calldata.startswith("0x")
+            else str(calldata).encode("utf-8")
+        )
+        calldata_digest = hashlib.sha256(calldata_bytes).hexdigest()
         simulation_id = "sim_" + hashlib.sha256(
             (
                 str((event_identity or {}).get("execution_id") or "")
                 + ":"
                 + str(int(current_block))
                 + ":"
-                + hashlib.sha256(calldata.encode("utf-8")).hexdigest()
+                + calldata_digest
             ).encode("utf-8")
         ).hexdigest()[:32]
         if artifact_repository is not None and event_identity:
@@ -968,7 +974,7 @@ async def try_execute_opportunity(
                     identity=event_identity,
                     chain_id=int(cfg.chain.chain_id),
                     block_number=int(current_block),
-                    calldata_sha256=hashlib.sha256(calldata.encode("utf-8")).hexdigest(),
+                    calldata_sha256=calldata_digest,
                     simulation=simulation_info,
                     artifact_ref=str(artifact_info.get("artifact_ref") or ""),
                     simulation_id=simulation_id,
