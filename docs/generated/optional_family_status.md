@@ -3,10 +3,20 @@
 - Contract: optional_family_status_v2
 - Classification engine: automatic_runtime_reachability_v3
 - Evidence policy: status derives only from mounted routes, runtime initialization, import reachability, and gating conditions; tests and docs are supplemental evidence only
-- Status counts: {"dead": 7, "live": 12, "shadow": 3, "staged": 1}
+- Status counts: {"dead": 7, "live": 12, "shadow": 4, "staged": 1}
 
 | Family | Status | Py files | Refs | Primary evidence | Mounted | Runtime init | Imports | Gating |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
+| ai_inference | shadow | 3 | 3 | 2 | 0 | 0 | 2 | 0 |
+
+External imports establish reachability, but no mounted-route or runtime-init proof was found.
+
+- **ai_inference importReachability**
+  - backend/tests/test_governed_ai_inference.py
+  - backend/victor_ai_bot/llm_inl/runtime.py
+- **ai_inference tests**
+  - backend/tests/test_governed_ai_inference.py
+
 | alpha_marketplace | live | 6 | 10 | 8 | 1 | 1 | 5 | 1 |
 
 Mounted routes or ungated runtime initialization establish live reachability.

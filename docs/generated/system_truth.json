@@ -42,8 +42,8 @@
     "withdraw_all_routes",
     "withdraw_routes"
   ],
-  "app_route_count": 167,
-  "application_route_count": 159,
+  "app_route_count": 168,
+  "application_route_count": 160,
   "backend_broad_except_count": 1,
   "backend_broad_exception_sites": [
     {
@@ -55,7 +55,7 @@
       "path": "backend/victor_ai_bot/runtime_services/runtime_tick_iteration_facade.py"
     }
   ],
-  "backend_test_file_count": 385,
+  "backend_test_file_count": 386,
   "backend_test_files": [
     "test_95plus_realism.py",
     "test_adaptation_maintenance.py",
@@ -147,6 +147,7 @@
     "test_execution_capital_portfolio_upgrades.py",
     "test_execution_capture.py",
     "test_execution_capture_calibration.py",
+    "test_execution_event_journal.py",
     "test_execution_hardening.py",
     "test_execution_learning_launch.py",
     "test_execution_operator_family_identity_sync_maintenance.py",
@@ -443,10 +444,6 @@
     "test_withdraw_route_failure_semantics_maintenance.py",
     "test_xai_canonical_settlement_projection.py"
   ],
-  "backend_test_names": [
-    "test_arb_engine_route_budget.py",
-    "test_market_pipeline_telemetry.py"
-  ],
   "broad_exception_inventory": {
     "backend_sites": [
       {
@@ -503,7 +500,7 @@
       "hedge_policy": "cross_exchange_net",
       "leverage_cap": 1.5,
       "liquidity_bucket": "medium",
-      "max_drawdown_pct": 5,
+      "max_drawdown_pct": 5.0,
       "promotion_status": "capped_live",
       "stage_restrictions": [
         "pilot_capital",
@@ -530,7 +527,7 @@
       "hedge_policy": "cross_venue_hedge",
       "leverage_cap": 1.2,
       "liquidity_bucket": "medium",
-      "max_drawdown_pct": 5,
+      "max_drawdown_pct": 5.0,
       "promotion_status": "capped_live",
       "stage_restrictions": [
         "internal_capital",
@@ -555,9 +552,9 @@
       "expected_turnover": "very_high",
       "family": "flash_arb",
       "hedge_policy": "atomic_exit",
-      "leverage_cap": 1,
+      "leverage_cap": 1.0,
       "liquidity_bucket": "deep",
-      "max_drawdown_pct": 4,
+      "max_drawdown_pct": 4.0,
       "promotion_status": "production",
       "stage_restrictions": [
         "internal_capital",
@@ -583,9 +580,9 @@
       "expected_turnover": "medium",
       "family": "funding_arb",
       "hedge_policy": "hedged",
-      "leverage_cap": 2,
+      "leverage_cap": 2.0,
       "liquidity_bucket": "medium",
-      "max_drawdown_pct": 6,
+      "max_drawdown_pct": 6.0,
       "promotion_status": "production",
       "stage_restrictions": [
         "pilot_capital",
@@ -611,9 +608,9 @@
       "expected_turnover": "burst",
       "family": "liquidation_capture",
       "hedge_policy": "immediate_exit",
-      "leverage_cap": 1,
+      "leverage_cap": 1.0,
       "liquidity_bucket": "deep",
-      "max_drawdown_pct": 5,
+      "max_drawdown_pct": 5.0,
       "promotion_status": "shadow_live",
       "stage_restrictions": [
         "internal_capital",
@@ -636,9 +633,9 @@
       "expected_turnover": "burst",
       "family": "mev_search",
       "hedge_policy": "protected_only",
-      "leverage_cap": 1,
+      "leverage_cap": 1.0,
       "liquidity_bucket": "deep",
-      "max_drawdown_pct": 3,
+      "max_drawdown_pct": 3.0,
       "promotion_status": "shadow_live",
       "stage_restrictions": [
         "internal_capital",
@@ -664,7 +661,7 @@
       "hedge_policy": "pair_hedge",
       "leverage_cap": 1.5,
       "liquidity_bucket": "medium",
-      "max_drawdown_pct": 5,
+      "max_drawdown_pct": 5.0,
       "promotion_status": "paper",
       "stage_restrictions": [
         "pilot_capital",
@@ -686,9 +683,9 @@
       "expected_turnover": "low",
       "family": "treasury_yield",
       "hedge_policy": "duration_limit",
-      "leverage_cap": 1,
+      "leverage_cap": 1.0,
       "liquidity_bucket": "shallow",
-      "max_drawdown_pct": 2,
+      "max_drawdown_pct": 2.0,
       "promotion_status": "production",
       "stage_restrictions": [
         "internal_capital",
@@ -717,7 +714,7 @@
       "hedge_policy": "inventory_rebalance",
       "leverage_cap": 1.5,
       "liquidity_bucket": "medium",
-      "max_drawdown_pct": 4,
+      "max_drawdown_pct": 4.0,
       "promotion_status": "paper",
       "stage_restrictions": [
         "pilot_capital",
@@ -726,12 +723,12 @@
     }
   },
   "framework_route_count": 4,
-  "generatedAt": "2026-12-09T20:08:45.957000Z",
-  "generatedAtIso": "2026-12-09T20:08:45.957000Z",
-  "generatedAtMs": 1796846925957,
-  "generated_at": "2026-12-09T20:08:45.957000Z",
-  "generated_at_iso": "2026-12-09T20:08:45.957000Z",
-  "generated_at_ms": 1796846925957,
+  "generatedAt": "2027-01-01T16:42:55.085000Z",
+  "generatedAtIso": "2027-01-01T16:42:55.085000Z",
+  "generatedAtMs": 1798821775085,
+  "generated_at": "2027-01-01T16:42:55.085000Z",
+  "generated_at_iso": "2027-01-01T16:42:55.085000Z",
+  "generated_at_ms": 1798821775085,
   "health_states": [
     "live",
     "degraded",
@@ -740,7 +737,7 @@
     "disabled",
     "quarantined"
   ],
-  "http_route_count": 163,
+  "http_route_count": 164,
   "http_route_count_basis": "http_methods_excluding_head_options",
   "launch_modes": [
     "V1_ONLY",
@@ -778,7 +775,7 @@
     "wealth-goal-summary.test.ts",
     "ws-summary.test.ts"
   ],
-  "route_count": 167,
+  "route_count": 168,
   "route_count_basis": "app_routes",
   "route_inventory": [
     {
@@ -1010,6 +1007,13 @@
       "method": "GET",
       "module": "victor_ai_bot.api_routes.telemetry",
       "path": "/api/execution/calibration",
+      "route_type": "APIRoute"
+    },
+    {
+      "handler": "execution_events",
+      "method": "GET",
+      "module": "victor_ai_bot.api_routes.intelligence_routes",
+      "path": "/api/execution/events",
       "route_type": "APIRoute"
     },
     {
@@ -2108,8 +2112,10 @@
       "family_hardening_service",
       "fund_service",
       "institutional_sizing_runtime",
+      "jupiter_shadow",
       "launch_service",
       "lifecycle_service",
+      "multiruntime_opportunity_selector",
       "omar_receipt_facade",
       "operator_summary_service",
       "opportunity_service",
@@ -2167,6 +2173,8 @@
       "runtime_treasury_guidance_facade",
       "runtime_treasury_overlay_facade",
       "runtime_unit_econ_facade",
+      "solana_jupiter",
+      "solana_raydium",
       "state_service",
       "state_summary_service",
       "summary_read_contract",
@@ -2180,8 +2188,7 @@
     ]
   },
   "tests": {
-    "backend_test_file_count": 341,
-    "backend_test_files": 383,
+    "backend_test_files": 386,
     "backend_test_names": [
       "test_95plus_realism.py",
       "test_adaptation_maintenance.py",
@@ -2273,6 +2280,7 @@
       "test_execution_capital_portfolio_upgrades.py",
       "test_execution_capture.py",
       "test_execution_capture_calibration.py",
+      "test_execution_event_journal.py",
       "test_execution_hardening.py",
       "test_execution_learning_launch.py",
       "test_execution_operator_family_identity_sync_maintenance.py",
@@ -2291,8 +2299,10 @@
       "test_fioa_runtime_maintenance.py",
       "test_flashloan_borrowing_lifecycle_proof.py",
       "test_flashloan_closed_loop_family_sync_maintenance.py",
+      "test_flashloan_provider_contract.py",
       "test_flashloan_providers.py",
       "test_flashloan_sizing.py",
+      "test_flashloan_strict_caps.py",
       "test_frontend_routes_maintenance.py",
       "test_fund_os_upgrade.py",
       "test_fund_research_read_surface_maintenance.py",
@@ -2567,27 +2577,7 @@
       "test_withdraw_route_failure_semantics_maintenance.py",
       "test_xai_canonical_settlement_projection.py"
     ],
-    "mobile_test_files": [
-      "amounts.test.ts",
-      "canonical-contracts.test.ts",
-      "capital-truth-health.test.ts",
-      "command-utils.test.ts",
-      "execution-summary.test.ts",
-      "explain-summary.test.ts",
-      "fund-utils.test.ts",
-      "inl-read-models.test.ts",
-      "launch-store.test.ts",
-      "launch-utils.test.ts",
-      "mutation-guard.test.ts",
-      "offramp-status.test.ts",
-      "projection-compatibility.test.ts",
-      "reconciliation.test.ts",
-      "rft-multichain.test.ts",
-      "route-lifecycle.test.ts",
-      "secure-store-persistence.test.ts",
-      "wealth-goal-summary.test.ts",
-      "ws-summary.test.ts"
-    ],
+    "mobile_test_files": 19,
     "mobile_test_names": [
       "amounts.test.ts",
       "canonical-contracts.test.ts",
