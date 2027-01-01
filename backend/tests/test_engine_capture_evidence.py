@@ -172,9 +172,9 @@ def test_capture_adapter_rejects_simulation_profit_or_cost_mismatch():
     cost_mismatch = _capture_evidence()
     cost_mismatch["gross_profit_usd_micro"] = 19_900_000
     cost_mismatch["gas_cost_usd_micro"] = 2_100_000
-    cost_mismatch["expected_net_profit_usd_micro"] = 17_400_000
+    cost_mismatch["expected_net_profit_usd_micro"] = 17_300_000
     cost_mismatch["simulation_evidence"]["economics"]["gross_asset_delta_usd"] = 19.9
-    cost_mismatch["simulation_evidence"]["economics"]["expected_realized_profit_usd"] = 17.4
+    cost_mismatch["simulation_evidence"]["economics"]["expected_realized_profit_usd"] = 17.3
     result, reason = service._evidence_backed_capture_opp(
         _engine_opportunity(cost_mismatch), chain_id=1
     )
