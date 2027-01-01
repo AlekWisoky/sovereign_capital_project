@@ -21,6 +21,18 @@ def test_decision_boundary_carries_capital_authority_into_omar(monkeypatch, tmp_
     omar = OmarRuntime(OmarConfig(enabled=True, real_learning_enabled=True, real_learning_min_observations=1), chain_name="ethereum")
     omar.learning_path = str(tmp_path / "omar.json")
     omar._real_learner.path = omar.learning_path
+    omar.recommend = lambda context: SimpleNamespace(
+        action="EXECUTE",
+        state_key="ethereum|flash_arb|normal",
+        confidence=0.9,
+        trained=True,
+        observations=1,
+        reason="test_trained_policy",
+        veto=False,
+        size_mult=1.0,
+        gas_mode="standard",
+        to_dict=lambda: {"action": "EXECUTE", "size_mult": 1.0},
+    )
 
     runtime = object.__new__(RuntimeDecisionFacade)
     runtime.cfg = SimpleNamespace(chain=SimpleNamespace(name="ethereum"))

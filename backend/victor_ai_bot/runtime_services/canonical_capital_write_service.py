@@ -75,7 +75,7 @@ class CanonicalCapitalWriteService(CapitalWriteService):
         self, runtime: Any, tx_payload: Mapping[str, Any], *, receipt_id: str, status: int,
         amount_in: int, submit_to_receipt_ms: int, route_id: str, gas_cost_wei: int,
         realized_after_usd: float, net_realized_usd: float,
-        borrowing: Mapping[str, Any], outcome_truth_verified: bool,
+        borrowing: Mapping[str, Any], outcome_truth_verified: bool, strategy_family: str = "",
     ) -> dict[str, Any]:
         payload = dict(tx_payload or {})
         metadata = _dict(payload.get("metadata"))
@@ -89,6 +89,10 @@ class CanonicalCapitalWriteService(CapitalWriteService):
         resolved_route_id = _text(context.get("route_id") or route_id or lineage.get("route_id"))
         action = _text(context.get("action") or lineage.get("action"))
         strategy_id = _text(context.get("strategy_id") or lineage.get("strategy_id"))
+        resolved_strategy_family = _text(
+            strategy_family or context.get("strategy_family") or lineage.get("strategy_family")
+            or metadata.get("strategy_family")
+        )
         principal = _quote_principal_economics(_dict(context.get("b4_execution_quote")))
         outcome_id = _text(context.get("outcome_id"))
         if not outcome_id and bool(outcome_truth_verified):
@@ -140,9 +144,15 @@ class CanonicalCapitalWriteService(CapitalWriteService):
             "route_id": resolved_route_id,
             "action": action,
             "strategy_id": strategy_id,
+            "strategy_family": resolved_strategy_family,
         }
         canonical_lineage.update(_dict(context.get("canonical_lineage")))
-        canonical_lineage.update({"receipt_id": _text(receipt_id), "outcome_id": outcome_id, "strategy_id": strategy_id})
+        canonical_lineage.update({
+            "receipt_id": _text(receipt_id),
+            "outcome_id": outcome_id,
+            "strategy_id": strategy_id,
+            "strategy_family": resolved_strategy_family,
+        })
         metadata.update(
             {
                 "canonical_decision_id": decision_id,
@@ -156,6 +166,7 @@ class CanonicalCapitalWriteService(CapitalWriteService):
                 "route_id": resolved_route_id,
                 "action": action,
                 "strategy_id": strategy_id,
+                "strategy_family": resolved_strategy_family,
                 "canonical_lineage": canonical_lineage,
                 "execution_lineage": _dict(context.get("execution_lineage")),
                 "expected_net_usd": context.get("expected_net_usd"),
@@ -221,6 +232,7 @@ class CanonicalCapitalWriteService(CapitalWriteService):
             net_realized_usd=float(net_realized_usd),
             borrowing=borrowing,
             outcome_truth_verified=bool(outcome_truth_verified),
+            strategy_family=strategy_family,
         )
         bankroll = getattr(runtime, "_bankroll", None)
         economics = MoneyLoopAccounting.from_settlement_payload(tx_payload, receipt_id=str(receipt_id or ""))

@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from victor_ai_bot.omar.config import OmarConfig
+from victor_ai_bot.omar.real_learning import OmarRealLearner
 from victor_ai_bot.omar.runtime import OmarRuntime
 
 
@@ -11,7 +12,9 @@ def _runtime(tmp_path):
         chain_name="ethereum",
     )
     runtime.learning_path = str(tmp_path / "omar.json")
-    runtime._real_learner.path = runtime.learning_path
+    runtime._real_learner = OmarRealLearner(
+        path=runtime.learning_path, min_observations=1
+    )
     return runtime
 
 
@@ -24,6 +27,9 @@ def _verified_outcome():
         "expected_net_usd": 100.0,
         "realized_net_usd": 72.5,
         "expectation_error": -27.5,
+        "principal_usd": 1000.0,
+        "principal_asset_token": "0xprincipal",
+        "principal_quote_id": "quote-prev",
         "strategy_family": "flash_arb",
         "execution_id": "execution-prev",
         "outcome_id": "outcome-prev",
