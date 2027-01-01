@@ -16,9 +16,18 @@ def test_capital_buckets_and_family_allocations():
 
 def test_reinvestment_policy_split():
     out = reinvestment_policy(
-        realized_profit_wei=1_000_000, aggressiveness_level="HIGH", auto_reinvest_enabled=True
+        reinvestable_profit_usd=1_000.0, aggressiveness_level="HIGH", auto_reinvest_enabled=True
     )
-    assert out["reinvest_wei"] > out["treasury_wei"]
+    assert out["reinvestment_budget_usd"] == 680.0
+    assert out["reinvestment_execution_authorized"] is False
+
+    disabled = reinvestment_policy(
+        reinvestable_profit_usd=1_000.0, aggressiveness_level="LOW", auto_reinvest_enabled=False
+    )
+    assert disabled["reinvest_pct"] == 0.0
+    assert disabled["advisory_reinvest_pct"] == 0.45
+    assert disabled["reinvestment_budget_usd"] == 0.0
+    assert disabled["reinvest_wei"] == 0
 
 
 def test_capital_efficiency_metrics():

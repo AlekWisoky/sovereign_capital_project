@@ -72,6 +72,11 @@ class OmarReceiptFacade(RuntimeReceiptFacade):
         source["action"] = action
         source["strategy_id"] = strategy_id
         source["canonical_lineage"] = canonical
+        b4_quote = _dict(source.get("b4_execution_quote") or context.get("b4_execution_quote"))
+        source["b4_execution_quote"] = b4_quote
+        if b4_quote:
+            source["approved_notional_usd"] = b4_quote.get("approved_notional_usd")
+            source["principal_asset_token"] = _text(b4_quote.get("token") or b4_quote.get("asset_token"))
 
         expected_net = source.get("expected_net_usd")
         if expected_net in (None, ""):
@@ -88,6 +93,9 @@ class OmarReceiptFacade(RuntimeReceiptFacade):
         runtime._canonical_settlement_lineage = {
             **canonical,
             "canonical_lineage": canonical,
+            "b4_execution_quote": b4_quote,
+            "approved_notional_usd": source.get("approved_notional_usd"),
+            "principal_asset_token": source.get("principal_asset_token"),
             "expected_net_usd": source.get("expected_net_usd"),
             "capital_demand": source.get("capital_demand"),
             "capital_authority": source.get("capital_authority"),
