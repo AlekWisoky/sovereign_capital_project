@@ -16,7 +16,7 @@ from Crypto.Cipher import AES
 
 from ..db import PersistenceDB
 
-_MAX_ARTIFACT_BYTES = 2_097_152
+_MAX_ARTIFACT_BYTES = 524_288
 _CALLDATA_PATTERN = re.compile(r"^0x(?:[0-9a-fA-F]{2})*$")
 _IDENTITY_FIELDS = ("decision_id", "sizing_id", "execution_id", "route_id")
 
@@ -50,7 +50,7 @@ class ExecutionArtifactRepository:
         *,
         chain: str,
         chain_id: int,
-        max_artifacts_per_chain: int = 25_000,
+        max_artifacts_per_chain: int = 5_000,
     ) -> None:
         self.db = db
         self.chain = str(chain or "").strip()
@@ -109,6 +109,10 @@ class ExecutionArtifactRepository:
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_execution_artifacts_identity "
                 "ON execution_artifacts(chain, execution_id, decision_id)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_execution_artifacts_retention "
+                "ON execution_artifacts(chain, created_ts_ms DESC)"
             )
 
     @staticmethod
