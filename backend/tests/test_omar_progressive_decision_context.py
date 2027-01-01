@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from victor_ai_bot.omar.config import OmarConfig
+from victor_ai_bot.omar.real_learning import OmarRealLearner
 from victor_ai_bot.omar.runtime import OmarRuntime
 
 
