@@ -238,7 +238,7 @@ def test_wealth_goal_fallback_rolls_back_when_treasury_persistence_fails(tmp_pat
 
 def test_partial_goal_update_as_first_request_after_restart_restores_persisted_fields(tmp_path):
     first_service = WealthGoalService(data_dir=str(tmp_path), chain="ethereum")
-    first_runtime = _Runtime()
+    first_runtime = _Runtime(str(tmp_path / "runtime-before-restart"))
     first = first_service.set_goal(
         first_runtime,
         {
@@ -254,7 +254,7 @@ def test_partial_goal_update_as_first_request_after_restart_restores_persisted_f
     assert first["ok"] is True
 
     second_service = WealthGoalService(data_dir=str(tmp_path), chain="ethereum")
-    second_runtime = _Runtime()
+    second_runtime = _Runtime(str(tmp_path / "runtime-after-restart"))
     # No GET/state call occurs before this partial update.
     updated = second_service.set_goal(
         second_runtime,
