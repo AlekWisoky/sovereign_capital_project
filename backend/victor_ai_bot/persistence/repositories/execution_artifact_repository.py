@@ -176,29 +176,8 @@ class ExecutionArtifactRepository:
             raise ValueError("execution_artifact_payload_too_large")
         return calldata_text, calldata_digest, plaintext
 
-    def _encrypt_payload(
-        self,
-        *,
-        artifact_ref: str,
-        identity: Mapping[str, str],
-        calldata_sha256: str,
-        simulation_id: str,
-        block_number: int,
-        plaintext: bytes,
-    ) -> tuple[bytes, bytes, bytes]:
+    def _encrypt_payload(self, aad: bytes, plaintext: bytes) -> tuple[bytes, bytes, bytes]:
         nonce = secrets.token_bytes(12)
-        aad = self._aad(
-            _ArtifactAad(
-                artifact_ref=artifact_ref,
-                chain=self.chain,
-                chain_id=self.chain_id,
-                identity=identity,
-                calldata_sha256=calldata_sha256,
-                simulation_id=simulation_id,
-                block_number=block_number,
-                key_id=self.key_id,
-            )
-        )
         cipher = AES.new(self._key, AES.MODE_GCM, nonce=nonce, mac_len=16)
         cipher.update(aad)
         ciphertext, auth_tag = cipher.encrypt_and_digest(plaintext)
@@ -291,14 +270,19 @@ class ExecutionArtifactRepository:
         block = self._normalize_block_number(block_number)
         _, calldata_digest, plaintext = self._serialize_payload(calldata, simulation_trace)
         artifact_ref = uuid4().hex
-        nonce, ciphertext, auth_tag = self._encrypt_payload(
-            artifact_ref=artifact_ref,
-            identity=normalized_identity,
-            calldata_sha256=calldata_digest,
-            simulation_id=simulation_key,
-            block_number=block,
-            plaintext=plaintext,
+        aad = self._aad(
+            _ArtifactAad(
+                artifact_ref=artifact_ref,
+                chain=self.chain,
+                chain_id=self.chain_id,
+                identity=normalized_identity,
+                calldata_sha256=calldata_digest,
+                simulation_id=simulation_key,
+                block_number=block,
+                key_id=self.key_id,
+            )
         )
+        nonce, ciphertext, auth_tag = self._encrypt_payload(aad, plaintext)
         self._persist_encrypted_artifact(
             artifact_ref=artifact_ref,
             identity=normalized_identity,
